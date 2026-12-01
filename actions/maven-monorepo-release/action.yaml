@@ -14,25 +14,26 @@ inputs:
     required: true
     type: string
   version-type:
-    description: "Version bump type: major, minor, or patch"
+    description: "Version bump type: major, minor, patch, or an explicit version like 1.2.3"
     required: true
     type: string
     default: "patch"
   version-property:
     description: |
-      Optional: specify the version property to update (e.g., 'project.version' or 'my.component.version').
-      If not provided, defaults to the standard version element in the POM.
+      Optional: Maven property which holds the version of the released component in other POMs of the
+      monorepo (e.g., 'my.component.version'). It is updated along with the direct dependency versions.
     required: false
     type: string
   ref:
-    description: "Branch to create release from"
+    description: "Deprecated, has no effect. Check out the branch to release with actions/checkout"
+    deprecationMessage: "Input 'ref' has no effect: check out the branch to release with actions/checkout"
     required: false
     type: string
     default: "main"
   publish-target:
     description: |
-      Where to publish: 'central' (requires gpg-private-key), 'github' (uses GITHUB_TOKEN).
-      For Maven Central, requires MAVEN_USERNAME and MAVEN_PASSWORD credentials.
+      Where to publish: 'central' (requires gpg-private-key, maven-username and maven-password) or
+      'github' (uses token unless maven-password is set).
     required: false
     type: string
     default: "github"
@@ -53,12 +54,12 @@ inputs:
   dry-run:
     description: |
       Set to 'false' to perform actual release. Default 'true' validates build without pushing.
-      In dry-run: builds and deploys SNAPSHOT to target registry without version bump or tagging.
+      In dry-run: builds the current version without publishing, version bump or tagging.
     required: false
     type: string
     default: "true"
   token:
-    description: "GitHub token for repository checkout and git operations"
+    description: "GitHub token for publishing to GitHub Packages"
     required: true
     type: string
   gpg-private-key:
@@ -70,11 +71,11 @@ inputs:
     required: false
     type: string
   maven-username:
-    description: "Maven Central (Sonatype) username for authentication"
+    description: "Maven registry username. Required for 'central', defaults to the workflow actor for 'github'"
     required: false
     type: string
   maven-password:
-    description: "Maven Central (Sonatype) password or authentication token"
+    description: "Maven registry password or token. Required for 'central', defaults to token for 'github'"
     required: false
     type: string
   maven-profile:
@@ -90,8 +91,8 @@ inputs:
     default: "false"
   skip-parent-check:
     description: |
-      Set to 'true' to skip validation that components inherit from parent POM.
-      Only relevant when releasing a non-parent component.
+      Deprecated, has no effect: a missing parent reference is only a warning.
+    deprecationMessage: "Input 'skip-parent-check' has no effect: a missing parent reference is only a warning"
     required: false
     type: string
     default: "false"
@@ -154,6 +155,8 @@ runs:
       shell: bash
       env:
         COMPONENT: ${{ inputs.component }}
+        MAVEN_USERNAME: ${{ inputs.maven-username || (inputs.publish-target == 'github' && github.actor) || '' }}
+        MAVEN_PASSWORD: ${{ inputs.maven-password || (inputs.publish-target == 'github' && inputs.token) || '' }}
 
     - name: Release component
       id: release
@@ -171,6 +174,6 @@ runs:
         MAVEN_PROFILE: ${{ inputs.maven-profile }}
         MAVEN_ARGS: ${{ inputs.maven-args }}
         UPDATE_PARENT_VERSION: ${{ inputs.update-parent-version }}
-        MAVEN_USERNAME: ${{ inputs.maven-username }}
-        MAVEN_PASSWORD: ${{ inputs.maven-password }}
+        MAVEN_USERNAME: ${{ inputs.maven-username || (inputs.publish-target == 'github' && github.actor) || '' }}
+        MAVEN_PASSWORD: ${{ inputs.maven-password || (inputs.publish-target == 'github' && inputs.token) || '' }}
         MAVEN_GPG_PASSPHRASE: ${{ inputs.gpg-passphrase }}
