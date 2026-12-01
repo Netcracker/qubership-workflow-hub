@@ -525,7 +525,7 @@ Add to parent `pom.xml`:
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-gpg-plugin</artifactId>
-          <version>3.0.1</version>
+          <version>3.2.8</version>
           <executions>
             <execution>
               <id>sign-artifacts</id>
@@ -945,6 +945,10 @@ permissions:
 **Problem**: `GPG signature verification failed`
 
 - **Solution**: Check GPG key is imported, passphrase is correct
+
+**Problem**: `gpg: signing failed: No pinentry`
+
+- **Solution**: Update `maven-gpg-plugin` to 3.2.0 or later, which reads `MAVEN_GPG_PASSPHRASE` itself
 
 ### Version management issues
 
