@@ -20,7 +20,7 @@ preparation and perform, and optional post-release dependency snapshot bumping.
 - Optionally bumps dependencies to the next `-SNAPSHOT` version after release
   (`bump-dependencies-after-release`)
 - Exposes the released version as the `release-version` output
-- Reports build and release progress to the workflow step summary
+- Reports the mode, the versions, the tag and the failed stage, if any, to the job summary
 
 ---
 

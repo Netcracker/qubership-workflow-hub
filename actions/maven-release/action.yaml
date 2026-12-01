@@ -145,6 +145,7 @@ runs:
 
           if [[ " ${forbidden[*]} " == *" $gid_trimmed "* ]]; then
             echo "::error file=$pom::Forbidden groupId=$gid_trimmed (only ${gid_trimmed}.* is allowed)"
+            echo "❌ \`$pom\`: forbidden groupId \`$gid_trimmed\` (only \`${gid_trimmed}.*\` is allowed)" >> "$GITHUB_STEP_SUMMARY"
             viol=1
           else
             echo "OK: $pom => $gid_trimmed"

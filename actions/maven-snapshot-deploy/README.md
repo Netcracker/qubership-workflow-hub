@@ -17,7 +17,7 @@ no `-SNAPSHOT` suffix, the action falls back to `mvn install` instead of deployi
 - Activates a named Maven profile (`-P<target-store>`) when it exists in `pom.xml`
 - Supports non-root `pom.xml` paths and sub-directory working directories
 - Optionally uploads compiled output (`**/target`) as a GitHub Actions artifact
-- Surfaces key build decisions and version check results in the workflow step summary
+- Reports the result, the executed command, the version and the target to the job summary, also on failure
 
 ---
 
