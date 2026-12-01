@@ -85,33 +85,32 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        # Skip installing package docs {makes the man-db trigger much faster)
+        # Skip installing package docs (makes the man-db trigger much faster)
         sudo tee /etc/dpkg/dpkg.cfg.d/01_nodoc > /dev/null << 'EOF'
         path-exclude /usr/share/doc/*
         path-exclude /usr/share/man/*
         path-exclude /usr/share/info/*
         EOF
-        sudo apt install -y xmlstarlet
+        # Refresh the package index only if the install fails, to keep the usual run fast
+        sudo apt-get install -y xmlstarlet || { sudo apt-get update && sudo apt-get install -y xmlstarlet; }
     - name: "Check if ${{ inputs.pom-file }} exists"
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
         if [[ -f "${{ inputs.pom-file }}" ]]; then
-          echo "✅ pom.xml file found at '${{ inputs.pom-file }}'" >> $GITHUB_STEP_SUMMARY
           echo "✅ pom.xml file found at '${{ inputs.pom-file }}'"
         else
-          echo "❌ pom.xml file not found at '${{ inputs.pom-file }}'. Please check the path." >> $GITHUB_STEP_SUMMARY
           echo "❌ pom.xml file not found at '${{ inputs.pom-file }}'. Please check the path."
           exit 1
         fi
 
     - name: "Check that version is SNAPSHOT"
+      id: version
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        echo "ℹ️ The target store is '${{ inputs.target-store }}'. Relevant only for 'deploy' command." >> $GITHUB_STEP_SUMMARY
+        echo "ℹ️ The target store is '${{ inputs.target-store }}'. Relevant only for 'deploy' command."
         if [[ "${{ inputs.maven-command }}" == "deploy" ]]; then
-          echo "ℹ️ The maven command to execute is '${{ inputs.maven-command }}'. It will deploy SNAPSHOT artifact." >> $GITHUB_STEP_SUMMARY
           echo "ℹ️ The maven command to execute is '${{ inputs.maven-command }}'. It will deploy SNAPSHOT artifact."
           echo "ℹ️ The target store is '${{ inputs.target-store }}'."
           echo "ℹ️ Checking if the project version is a SNAPSHOT version."
@@ -125,42 +124,47 @@ runs:
           else
             IS_SNAPSHOT=$(xmlstarlet sel -N x="http://maven.apache.org/POM/4.0.0" -t -v "/x:project/x:properties/x:revision[contains(., '-SNAPSHOT')]" ./${{ inputs.pom-file }} || echo "")
           fi
+          # For the job summary
+          if [[ "${VERSION_CHECK}" == "" ]]
+          then
+            VERSION_PATH="/x:project/x:version"
+          else
+            VERSION_PATH="/x:project/x:properties/x:revision"
+          fi
+          PROJECT_VERSION=$(xmlstarlet sel -N x="http://maven.apache.org/POM/4.0.0" -t -v "${VERSION_PATH}" ./${{ inputs.pom-file }} || echo "")
+          echo "version=${PROJECT_VERSION//[[:space:]]/}" >> $GITHUB_OUTPUT
           if [[ "${IS_SNAPSHOT}" == "" ]]
           then
-            echo "ℹ️ The project's version in the ${{ inputs.pom-file }} has no '-SNAPSHOT' postfix." >> $GITHUB_STEP_SUMMARY
-            echo "ℹ️ Workflow will not deploy any artifacts. It will execute 'mvn install' command." >> $GITHUB_STEP_SUMMARY
             echo "ℹ️ The project's version in the ${{ inputs.pom-file }} has no '-SNAPSHOT' postfix."
             echo "ℹ️ Workflow will not deploy any artifacts. It will execute 'mvn install' command."
             echo "IS_SNAPSHOT=false" >> $GITHUB_ENV
             echo "MVN_COMMAND=install" >> $GITHUB_ENV
           else
-            echo "✅ The project's version in the ${{ inputs.pom-file }} has '-SNAPSHOT' postfix" >> $GITHUB_STEP_SUMMARY
-            echo "✅ Workflow will deploy SNAPSHOT artifact" >> $GITHUB_STEP_SUMMARY
             echo "✅ The project's version in the ${{ inputs.pom-file }} has '-SNAPSHOT' postfix."
             echo "✅ Workflow will deploy SNAPSHOT artifact"
             echo "IS_SNAPSHOT=true" >> $GITHUB_ENV
             echo "MVN_COMMAND=deploy" >> $GITHUB_ENV
           fi
         else
-          echo "ℹ️ The maven command to execute is '${{ inputs.maven-command }}'." >> $GITHUB_STEP_SUMMARY
+          echo "ℹ️ The maven command to execute is '${{ inputs.maven-command }}'."
           echo "MVN_COMMAND=${{ inputs.maven-command }}" >> $GITHUB_ENV
         fi
     - name: "Check if ${{ inputs.target-store }} profile exists in ${{ inputs.pom-file }}"
+      id: profile
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        echo "ℹ️ Checking if the '${{ inputs.target-store }}' profile exists in ${{ inputs.pom-file }}" >> $GITHUB_STEP_SUMMARY
+        echo "ℹ️ Checking if the '${{ inputs.target-store }}' profile exists in ${{ inputs.pom-file }}"
         PROFILE_CHECK=$(xmlstarlet sel -N x="http://maven.apache.org/POM/4.0.0" -t -v "/x:project/x:profiles/x:profile[x:id='${{ inputs.target-store }}']" ./${{ inputs.pom-file }} || echo "")
         if [[ "${PROFILE_CHECK}" == "" ]]
         then
-          echo "ℹ️ The '${{ inputs.target-store }}' profile does not exist in ${{ inputs.pom-file }}. Please create it if you plan to deploy artifacts." >> $GITHUB_STEP_SUMMARY
-          echo "ℹ️ The detailed instruction: https://github.com/Netcracker/.github/blob/main/docs/maven-publish-pom-preparation_doc.md" >> $GITHUB_STEP_SUMMARY
+          echo "ℹ️ The detailed instruction: https://github.com/Netcracker/.github/blob/main/docs/maven-publish-pom-preparation_doc.md"
           echo "ℹ️ The '${{ inputs.target-store }}' profile does not exist in ${{ inputs.pom-file }}. Please create it if you plan to deploy artifacts."
           echo "MVN_PROFILE=" >> $GITHUB_ENV
         else
-          echo "✅ The '${{ inputs.target-store }}' profile exists in ${{ inputs.pom-file }}" >> $GITHUB_STEP_SUMMARY
           echo "✅ The '${{ inputs.target-store }}' profile exists in ${{ inputs.pom-file }}"
           echo "MVN_PROFILE=-P${{ inputs.target-store }}" >> $GITHUB_ENV
+          echo "profile=${{ inputs.target-store }}" >> $GITHUB_OUTPUT
         fi
     - name: "Setup mvn additional args"
       shell: bash
@@ -170,11 +174,9 @@ runs:
       run: |
         if [[ "${ADDITIONAL_MVN_ARGS}" == "" ]]
         then
-          echo "ℹ️ No additional mvn args provided." >> $GITHUB_STEP_SUMMARY
           echo "ℹ️ No additional mvn args provided."
         else
           #ADDITIONAL_MVN_ARGS=${{ inputs.additional-mvn-args }}
-          echo "✅ Additional mvn args provided: ${ADDITIONAL_MVN_ARGS}" >> $GITHUB_STEP_SUMMARY
           echo "✅ Additional mvn args provided: ${ADDITIONAL_MVN_ARGS}"
         fi
         echo "ADDITIONAL_MVN_ARGS=${ADDITIONAL_MVN_ARGS}" >> $GITHUB_ENV
@@ -227,17 +229,19 @@ runs:
          cat ~/.m2/settings.xml
 
     - name: "Execute Maven command"
+      id: maven
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
         if [[ "${{ inputs.pom-file }}" == "" || "${{ inputs.pom-file }}" == "pom.xml" ]]; then
-          echo "ℹ️ No pom.xml file specified. Using default 'pom.xml'." >> $GITHUB_STEP_SUMMARY
-          echo "ℹ️ No pom.xml file specified. Using default 'pom.xml'."
+          echo "ℹ️ Using 'pom.xml' in the working directory."
           POM_FILE=""
         else
           POM_FILE="-f ${{ inputs.pom-file }}"
         fi
-        echo "ℹ️ Executing Maven command: mvn --batch-mode ${MVN_COMMAND} ${MVN_PROFILE} ${ADDITIONAL_MVN_ARGS} ${POM_FILE}" >> $GITHUB_STEP_SUMMARY
+        echo "ℹ️ Executing Maven command: mvn --batch-mode ${MVN_COMMAND} ${MVN_PROFILE} ${ADDITIONAL_MVN_ARGS} ${POM_FILE}"
+        echo "goal=${MVN_COMMAND}" >> $GITHUB_OUTPUT
+        echo "command=mvn --batch-mode ${MVN_COMMAND} ${MVN_PROFILE} ${ADDITIONAL_MVN_ARGS} ${POM_FILE}" >> $GITHUB_OUTPUT
         mvn --batch-mode ${MVN_COMMAND} ${MVN_PROFILE} ${ADDITIONAL_MVN_ARGS} ${POM_FILE}
       env:
         MAVEN_USERNAME: ${{ inputs.maven-username }}
@@ -252,3 +256,52 @@ runs:
       with:
         name: ${{ inputs.artifact-id }}
         path: '**/target'
+    - name: "Job summary"
+      if: ${{ always() }}
+      shell: bash
+      env:
+        RESULT: ${{ steps.maven.outcome }}
+        COMMAND: ${{ steps.maven.outputs.command }}
+        GOAL: ${{ steps.maven.outputs.goal }}
+        REQUESTED_COMMAND: ${{ inputs.maven-command }}
+        PROJECT_VERSION: ${{ steps.version.outputs.version }}
+        POM_FILE: ${{ inputs.pom-file }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        TARGET_STORE: ${{ inputs.target-store }}
+        JAVA_VERSION: ${{ inputs.java-version }}
+        PROFILE: ${{ steps.profile.outputs.profile }}
+        PROFILE_CHECK: ${{ steps.profile.outcome }}
+      run: |
+        case "$RESULT" in
+          success) result="✅ Success" ;;
+          failure) result="❌ Maven command failed" ;;
+          cancelled) result="⚠️ Cancelled" ;;
+          *) result="❌ Failed before the Maven command, see the log" ;;
+        esac
+        {
+          echo "### Maven snapshot deploy"
+          echo ""
+          echo "| | |"
+          echo "| --- | --- |"
+          echo "| Result | $result |"
+          [[ -z "$COMMAND" ]] || echo "| Command | \`${COMMAND//|/\\|}\` |"
+          [[ -z "$PROJECT_VERSION" ]] || echo "| Version | \`$PROJECT_VERSION\` |"
+          echo "| POM | \`${WORKING_DIRECTORY:+$WORKING_DIRECTORY/}$POM_FILE\` |"
+          echo "| Java | $JAVA_VERSION |"
+          if [[ "$RESULT" == "success" && "$GOAL" == "deploy" ]]; then
+            echo "| Deployed to | \`$TARGET_STORE\` |"
+          elif [[ "$RESULT" == "success" && "$GOAL" == "install" ]]; then
+            echo "| Deployed to | Nothing is deployed |"
+          fi
+          echo ""
+          if [[ "$REQUESTED_COMMAND" == "deploy" && "$GOAL" == "install" ]]; then
+            echo "> [!WARNING]"
+            echo "> No \`-SNAPSHOT\` version was found in \`$POM_FILE\`: \`install\` is used instead of \`deploy\`."
+            echo ""
+          fi
+          if [[ "$REQUESTED_COMMAND" == "deploy" && "$PROFILE_CHECK" == "success" && -z "$PROFILE" ]]; then
+            echo "> [!NOTE]"
+            echo "> There is no \`$TARGET_STORE\` profile in \`$POM_FILE\`, it is required to deploy artifacts. [How to configure it](https://github.com/Netcracker/.github/blob/main/docs/maven-publish-pom-preparation_doc.md)"
+            echo ""
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
