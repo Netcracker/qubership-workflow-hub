@@ -58,6 +58,7 @@ const {
     findTemplate,
     fillTemplate,
     normalizeExtraTags,
+    truncateTags,
     _patternCache,
     _PATTERN_CACHE_MAX,
   },
@@ -149,6 +150,17 @@ describe("index.js helper functions", () => {
     const result = fillTemplate("{{ref-name}}-{{short-sha:4}}-{{missing}}", { "ref-name": "main", "short-sha": "8c3c6b6" }, true);
 
     expect(result).toBe("main-8c3c-{{missing}}");
+  });
+
+  test("fillTemplate does not substitute Object.prototype members", () => {
+    const result = fillTemplate("{{constructor}}-{{toString}}-{{ref-name}}", { "ref-name": "main" }, true);
+
+    expect(result).toBe("{{constructor}}-{{toString}}-main");
+  });
+
+  test("truncateTags drops tags that become empty and truncates the rest", () => {
+    expect(truncateTags(["---", "hello", "___", "a".repeat(10)], 4, "Tag")).toEqual(["hell", "aaaa"]);
+    expect(truncateTags(["---", "___"], 128, "Tag")).toEqual([]);
   });
 
   test("fillTemplate length modifier clamps by slicing and preserves whitespace", () => {
