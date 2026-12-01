@@ -243,21 +243,32 @@ The parent POM (`parent/pom.xml`) defines common settings for all modules.
   </build>
 
   <!-- Distribution management (for publishing) -->
-  <distributionManagement>
-    <repository>
+  <!-- Only one <repository> is allowed, so each target has its own profile -->
+  <profiles>
+    <profile>
       <id>central</id>
-      <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-    </repository>
-    <snapshotRepository>
-      <id>central</id>
-      <url>https://oss.sonatype.org/content/repositories/snapshots</url>
-    </snapshotRepository>
-    <repository>
+      <distributionManagement>
+        <repository>
+          <id>central</id>
+          <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
+        </repository>
+        <snapshotRepository>
+          <id>central</id>
+          <url>https://oss.sonatype.org/content/repositories/snapshots</url>
+        </snapshotRepository>
+      </distributionManagement>
+    </profile>
+    <profile>
       <id>github</id>
-      <name>GitHub Packages</name>
-      <url>https://maven.pkg.github.com/example/my-monorepo</url>
-    </repository>
-  </distributionManagement>
+      <distributionManagement>
+        <repository>
+          <id>github</id>
+          <name>GitHub Packages</name>
+          <url>https://maven.pkg.github.com/example/my-monorepo</url>
+        </repository>
+      </distributionManagement>
+    </profile>
+  </profiles>
 </project>
 ```
 
@@ -582,7 +593,7 @@ Add to parent `pom.xml`:
 
 ```bash
 cd my-lib-1
-mvn clean deploy -Prelease
+mvn clean deploy -Prelease,central
 ```
 
 ### Publishing to GitHub Packages
@@ -634,7 +645,7 @@ mvn clean deploy
 1. **Determine new version**
 
    ```bash
-   # Current: 1.0.0-SNAPSHOT
+   # Current: 1.0.1-SNAPSHOT
    # Release: 1.0.1 (patch), 1.1.0 (minor), or 2.0.0 (major)
    ```
 
@@ -651,20 +662,19 @@ mvn clean deploy
    mvn clean package
    ```
 
-4. **Deploy**
-
-   ```bash
-   mvn deploy -Prelease
-   ```
-
-5. **Commit and tag**
+4. **Commit and tag**
 
    ```bash
    git add my-lib-1/pom.xml
    git commit -m "chore(my-lib-1): release version 1.0.1"
    git tag my-lib-1-1.0.1
-   git push origin main
-   git push origin my-lib-1-1.0.1
+   git push --atomic origin main my-lib-1-1.0.1
+   ```
+
+5. **Deploy**
+
+   ```bash
+   mvn deploy -Prelease,central
    ```
 
 6. **Update to next SNAPSHOT**
@@ -713,7 +723,6 @@ on:
         options:
           - github
           - central
-          - both
 
 permissions:
   contents: write
@@ -723,6 +732,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
       - name: Release Component
         uses: netcracker/qubership-workflow-hub/actions/maven-monorepo-release@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
         with:
@@ -733,10 +745,10 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
           gpg-passphrase: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-          maven-username: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          maven-password: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          maven-username: ${{ inputs.publish-target == 'central' && secrets.MAVEN_CENTRAL_USERNAME || '' }}
+          maven-password: ${{ inputs.publish-target == 'central' && secrets.MAVEN_CENTRAL_PASSWORD || '' }}
           java-version: '21'
-          maven-profile: release
+          maven-profile: ${{ inputs.publish-target == 'central' && 'release,central' || 'github' }}
 ```
 
 ---
