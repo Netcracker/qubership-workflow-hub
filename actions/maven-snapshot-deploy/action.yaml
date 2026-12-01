@@ -201,10 +201,10 @@ runs:
         java-version: ${{ inputs.java-version }}
         distribution: "temurin"
         server-id: ${{ inputs.target-store }}
-        server-username: MAVEN_USERNAME
-        server-password: MAVEN_PASSWORD
+        server-username-env-var: MAVEN_USERNAME
+        server-password-env-var: MAVEN_PASSWORD
         gpg-private-key: ${{ inputs.gpg-private-key }}
-        gpg-passphrase: MAVEN_GPG_PASSPHRASE
+        gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
     - name: "Set up JDK for any other Maven command"
       if: ${{ inputs.maven-command != 'deploy' }}
       uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

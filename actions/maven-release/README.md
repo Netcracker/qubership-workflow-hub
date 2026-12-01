@@ -131,6 +131,10 @@ with the offending file path.
 action deploys a SNAPSHOT artifact). They are imported by `actions/setup-java` and consumed
 automatically by the Maven GPG plugin during deployment.
 
+`maven-gpg-plugin` 3.2.0 or later is required: it reads the passphrase from the `MAVEN_GPG_PASSPHRASE`
+environment variable. Older versions fail with `gpg: signing failed: No pinentry`, because
+`actions/setup-java` v6 no longer writes the passphrase server to `settings.xml`.
+
 ### `bump-dependencies-after-release`
 
 This step only runs when **both** `dry-run == 'false'` and `bump-dependencies-after-release == 'true'`.

@@ -107,6 +107,10 @@ to `actions/setup-java`, which imports the key and configures Maven to use it au
 For Netcracker repositories both secrets are available at org level as `MAVEN_GPG_PRIVATE_KEY`
 and `MAVEN_GPG_PASSPHRASE`.
 
+`maven-gpg-plugin` 3.2.0 or later is required: it reads the passphrase from the `MAVEN_GPG_PASSPHRASE`
+environment variable. Older versions fail with `gpg: signing failed: No pinentry`, because
+`actions/setup-java` v6 no longer writes the passphrase server to `settings.xml`.
+
 ### `working-directory` and `pom-file`
 
 Use `working-directory` when your repository root is not the Maven project root. The `pom-file`

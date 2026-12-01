@@ -235,6 +235,12 @@ For Maven Central publishing, configure `~/.m2/settings.xml`:
 </settings>
 ```
 
+### GPG signing
+
+`maven-gpg-plugin` 3.2.0 or later is required: it reads the passphrase from the `MAVEN_GPG_PASSPHRASE`
+environment variable. Older versions fail with `gpg: signing failed: No pinentry`, because
+`actions/setup-java` v6 no longer writes the passphrase server to `settings.xml`.
+
 ### GitHub Packages publishing
 
 Add a `distributionManagement` section to your POM:
@@ -358,6 +364,10 @@ Verify `<component>/pom.xml` exists and is valid XML.
 ### "Failed to determine current version"
 
 Check that `pom.xml` has a valid `<version>` element that Maven can parse.
+
+### "gpg: signing failed: No pinentry"
+
+Update `maven-gpg-plugin` in the POM to 3.2.0 or later, see [GPG signing](#gpg-signing).
 
 ### Build fails
 
