@@ -116,7 +116,6 @@ runs:
           echo "ℹ️ The target store is '${{ inputs.target-store }}'."
           echo "ℹ️ Checking if the project version is a SNAPSHOT version."
 
-          cd ${GITHUB_WORKSPACE}
           VERSION_CHECK=$(xmlstarlet sel -N x="http://maven.apache.org/POM/4.0.0" -t -v "/x:project/x:version[contains(., '{revision}')]" ./${{ inputs.pom-file }} || echo "")
           # If project/version is not a reference to project/properties/revision, then check project/version if it contains '-SNAPSHOT'
           # Else check project/properties/revision if it contains '-SNAPSHOT'
