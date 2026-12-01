@@ -26,7 +26,7 @@ class RefNormalizer {
       log.warn(`Can't detect type ref: ${ref}`);
     }
 
-    const normalizedName = rawName.replace(/\//g, replaceSymbol);
+    const normalizedName = rawName.replace(/\//g, () => replaceSymbol);
     const type = isBranch ? "branch" : isTag ? "tag" : "unknown";
 
     return { rawName, normalizedName, isTag, isBranch, type };

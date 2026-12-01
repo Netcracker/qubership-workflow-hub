@@ -94,6 +94,34 @@ describe("index.js helper functions", () => {
     expect(matchesPattern("release-v1.3.0", "release/v1.2.*")).toBe(false);
   });
 
+  test("matchesPattern normalizes '/' with the given replace symbol", () => {
+    expect(matchesPattern("feature_login", "feature/*", "_")).toBe(true);
+    expect(matchesPattern("feature-login", "feature/*", "_")).toBe(false);
+    expect(matchesPattern("release_v1.2.3", "release/v1.2.*", "_")).toBe(true);
+  });
+
+  test("matchesPattern keeps existing rules working for each separator", () => {
+    expect(matchesPattern("feature-login", "feature-*")).toBe(true);
+    expect(matchesPattern("feature-login", "feature-*", "-")).toBe(true);
+    expect(matchesPattern("feature_login", "feature_*", "_")).toBe(true);
+  });
+
+  test("matchesPattern treats the replace symbol as a literal", () => {
+    expect(matchesPattern("feature.login", "feature/*", ".")).toBe(true);
+    expect(matchesPattern("featureXlogin", "feature/*", ".")).toBe(false);
+    expect(matchesPattern("feature$&login", "feature/*", "$&")).toBe(true);
+    expect(matchesPattern("featureXlogin", "feature/*", "$&")).toBe(false);
+  });
+
+  test("matchesPattern cache distinguishes the same pattern with different symbols", () => {
+    _patternCache.clear();
+
+    expect(matchesPattern("feature-login", "feature/*", "-")).toBe(true);
+    expect(matchesPattern("feature-login", "feature/*", "_")).toBe(false);
+    expect(matchesPattern("feature_login", "feature/*", "_")).toBe(true);
+    expect(matchesPattern("feature_login", "feature/*", "-")).toBe(false);
+  });
+
   test("matchesPattern uses bounded cache", () => {
     for (let i = 0; i < _PATTERN_CACHE_MAX + 10; i += 1) {
       matchesPattern(`ref-${i}`, `pattern-${i}*`);
@@ -108,6 +136,13 @@ describe("index.js helper functions", () => {
     const result = findTemplate("feature-xyz", templates);
 
     expect(result).toBe("feature-template");
+  });
+
+  test("findTemplate matches rules using the replace symbol", () => {
+    const templates = [{ "feature/*": "feature-template" }];
+
+    expect(findTemplate("feature_login", templates, "_")).toBe("feature-template");
+    expect(findTemplate("feature_login", templates)).toBeNull();
   });
 
   test("fillTemplate applies length modifier and warns on missing keys", () => {

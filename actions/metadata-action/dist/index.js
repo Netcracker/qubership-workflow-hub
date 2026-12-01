@@ -34203,7 +34203,7 @@ var RefNormalizer = class {
       rawName = ref;
       action_logger_default.warn(`Can't detect type ref: ${ref}`);
     }
-    const normalizedName = rawName.replace(/\//g, replaceSymbol);
+    const normalizedName = rawName.replace(/\//g, () => replaceSymbol);
     const type = isBranch ? "branch" : isTag ? "tag" : "unknown";
     return { rawName, normalizedName, isTag, isBranch, type };
   }
@@ -34275,20 +34275,24 @@ function extractSemverParts(versionString) {
 }
 var patternCache = /* @__PURE__ */ new Map();
 var PATTERN_CACHE_MAX = 100;
-function matchesPattern(refName, pattern) {
-  if (!patternCache.has(pattern)) {
-    const escapedPattern = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\//g, "-").replace(/\*/g, ".*");
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function matchesPattern(refName, pattern, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
+  const cacheKey = JSON.stringify([pattern, replaceSymbol]);
+  if (!patternCache.has(cacheKey)) {
+    const regexSource = pattern.split("*").map((fragment) => escapeRegExp(fragment.replace(/\//g, () => replaceSymbol))).join(".*");
     if (patternCache.size >= PATTERN_CACHE_MAX) {
       const firstKey = patternCache.keys().next().value;
       if (firstKey !== void 0) {
         patternCache.delete(firstKey);
       }
     }
-    patternCache.set(pattern, new RegExp(`^${escapedPattern}$`));
+    patternCache.set(cacheKey, new RegExp(`^${regexSource}$`));
   }
-  return patternCache.get(pattern).test(refName);
+  return patternCache.get(cacheKey).test(refName);
 }
-function findTemplate(refName, templates) {
+function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
   if (!Array.isArray(templates) || templates.length === 0) return null;
   for (const item of templates) {
     if (!item || typeof item !== "object") {
@@ -34301,7 +34305,7 @@ function findTemplate(refName, templates) {
       action_logger_default.dim("Invalid template entry (skip): missing pattern key");
       continue;
     }
-    if (matchesPattern(refName, pattern)) {
+    if (matchesPattern(refName, pattern, replaceSymbol)) {
       return item[pattern];
     }
   }
@@ -34389,8 +34393,8 @@ async function run() {
       distTag: null
     };
     if (config) {
-      selectedTemplateAndTag.template = findTemplate(!refData.isTag ? refData.normalizedName : TAG_TEMPLATE_KEY, config["branches-template"]);
-      selectedTemplateAndTag.distTag = findTemplate(refData.normalizedName, config["distribution-tag"]);
+      selectedTemplateAndTag.template = findTemplate(!refData.isTag ? refData.normalizedName : TAG_TEMPLATE_KEY, config["branches-template"], inputs.replaceSymbol);
+      selectedTemplateAndTag.distTag = findTemplate(refData.normalizedName, config["distribution-tag"], inputs.replaceSymbol);
     }
     if (!selectedTemplateAndTag.template) {
       action_logger_default.notice(`No template found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
