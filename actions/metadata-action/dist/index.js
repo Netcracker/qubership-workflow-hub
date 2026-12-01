@@ -34130,13 +34130,18 @@ var config_schema_default = {
 };
 
 // src/loader.js
+var cachedAjv = null;
 var cachedValidator = null;
-function getValidator() {
-  if (cachedValidator) {
-    return cachedValidator;
+function getAjv() {
+  if (!cachedAjv) {
+    cachedAjv = new import_ajv.default();
   }
-  const ajv = new import_ajv.default();
-  cachedValidator = ajv.compile(config_schema_default);
+  return cachedAjv;
+}
+function getValidator() {
+  if (!cachedValidator) {
+    cachedValidator = getAjv().compile(config_schema_default);
+  }
   return cachedValidator;
 }
 var ConfigLoader = class {
@@ -34163,15 +34168,13 @@ var ConfigLoader = class {
         action_logger_default.dim("\u{1F511} Object Keys:", Object.keys(config));
       }
     } catch (error2) {
-      setFailed(`\u2757\uFE0F Error parsing YAML file: ${error2.message}`);
-      return null;
+      throw new Error(`Error parsing YAML configuration file ${configPath}: ${error2.message}`);
     }
     const validate = getValidator();
     const valid = validate(config);
     if (!valid) {
-      const errors = new import_ajv.default().errorsText(validate.errors);
-      setFailed(`\u2757\uFE0F Configuration file is invalid: ${errors}`);
-      return null;
+      const errors = getAjv().errorsText(validate.errors);
+      throw new Error(`Configuration file ${configPath} is invalid: ${errors}`);
     }
     info(`\u{1F4A1} Configuration file is valid: ${valid}`);
     return config;

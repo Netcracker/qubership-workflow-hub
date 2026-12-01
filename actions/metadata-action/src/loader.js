@@ -7,15 +7,20 @@ import Ajv from "ajv";
 import schema from "../config.schema.json" with { type: "json" };
 
 // Cache schema and validator for performance
+let cachedAjv = null;
 let cachedValidator = null;
 
-function getValidator() {
-  if (cachedValidator) {
-    return cachedValidator;
+function getAjv() {
+  if (!cachedAjv) {
+    cachedAjv = new Ajv();
   }
+  return cachedAjv;
+}
 
-  const ajv = new Ajv();
-  cachedValidator = ajv.compile(schema);
+function getValidator() {
+  if (!cachedValidator) {
+    cachedValidator = getAjv().compile(schema);
+  }
   return cachedValidator;
 }
 
@@ -48,16 +53,14 @@ class ConfigLoader {
         log.dim("🔑 Object Keys:", Object.keys(config));
       }
     } catch (error) {
-      core.setFailed(`❗️ Error parsing YAML file: ${error.message}`);
-      return null;
+      throw new Error(`Error parsing YAML configuration file ${configPath}: ${error.message}`);
     }
 
     const validate = getValidator();
     const valid = validate(config);
     if (!valid) {
-      const errors = new Ajv().errorsText(validate.errors);
-      core.setFailed(`❗️ Configuration file is invalid: ${errors}`);
-      return null;
+      const errors = getAjv().errorsText(validate.errors);
+      throw new Error(`Configuration file ${configPath} is invalid: ${errors}`);
     }
 
     core.info(`💡 Configuration file is valid: ${valid}`);
