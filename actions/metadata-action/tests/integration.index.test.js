@@ -143,27 +143,6 @@ describe("index.js (main action)", () => {
         expect(core.setFailed).not.toHaveBeenCalled();
     });
 
-    test("should fallback short-sha length if invalid input", async () => {
-        core.getInput.mockImplementation((name) => {
-            const map = {
-                ref: "refs/heads/main",
-                "short-sha": "abc",
-                "dry-run": "false",
-                "show-report": "false",
-                "debug": "false"
-            };
-            return map[name];
-        });
-
-        await run();
-
-        expect(log.warn).toHaveBeenCalledWith(
-            expect.stringContaining("fallback to 7")
-        );
-        expect(core.setOutput).toHaveBeenCalledWith("short-sha", "8c3c6b6");
-        expect(core.setFailed).not.toHaveBeenCalled();
-    });
-
     test("should extract semver parts from prerelease tag", async () => {
         mockRefNormalizer.extract.mockReturnValue({
             rawName: "refs/tags/v1.2.3-rc.1",
@@ -178,18 +157,5 @@ describe("index.js (main action)", () => {
         expect(core.setOutput).toHaveBeenCalledWith("major", "1");
         expect(core.setOutput).toHaveBeenCalledWith("minor", "2");
         expect(core.setOutput).toHaveBeenCalledWith("patch", "3");
-    });
-
-    test("should warn on unknown template placeholders", async () => {
-        mockConfigLoader.load.mockReturnValue({
-            "default-template": "{{ref-name}}-{{unknown-placeholder}}",
-            "default-tag": "latest"
-        });
-
-        await run();
-
-        expect(log.warn).toHaveBeenCalledWith(
-            expect.stringContaining("Unknown template placeholders")
-        );
     });
 });

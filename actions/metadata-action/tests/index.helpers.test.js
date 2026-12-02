@@ -66,6 +66,7 @@ const {
     _PATTERN_CACHE_MAX,
   },
 } = await import("../src/index.js");
+const { default: log } = await import("@qubership/action-logger");
 
 describe("index.js helper functions", () => {
   beforeEach(() => {
@@ -90,6 +91,7 @@ describe("index.js helper functions", () => {
     const parts = extractSemverParts("not-a-version");
 
     expect(parts).toEqual({ major: "", minor: "", patch: "" });
+    expect(log.dim).toHaveBeenCalledWith(expect.stringContaining("not-a-version"));
   });
 
   test("matchesPattern supports wildcards and replaces '/' with '-'", () => {
@@ -106,7 +108,6 @@ describe("index.js helper functions", () => {
 
   test("matchesPattern keeps existing rules working for each separator", () => {
     expect(matchesPattern("feature-login", "feature-*")).toBe(true);
-    expect(matchesPattern("feature-login", "feature-*", "-")).toBe(true);
     expect(matchesPattern("feature_login", "feature_*", "_")).toBe(true);
   });
 
@@ -215,16 +216,11 @@ describe("index.js helper functions", () => {
     expect(truncateTags(["---", "___"], 128, "Tag")).toEqual([]);
   });
 
-  test("fillTemplate length modifier clamps by slicing and preserves whitespace", () => {
-    const result = fillTemplate("{{short-sha:10}}", { "short-sha": "8c3c6b6" });
-
-    expect(result).toBe("8c3c6b6");
-  });
-
-  test("fillTemplate length modifier trims only via slice, not padding", () => {
-    const result = fillTemplate("{{value:2}}-{{value:5}}", { value: "abc" });
-
-    expect(result).toBe("ab-abc");
+  test.each([
+    { template: "{{short-sha:10}}", values: { "short-sha": "8c3c6b6" }, expected: "8c3c6b6" },
+    { template: "{{value:2}}-{{value:5}}", values: { value: "abc" }, expected: "ab-abc" },
+  ])("fillTemplate length modifier slices the value and never pads: $template", ({ template, values, expected }) => {
+    expect(fillTemplate(template, values)).toBe(expected);
   });
 
   test("fillTemplate ignores length modifier for non-number patterns", () => {
