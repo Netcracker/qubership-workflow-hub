@@ -23,7 +23,7 @@ packages and publishes the charts and creates a release branch.
 | Name | Description | Required | Default |
 |------|-------------|----------|---------|
 | `release-version` | Release version to set for the Helm chart and Docker images. Must be a valid Docker tag (alphanumeric, `.`, `_`, `-`, up to 128 chars). | Yes | - |
-| `default-tag` | Fallback image tag used when `release-version` does not exist in the registry. | No | `main` |
+| `default-tag` | Fallback image tag used in `parse` mode when the resolved tag is not found in the registry, or the tags cannot be listed. Set to `''` to disable the check. | No | `main` |
 | `chart-version` | Chart version written into `Chart.yaml`. Defaults to `release-version` when omitted. | No | - |
 | `config-file` | Path to the YAML configuration file mapping charts to values files and image lists. | Yes | - |
 | `create-release-branch` | When `true`, creates a `release-<version>` branch, commits the updated files, and pushes. | No | `true` |
@@ -39,8 +39,9 @@ packages and publishes the charts and creates a release branch.
 | Name | Description |
 |------|-------------|
 | `images-versions` | JSON object mapping each image name to its resolved version. |
-| `chart-metadata` | JSON object with published chart metadata (name, version, appVersion, OCI reference). Available only when `publish-charts` is `true`. |
+| `chart-metadata` | JSON array with metadata of each published chart (name, version, appVersion, OCI reference). Available only when `publish-charts` is `true`. |
 | `released-chart-artifact` | Artifact ID of the uploaded `.tgz` chart packages. Available only when `package-charts` is `true`. |
+| `released-chart-atrifact` | Deprecated alias of `released-chart-artifact`. |
 
 ---
 
@@ -66,15 +67,20 @@ all modified files, and pushes it. When `publish-charts` is `true`, packaged cha
 GHCR and a `chart-metadata` JSON output is produced, for example:
 
 ```json
-{
-  "appVersion": "2.10.0",
-  "mime-type": "application/vnd.qubership.helm.chart",
-  "name": "qubership-jaeger",
-  "reference": "oci://ghcr.io/netcracker/qubership-jaeger/qubership-jaeger:0.0.8",
-  "type": "application",
-  "version": "0.0.8"
-}
+[
+  {
+    "name": "qubership-jaeger",
+    "version": "0.0.8",
+    "appVersion": "2.10.0",
+    "type": "application",
+    "mime-type": "application/vnd.qubership.helm.chart",
+    "reference": "oci://ghcr.io/netcracker/qubership-jaeger/qubership-jaeger:0.0.8"
+  }
+]
 ```
+
+The full metadata of each chart, including the `values.schema.json` and resource profile
+components, is uploaded as the `charts-meta.json` artifact.
 
 After all updates, a collapsible job summary is appended to the GitHub Actions run listing each
 image and its resolved version.
@@ -120,12 +126,15 @@ An example config file is included at
 **Regex tag resolution** (`parse` mode only): prefix the tag portion with `#` followed by a Python
 `re` fullmatch pattern.
 
-- `#latest` resolves to the highest stable SemVer tag — not the Docker `latest` tag.
+- `#latest` resolves to the highest `X.Y.Z` tag — not the Docker `latest` tag.
 - `#4\.\d+\.\d+` resolves to the highest tag matching that pattern.
 
+Numeric parts of tags are compared as numbers, so `3.14.0` is higher than `3.9.9`. The run fails if
+the tags of the image cannot be listed or no tag matches the pattern.
+
 The action installs `skopeo` automatically if it is not present on the runner, and uses it to query
-available tags. `GITHUB_TOKEN` and `GITHUB_ACTOR` must be available in the environment for registry
-authentication.
+available tags. It logs in to `ghcr.io` with `GITHUB_TOKEN` from the environment, or with the
+workflow token if it is not set.
 
 ---
 
@@ -140,9 +149,16 @@ on:
 jobs:
   release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: true
+
       - name: Release Helm Charts
-        uses: netcracker/qubership-workflow-hub/actions/charts-values-update-action@v2.2.1
+        uses: netcracker/qubership-workflow-hub/actions/charts-values-update-action@v3.0.1
         with:
           release-version: '1.0.0'
           chart-version: '1.0.0'
@@ -152,18 +168,17 @@ jobs:
           working-directory: './charts'
         env:
           ${{ insert }}: ${{ vars }} # This will insert all repository variables into env context
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
 ```
 
 ---
 
 ## Notes
 
-- `GITHUB_TOKEN` and `GITHUB_ACTOR` must be set in the step `env` block for `skopeo` to
-  authenticate with `ghcr.io` when using `parse` mode with regex patterns or `default-tag` fallback.
+- In `parse` mode `skopeo` authenticates with `ghcr.io` using the workflow token. Set `GITHUB_TOKEN`
+  in the step `env` block to use another token, for example to read private images of another
+  repository.
 - When `create-release-branch` is `true`, the workflow token requires `contents: write` permission
   to create and push the release branch.
 - When `publish-charts` is `true`, the token additionally requires `packages: write` permission to
   push charts to GHCR.
-- Always pin to `@v2.2.1` or a specific SHA — never `@main` in production.
+- Always pin to `@v3.0.1` or a specific SHA — never `@main` in production.

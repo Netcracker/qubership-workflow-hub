@@ -44,6 +44,9 @@ echo "Output directory:     $OUTPUT_DIR"
 # Change to source directory to find .tgz files
 cd "$SOURCE_DIR" || exit 1
 
+work_dir=$(mktemp -d)
+trap 'rm -rf "$work_dir"' EXIT
+
 shopt -s nullglob
 tgz_files=(*.tgz)
 
@@ -65,7 +68,7 @@ for tgz in "${tgz_files[@]}"; do
     CHART_VERSION=$(echo "$helm_output"  | grep '^version:'  | sed 's/^version:[[:space:]]*//; s/"//g')
     APP_VERSION=$(echo "$helm_output"    | grep '^appVersion:' | sed 's/^appVersion:[[:space:]]*//; s/"//g' || echo "")
     DEFAULT_CHART_REF="oci://ghcr.io/${GITHUB_REPOSITORY,,}/${CHART_NAME}:${CHART_VERSION}"
-    CHART_REFERENCE=${CHART_REFERENCE:-$DEFAULT_CHART_REF}
+    chart_ref="${CHART_REFERENCE:-$DEFAULT_CHART_REF}"
 
     if [[ -z "$CHART_NAME" || -z "$CHART_VERSION" ]]; then
         echo "  → Error: failed to extract name or version"
@@ -75,8 +78,7 @@ for tgz in "${tgz_files[@]}"; do
     APP_VERSION="${APP_VERSION:-}"
     echo "  → Chart: $CHART_NAME / $CHART_VERSION (app: ${APP_VERSION:-not specified})"
 
-    temp_dir=$(mktemp -d)
-    trap 'rm -rf "$temp_dir"' EXIT
+    temp_dir=$(mktemp -d -p "$work_dir")
 
     tar -xzf "$tgz" -C "$temp_dir"
 
@@ -143,7 +145,7 @@ for tgz in "${tgz_files[@]}"; do
         --arg appVersion "$APP_VERSION" \
         --arg type       "$CHART_TYPE" \
         --arg mime       "$MIME_TYPE" \
-        --arg ref        "$CHART_REFERENCE" \
+        --arg ref        "$chart_ref" \
         '{
             name: $name,
             version: $version,
@@ -156,6 +158,11 @@ for tgz in "${tgz_files[@]}"; do
 
     echo "  → Created: $json_file"
 done
+
+# Action output: metadata of all charts without the components, which can be large
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    echo "metadata=$(jq -cs 'map(del(.components))' "$OUTPUT_DIR"/*.json </dev/null)" >> "$GITHUB_OUTPUT"
+fi
 
 echo ""
 echo "Processing completed."

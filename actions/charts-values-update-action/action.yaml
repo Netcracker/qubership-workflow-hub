@@ -53,10 +53,13 @@ outputs:
     description: "Image versions updated in the values.yaml file"
     value: ${{ steps.update-versions.outputs.images-versions }}
   chart-metadata:
-    description: "Chart metadata"
+    description: "JSON array with metadata of the published charts"
     value: ${{ steps.metadata.outputs.metadata }}
-  released-chart-atrifact:
+  released-chart-artifact:
     description: "ID of uploaded charts artifact"
+    value: ${{ steps.upload-charts.outputs.artifact-id }}
+  released-chart-atrifact:
+    description: "Deprecated: use released-chart-artifact"
     value: ${{ steps.upload-charts.outputs.artifact-id }}
 runs:
   using: "composite"
@@ -67,13 +70,14 @@ runs:
       env:
         release_version: ${{ inputs.release-version }}
       run: |
-        ### 🔎 Checking if provided version "${{ inputs.release-version }}" is a valid Docker tag
+        ### 🔎 Checking if provided version is a valid Docker tag
         tag="${release_version}"
         # Docker tag regex: must be alphanumeric, '.', '_', or '-', and up to 128 characters
         if [[ "$tag" =~ ^[a-zA-Z0-9._-]{1,128}$ ]]; then
             echo "Valid Docker tag"
         else
-            echo "::error::Provided release-version: '${release_version}' isn't a valid Docker tag." >> $GITHUB_STEP_SUMMARY
+            echo "::error::Provided release-version: '${release_version}' isn't a valid Docker tag."
+            echo "Provided release-version: '${release_version}' isn't a valid Docker tag." >> $GITHUB_STEP_SUMMARY
             echo "Valid Docker tag must be alphanumeric, '.', '_', or '-', and up to 128 characters" >> $GITHUB_STEP_SUMMARY
             echo "Please check the release-version and try again." >> $GITHUB_STEP_SUMMARY
             exit 1
@@ -105,7 +109,7 @@ runs:
         release_version: ${{ inputs.release-version }}
         ref_name: ${{ github.ref_name }}
       run: |
-        ### 🎋 Creating release branch release-${{ inputs.release-version }}
+        ### 🎋 Creating release branch
         git config --global user.name "qubership-actions[bot]"
         git config --global user.email "qubership-actions[bot]@users.noreply.github.com"
         git checkout -b release-${release_version}
@@ -123,6 +127,7 @@ runs:
         version_replace_method: ${{ inputs.version-replace-method }}
         config_file: ${{ inputs.config-file }}
         default_tag: ${{ inputs.default-tag }}
+        GITHUB_TOKEN: ${{ env.GITHUB_TOKEN || github.token }}
       run: |
         ### 🔃 Updating chart and images versions
         if [ ! $(which skopeo) ]; then
@@ -130,13 +135,12 @@ runs:
           sudo apt-get update
           sudo apt-get install -y skopeo
         fi
-        sudo chmod +x "${GITHUB_ACTION_PATH}/image-versions-replace.py"
-        ${GITHUB_ACTION_PATH}/image-versions-replace.py \
-          --config-file ${config_file} \
-          --tag ${release_version} \
-          --chart-version ${chart_version} \
-          --version-replace-method ${version_replace_method} \
-          --default-tag ${default_tag}
+        python3 "${GITHUB_ACTION_PATH}/image-versions-replace.py" \
+          --config-file "${config_file}" \
+          --tag "${release_version}" \
+          --chart-version "${chart_version}" \
+          --version-replace-method "${version_replace_method}" \
+          --default-tag "${default_tag}"
 
     - name: "Summary"
       shell: bash
@@ -162,8 +166,12 @@ runs:
         git config --global user.name "qubership-actions[bot]"
         git config --global user.email "qubership-actions[bot]@users.noreply.github.com"
         git add .
-        git commit -m "release: Set chart and images versions to release ${release_version}. [skip ci]"
-        git push
+        if git diff --cached --quiet; then
+          echo "No changes to commit"
+        else
+          git commit -m "release: Set chart and images versions to release ${release_version}. [skip ci]"
+          git push
+        fi
 
     - name: "Configure helm"
       if: ${{ inputs.package-charts == 'true' || inputs.publish-charts == 'true' }}
@@ -187,9 +195,11 @@ runs:
       if: ${{ inputs.publish-charts == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
+      env:
+        HELM_REGISTRY_TOKEN: ${{ github.token }}
       run: |
         ### 🚢 Publishing Helm Charts to oci://ghcr.io/${GITHUB_REPOSITORY,,}/
-        echo '${{ github.token }}' | helm registry login -u '${{ github.actor }}' --password-stdin 'ghcr.io'
+        echo "${HELM_REGISTRY_TOKEN}" | helm registry login -u "${GITHUB_ACTOR}" --password-stdin 'ghcr.io'
         for chart in ${{ github.workspace }}/.cr-release-packages/*.tgz; do
           helm push ${chart} oci://ghcr.io/${GITHUB_REPOSITORY,,}/
         done
@@ -202,8 +212,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: |
         ### 💽 Creating Charts metadata file
-        chmod +x "${GITHUB_ACTION_PATH}/chart-metadata.sh"
-        ${GITHUB_ACTION_PATH}/chart-metadata.sh "${{ github.workspace }}/.cr-release-packages" "${{ inputs.working-directory }}/charts_meta"
+        bash "${GITHUB_ACTION_PATH}/chart-metadata.sh" "${GITHUB_WORKSPACE}/.cr-release-packages" charts_meta
 
     - name: "Upload charts meta"
       if: ${{ inputs.publish-charts == 'true' }}

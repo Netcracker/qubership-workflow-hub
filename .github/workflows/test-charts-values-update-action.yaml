@@ -10,7 +10,8 @@ on:
         required: true
   push:
     paths:
-      - "actions/charts-values-update-action"
+      - "actions/charts-values-update-action/**"
+      - ".github/workflows/test-charts-values-update-action.yaml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -25,7 +26,7 @@ jobs:
     steps:
       - name: Create test data
         run: |
-          mkdir -p ./tests/charts/test-chart
+          mkdir -p ./tests/charts/test-chart ./tests/charts/replace-chart
           mkdir -p ./tests/config
           echo """
           apiVersion: v2
@@ -47,6 +48,9 @@ jobs:
           service-4:
             serviceName: service-4
             image: ghcr.io/super-linter/super-linter:latest
+          service-5:
+            serviceName: service-5
+            image: docker.io/hello-world:latest
           """ >> ./tests/charts/test-chart/values.yaml
           # shellcheck disable=SC2016
           echo '''
@@ -59,7 +63,20 @@ jobs:
                 - docker.io/nginx:${release}
                 - docker.io/python:#\d+\.\d+\.\d+
                 - ghcr.io/super-linter/super-linter:${super_linter_version}
+                - docker.io/hello-world:${release}
           ''' > ./tests/config/charts-config.yaml
+          sed 's/test-chart/replace-chart/' ./tests/charts/test-chart/Chart.yaml > ./tests/charts/replace-chart/Chart.yaml
+          printf 'a: docker.io/alpine:latest\nb: docker.io/nginx:latest\n' > ./tests/charts/replace-chart/values.yaml
+          # shellcheck disable=SC2016
+          echo '''
+          charts:
+            - name: replace-chart
+              chart_file: charts/replace-chart/Chart.yaml
+              values_file: charts/replace-chart/values.yaml
+              image:
+                - docker.io/alpine:#latest
+                - docker.io/nginx:${release}
+          ''' > ./tests/config/replace-config.yaml
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,6 +87,7 @@ jobs:
           persist-credentials: false
 
       - name: Run charts-values-update-action
+        id: parse
         uses: ./qubership-workflow-hub/actions/charts-values-update-action
         with:
           release-version: '1.29.4'
@@ -78,12 +96,64 @@ jobs:
           create-release-branch: 'false'
           version-replace-method: 'parse'
           working-directory: './tests'
+          package-charts: 'true'
           publish-charts: 'true'
         env:
           super_linter_version: slim-v8.3.2
+
+      - name: Run charts-values-update-action with replace method
+        uses: ./qubership-workflow-hub/actions/charts-values-update-action
+        with:
+          release-version: '1.29.4'
+          config-file: './config/replace-config.yaml'
+          create-release-branch: 'false'
+          version-replace-method: 'replace'
+          working-directory: './tests'
+
+      - name: Check results
+        env:
+          IMAGES_VERSIONS: ${{ steps.parse.outputs.images-versions }}
+          CHART_METADATA: ${{ steps.parse.outputs.chart-metadata }}
+          CHART_ARTIFACT: ${{ steps.parse.outputs.released-chart-artifact }}
+          CHART_ARTIFACT_OLD: ${{ steps.parse.outputs.released-chart-atrifact }}
+        run: |
+          fail=0
+          check() {
+              if [[ "$2" == "$3" ]]; then
+                  echo "OK: $1 = $2"
+              else
+                  echo "::error::$1: expected '$3', got '$2'"
+                  fail=1
+              fi
+          }
+          latest() {
+              skopeo list-tags "docker://$1" | jq -r '.Tags[]' | grep -xE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1
+          }
+          tag() { grep -o "$1:[^[:space:]]*" "$2" | cut -d: -f2; }
+          values=tests/charts/test-chart/values.yaml
+          alpine=$(latest docker.io/alpine)
+          python=$(latest docker.io/python)
+          check "alpine #latest" "$(tag docker.io/alpine "$values")" "$alpine"
+          check "python by regex" "$(tag docker.io/python "$values")" "$python"
+          check "nginx" "$(tag docker.io/nginx "$values")" "1.29.4"
+          check "super-linter" "$(tag ghcr.io/super-linter/super-linter "$values")" "slim-v8.3.2"
+          check "hello-world fallback" "$(tag docker.io/hello-world "$values")" "main"
+          check "chart version" "$(grep '^version:' tests/charts/test-chart/Chart.yaml)" "version: 2.0.0"
+          check "images-versions" "$(jq -cS . <<<"$IMAGES_VERSIONS")" \
+              "$(jq -ncS --arg a "$alpine" --arg p "$python" '{alpine: $a, nginx: "1.29.4", python: $p, "super-linter": "slim-v8.3.2", "hello-world": "main"}')"
+          check "chart-metadata reference" "$(jq -r '.[0].reference' <<<"$CHART_METADATA")" \
+              "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:2.0.0"
+          check "metadata file" "$(jq -r .name tests/charts_meta/test-chart-2.0.0.json)" "test-chart"
+          check "released-chart-artifact set" "$([[ -n "$CHART_ARTIFACT" ]] && echo yes)" "yes"
+          check "deprecated output" "$CHART_ARTIFACT_OLD" "$CHART_ARTIFACT"
+          check "replace: alpine" "$(tag docker.io/alpine tests/charts/replace-chart/values.yaml)" "1.29.4"
+          check "replace: nginx" "$(tag docker.io/nginx tests/charts/replace-chart/values.yaml)" "1.29.4"
+          check "replace: chart version" "$(grep '^version:' tests/charts/replace-chart/Chart.yaml)" "version: 1.29.4"
+          exit $fail
+
       - name: Getting published chart
         run: |
-          helm pull oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:2.0.0
+          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:2.0.0"
       - name: Upload chart as an artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
