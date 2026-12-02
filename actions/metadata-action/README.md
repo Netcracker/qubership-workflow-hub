@@ -17,7 +17,7 @@ need a computed version, image tag, or release name.
 - Truncates each rendered tag independently to a Docker-compatible maximum length (default `128`) and strips
   trailing non-alphanumerics.
 - Customisable `/` replacement symbol for branch names (e.g. `feature/x` → `feature-x`).
-- Optional Job Summary report and `dry-run` mode for testing without publishing the result downstream.
+- Optional Job Summary report; `dry-run` marks the report as a dry run (outputs are still set).
 
 ---
 
@@ -35,7 +35,7 @@ need a computed version, image tag, or release name.
 | `debug`              | Enable verbose debug logging.                                                                                                  | No       | `"false"` |
 | `show-report`        | Whether to write a Job Summary report.                                                                                         | No       | `"true"`  |
 | `dry-run`            | When `true`, the report is annotated as Dry Run; outputs are still set.                                                        | No       | `"false"` |
-| `replace-symbol`     | Symbol used to replace `/` in branch or tag names.                                                                             | No       | `"-"`   |
+| `replace-symbol`     | Symbol used to replace `/` in branch or tag names and in the `branches-template` / `distribution-tag` patterns (e.g. `feature/*` matches `feature_login` with `_`). | No       | `"-"`   |
 | `tag-max-length`     | Maximum length for each generated tag. Tags are truncated to this length and trailing non-alphanumeric characters are stripped. Invalid values fall back to `128`. | No       | `"128"` |
 | `fail-on-unknown-placeholder` | When `true`, the action fails if the template contains unknown placeholders. When `false`, they are kept as-is and a warning is logged. | No       | `"false"` |
 
@@ -68,7 +68,8 @@ The action resolves a ref (from the `ref` input, the PR head ref for `pull_reque
 `github.context.ref`), normalizes it (replacing `/` with `replace-symbol`), and classifies it as `branch` or
 `tag`. It then selects a template and a distribution tag from the configuration file by matching the
 normalized ref against `branches-template` patterns (or the literal key `tag` for tag refs) and
-`distribution-tag` patterns. If no match is found, the action falls back to the `default-template` /
+`distribution-tag` patterns. The `/` in the patterns is replaced with the same `replace-symbol`, so a rule
+`feature/*` matches `feature_login` when `replace-symbol` is `_`. If no match is found, the action falls back to the `default-template` /
 `default-tag` inputs (and ultimately to built-in defaults).
 
 The selected template is rendered with placeholder values built from ref data, semver parts, commit SHA, run

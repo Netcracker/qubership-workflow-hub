@@ -1,4 +1,3 @@
-import * as core from "@actions/core";
 import log from "@qubership/action-logger";
 
 const REF_PATTERN = /^refs\/(heads|tags)\/(.+)$/;
@@ -6,8 +5,7 @@ const REF_PATTERN = /^refs\/(heads|tags)\/(.+)$/;
 class RefNormalizer {
   extract(ref, replaceSymbol = "-") {
     if (!ref) {
-      core.setFailed("❌ No ref provided to RefNormalizer.extract()");
-      return { rawName: "", normalizedName: "", isTag: false, isBranch: false, type: "unknown" };
+      throw new Error("No ref provided to RefNormalizer.extract()");
     }
 
     const match = ref.match(REF_PATTERN);

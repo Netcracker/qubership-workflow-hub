@@ -34145,18 +34145,11 @@ function getValidator() {
   return cachedValidator;
 }
 var ConfigLoader = class {
-  constructor() {
-    this._configExists = true;
-  }
-  get fileExists() {
-    return this._configExists;
-  }
   load(filePath, debug2 = false) {
     const configPath = import_node_path.default.resolve(filePath);
     action_logger_default.dim(`Try to reading configuration ${configPath}`);
     if (!import_node_fs.default.existsSync(configPath)) {
       action_logger_default.notice(`Configuration file not found: ${configPath}`);
-      this._configExists = false;
       return null;
     }
     const fileContent = import_node_fs.default.readFileSync(configPath, "utf8");
@@ -34187,8 +34180,7 @@ var REF_PATTERN = /^refs\/(heads|tags)\/(.+)$/;
 var RefNormalizer = class {
   extract(ref, replaceSymbol = "-") {
     if (!ref) {
-      setFailed("\u274C No ref provided to RefNormalizer.extract()");
-      return { rawName: "", normalizedName: "", isTag: false, isBranch: false, type: "unknown" };
+      throw new Error("No ref provided to RefNormalizer.extract()");
     }
     const match = ref.match(REF_PATTERN);
     let rawName;
