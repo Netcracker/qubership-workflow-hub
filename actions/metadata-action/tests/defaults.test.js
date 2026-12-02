@@ -1,10 +1,13 @@
 import { describe, expect, test } from "@jest/globals";
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
 
 import { DEFAULT_MAX_TAG_LENGTH, DEFAULT_REPLACE_SYMBOL, DEFAULT_SHORT_SHA_LENGTH } from "../src/defaults.js";
 
-const action = loadYaml(fs.readFileSync(new URL("../action.yml", import.meta.url), "utf8"));
+const actionPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../action.yml");
+const action = loadYaml(fs.readFileSync(actionPath, "utf8"));
 
 describe("defaults", () => {
   test.each([
