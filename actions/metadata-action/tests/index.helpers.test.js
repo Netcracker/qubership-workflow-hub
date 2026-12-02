@@ -58,7 +58,10 @@ const {
     findTemplate,
     fillTemplate,
     normalizeExtraTags,
+    truncateTag,
     truncateTags,
+    renderTemplate,
+    splitTags,
     _patternCache,
     _PATTERN_CACHE_MAX,
   },
@@ -156,6 +159,39 @@ describe("index.js helper functions", () => {
     const result = fillTemplate("{{constructor}}-{{toString}}-{{ref-name}}", { "ref-name": "main" }, true);
 
     expect(result).toBe("{{constructor}}-{{toString}}-main");
+  });
+
+  test("renderTemplate tracks unknown placeholders by occurrence in the template", () => {
+    const { text, unknown, keptEnds } = renderTemplate("{{ref-name}}-{{missing}}, {{other:4}}", { "ref-name": "main" });
+
+    expect(text).toBe("main-{{missing}}, {{other:4}}");
+    expect(unknown).toEqual(["missing", "other:4"]);
+    expect([...keptEnds]).toEqual(["main-{{missing}}".length, text.length]);
+  });
+
+  test("renderTemplate does not treat placeholder-like text inside a value as unknown", () => {
+    const { text, unknown, keptEnds } = renderTemplate("{{ref-name}}", { "ref-name": "{{missing}}" });
+
+    expect(text).toBe("{{missing}}");
+    expect(unknown).toEqual([]);
+    expect(keptEnds.size).toBe(0);
+  });
+
+  test("splitTags marks only tags that end with a kept placeholder", () => {
+    const { text, keptEnds } = renderTemplate("a-{{missing}} , b-, hello}}", {});
+
+    expect(splitTags(text, keptEnds)).toEqual([
+      { value: "a-{{missing}}", keepEnd: true },
+      { value: "b-", keepEnd: false },
+      { value: "hello}}", keepEnd: false },
+    ]);
+  });
+
+  test("truncateTag keeps a trailing placeholder when it fits and truncates by the hard limit otherwise", () => {
+    expect(truncateTag("main-{{missing}}", 128, true)).toBe("main-{{missing}}");
+    expect(truncateTag("main-{{missing}}", 128, false)).toBe("main-{{missing");
+    expect(truncateTag("hello}}", 128, false)).toBe("hello");
+    expect(truncateTag("main-{{missing}}", 10, true)).toBe("main-{{mis");
   });
 
   test("truncateTags drops tags that become empty and truncates the rest", () => {

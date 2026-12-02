@@ -37,6 +37,7 @@ need a computed version, image tag, or release name.
 | `dry-run`            | When `true`, the report is annotated as Dry Run; outputs are still set.                                                        | No       | `"false"` |
 | `replace-symbol`     | Symbol used to replace `/` in branch or tag names.                                                                             | No       | `"-"`   |
 | `tag-max-length`     | Maximum length for each generated tag. Tags are truncated to this length and trailing non-alphanumeric characters are stripped. Invalid values fall back to `128`. | No       | `"128"` |
+| `fail-on-unknown-placeholder` | When `true`, the action fails if the template contains unknown placeholders. When `false`, they are kept as-is and a warning is logged. | No       | `"false"` |
 
 ---
 
@@ -188,7 +189,9 @@ Aliases for template compatibility:
 - `dist-tag` → `dist_tag`, `distTag`
 - `runNumber` → `run_number`
 
-Unknown placeholders are kept as-is and a warning is logged.
+Unknown placeholders are kept as-is and a warning is logged. A kept placeholder at the end of a tag keeps its
+closing `}}` as long as the whole tag fits into `tag-max-length`. Set `fail-on-unknown-placeholder: true` to fail
+the action instead: it reports all unknown placeholders before any output or Job Summary is written.
 
 ### Length Modifiers
 

@@ -34312,34 +34312,59 @@ function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL
   return null;
 }
 var TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
-function fillTemplate(template, values, warnOnMissing = false) {
-  const missing = warnOnMissing ? /* @__PURE__ */ new Set() : null;
-  const result = template.replace(TEMPLATE_PLACEHOLDER_REGEX, (match, key, maxLen) => {
+function renderTemplate(template, values) {
+  const unknown = /* @__PURE__ */ new Set();
+  const keptEnds = /* @__PURE__ */ new Set();
+  let text = "";
+  let lastIndex = 0;
+  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
+    const [match, key, maxLen] = found;
+    text += template.slice(lastIndex, found.index);
+    lastIndex = found.index + match.length;
     if (!Object.hasOwn(values, key) || values[key] === null || values[key] === void 0) {
-      if (missing) missing.add(maxLen ? `${key}:${maxLen}` : key);
-      return match;
+      unknown.add(maxLen ? `${key}:${maxLen}` : key);
+      text += match;
+      keptEnds.add(text.length);
+      continue;
     }
-    const value = values[key];
-    if (maxLen) {
-      const limit = parseInt(maxLen, 10);
-      return String(value).slice(0, limit);
-    }
-    return value;
-  });
-  if (missing && missing.size > 0) {
-    action_logger_default.warn(`Unknown template placeholders (kept as-is): ${Array.from(missing).join(", ")}`);
+    const value = String(values[key]);
+    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
   }
-  return result;
+  text += template.slice(lastIndex);
+  return { text, unknown: Array.from(unknown), keptEnds };
 }
-function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH) {
-  let truncated = tag.slice(0, maxLen);
-  truncated = truncated.replace(/[^a-zA-Z0-9]+$/, "");
-  return truncated;
+function warnUnknownPlaceholders(unknown) {
+  if (unknown.length > 0) {
+    action_logger_default.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
+  }
+}
+function fillTemplate(template, values, warnOnMissing = false) {
+  const { text, unknown } = renderTemplate(template, values);
+  if (warnOnMissing) warnUnknownPlaceholders(unknown);
+  return text;
+}
+function splitTags(text, keptEnds = /* @__PURE__ */ new Set()) {
+  const tags = [];
+  let start = 0;
+  for (const part of text.split(",")) {
+    const value = part.trim();
+    if (value) {
+      const valueEnd = start + (part.length - part.trimStart().length) + value.length;
+      tags.push({ value, keepEnd: keptEnds.has(valueEnd) });
+    }
+    start += part.length + 1;
+  }
+  return tags;
+}
+function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keepEnd = false) {
+  if (keepEnd && tag.length <= maxLen) return tag;
+  return tag.slice(0, maxLen).replace(/[^a-zA-Z0-9]+$/, "");
 }
 function truncateTags(tags, maxLen, label) {
   const result = [];
-  for (const tag of tags) {
-    const truncated = truncateTag(tag, maxLen);
+  for (const item of tags) {
+    const { value: tag, keepEnd = false } = typeof item === "string" ? { value: item } : item;
+    const truncated = truncateTag(tag, maxLen, keepEnd);
     if (!truncated) {
       action_logger_default.warn(`${label} is empty after truncation and was dropped: "${tag}"`);
       continue;
@@ -34369,7 +34394,8 @@ async function run() {
       configPath: getInput("configuration-path") || DEFAULT_CONFIG_PATH,
       defaultTemplate: getInput("default-template"),
       defaultTag: getInput("default-tag"),
-      tagMaxLength: getInput("tag-max-length")
+      tagMaxLength: getInput("tag-max-length"),
+      failOnUnknownPlaceholder: getInput("fail-on-unknown-placeholder") === "true"
     };
     action_logger_default.setDebug(inputs.debug);
     action_logger_default.debugJSON("Action Inputs", inputs);
@@ -34458,9 +34484,12 @@ async function run() {
       }
     }
     action_logger_default.debugJSON("Template Values", values);
-    const rendered = fillTemplate(selectedTemplateAndTag.template, values, true);
-    const renderedTags = rendered.split(",").map((tag) => tag.trim()).filter(Boolean);
-    const allTags = truncateTags(renderedTags, tagMaxLength, "Tag");
+    const { text: rendered, unknown: unknownPlaceholders, keptEnds } = renderTemplate(selectedTemplateAndTag.template, values);
+    if (inputs.failOnUnknownPlaceholder && unknownPlaceholders.length > 0) {
+      throw new Error(`Unknown template placeholders: ${unknownPlaceholders.join(", ")} (template: ${selectedTemplateAndTag.template})`);
+    }
+    warnUnknownPlaceholders(unknownPlaceholders);
+    const allTags = truncateTags(splitTags(rendered, keptEnds), tagMaxLength, "Tag");
     if (inputs.mergeTags && inputs.extraTags) {
       action_logger_default.info(`Merging extra tags: ${inputs.extraTags}`);
       allTags.push(...truncateTags(normalizeExtraTags(inputs.extraTags), tagMaxLength, "Extra tag"));
@@ -34525,6 +34554,8 @@ var __testables = {
   normalizeExtraTags,
   truncateTag,
   truncateTags,
+  renderTemplate,
+  splitTags,
   _patternCache: patternCache,
   _PATTERN_CACHE_MAX: PATTERN_CACHE_MAX
 };
