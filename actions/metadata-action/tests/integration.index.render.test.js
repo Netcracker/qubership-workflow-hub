@@ -76,8 +76,7 @@ describe("index.js template rendering", () => {
       load: jest.fn().mockReturnValue({
         "default-template": "{{ref-name}}-{{short-sha}}-{{timestamp}}",
         "default-tag": "latest"
-      }),
-      fileExists: true
+      })
     };
     ConfigLoader.mockImplementation(() => mockConfigLoader);
 

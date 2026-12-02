@@ -78,8 +78,7 @@ describe("index.js (main action)", () => {
                 "default-tag": "latest",
                 "branches-template": [{ "main": "main-template" }],
                 "distribution-tag": [{ "main": "stable" }]
-            }),
-            fileExists: true
+            })
         };
         ConfigLoader.mockImplementation(() => mockConfigLoader);
 
