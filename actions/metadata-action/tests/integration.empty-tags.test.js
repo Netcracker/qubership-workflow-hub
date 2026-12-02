@@ -43,7 +43,7 @@ jest.unstable_mockModule("../src/loader.js", () => ({
 const core = await import("@actions/core");
 const { default: log } = await import("@qubership/action-logger");
 const { default: ConfigLoader } = await import("../src/loader.js");
-const { default: run } = await import("../src/index.js");
+const { default: run } = await import("../src/run.js");
 
 function resultOutput() {
   const call = core.setOutput.mock.calls.find(([name]) => name === "result");

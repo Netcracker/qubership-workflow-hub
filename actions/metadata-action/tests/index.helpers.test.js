@@ -65,7 +65,7 @@ const {
     _patternCache,
     _PATTERN_CACHE_MAX,
   },
-} = await import("../src/index.js");
+} = await import("../src/run.js");
 const { default: log } = await import("@qubership/action-logger");
 
 describe("index.js helper functions", () => {

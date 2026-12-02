@@ -52,7 +52,7 @@ const { default: log } = await import("@qubership/action-logger");
 const { default: ConfigLoader } = await import("../src/loader.js");
 const { default: RefNormalizer } = await import("../src/extractor.js");
 const { default: Report } = await import("../src/report.js");
-const { default: run } = await import("../src/index.js");
+const { default: run } = await import("../src/run.js");
 
 describe("index.js (main action)", () => {
     let mockConfigLoader;

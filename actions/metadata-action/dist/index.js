@@ -11,10 +11,6 @@ var __commonJS = (cb, mod) => function __require() {
     throw mod = 0, e;
   }
 };
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
     for (let key of __getOwnPropNames(from))
@@ -31,7 +27,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
   mod
 ));
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // node_modules/tunnel/lib/tunnel.js
 var require_tunnel = __commonJS({
@@ -26824,14 +26819,6 @@ var require_ajv = __commonJS({
   }
 });
 
-// src/index.js
-var index_exports = {};
-__export(index_exports, {
-  __testables: () => __testables,
-  default: () => index_default
-});
-module.exports = __toCommonJS(index_exports);
-
 // node_modules/@actions/core/lib/command.js
 var os = __toESM(require("os"), 1);
 
@@ -34240,7 +34227,7 @@ var Report = class {
 };
 var report_default = Report;
 
-// src/index.js
+// src/run.js
 var DEFAULT_MAX_TAG_LENGTH = 128;
 var DEFAULT_SHORT_SHA_LENGTH = 7;
 var DEFAULT_TEMPLATE = "{{ref-name}}-{{timestamp}}-{{runNumber}}";
@@ -34329,11 +34316,6 @@ function warnUnknownPlaceholders(unknown) {
   if (unknown.length > 0) {
     action_logger_default.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
   }
-}
-function fillTemplate(template, values, warnOnMissing = false) {
-  const { text, unknown } = renderTemplate(template, values);
-  if (warnOnMissing) warnUnknownPlaceholders(unknown);
-  return text;
 }
 function splitTags(text, keptEnds = /* @__PURE__ */ new Set()) {
   const tags = [];
@@ -34537,26 +34519,10 @@ async function run() {
     setFailed(error2.message);
   }
 }
-run();
-var index_default = run;
-var __testables = {
-  generateSnapshotVersionParts,
-  extractSemverParts,
-  matchesPattern,
-  findTemplate,
-  fillTemplate,
-  normalizeExtraTags,
-  truncateTag,
-  truncateTags,
-  renderTemplate,
-  splitTags,
-  _patternCache: patternCache,
-  _PATTERN_CACHE_MAX: PATTERN_CACHE_MAX
-};
-// Annotate the CommonJS export names for ESM import in node:
-0 && (module.exports = {
-  __testables
-});
+var run_default = run;
+
+// src/index.js
+run_default();
 /*! Bundled license information:
 
 undici/lib/web/fetch/body.js:
