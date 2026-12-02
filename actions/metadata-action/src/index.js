@@ -91,7 +91,7 @@ const TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
 function fillTemplate(template, values, warnOnMissing = false) {
   const missing = warnOnMissing ? new Set() : null;
   const result = template.replace(TEMPLATE_PLACEHOLDER_REGEX, (match, key, maxLen) => {
-    if (!(key in values) || values[key] === null || values[key] === undefined) {
+    if (!Object.hasOwn(values, key) || values[key] === null || values[key] === undefined) {
       if (missing) missing.add(maxLen ? `${key}:${maxLen}` : key);
       return match;
     }
@@ -113,6 +113,23 @@ function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH) {
   // Docker tag must end with alphanumeric character
   truncated = truncated.replace(/[^a-zA-Z0-9]+$/, "");
   return truncated;
+}
+
+// Truncates every tag and drops the ones that end up empty (e.g. "---" or "___").
+function truncateTags(tags, maxLen, label) {
+  const result = [];
+  for (const tag of tags) {
+    const truncated = truncateTag(tag, maxLen);
+    if (!truncated) {
+      log.warn(`${label} is empty after truncation and was dropped: "${tag}"`);
+      continue;
+    }
+    if (truncated !== tag) {
+      log.warn(`${label} was truncated from ${tag.length} to ${truncated.length} characters: "${tag}" -> "${truncated}"`);
+    }
+    result.push(truncated);
+  }
+  return result;
 }
 
 function normalizeExtraTags(extraTags) {
@@ -165,10 +182,11 @@ async function run() {
     }
 
     // --- short-sha logic ---
-    let shortShaLength = parseInt(core.getInput("short-sha"), 10);
+    const rawShortSha = core.getInput("short-sha");
+    let shortShaLength = parseInt(rawShortSha, 10);
 
     if (Number.isNaN(shortShaLength) || shortShaLength < 1 || shortShaLength > 40) {
-      log.warn(`Invalid short-sha value: ${shortShaLength}, fallback to ${DEFAULT_SHORT_SHA_LENGTH}`);
+      log.warn(`Invalid short-sha value: ${rawShortSha}, fallback to ${DEFAULT_SHORT_SHA_LENGTH}`);
       shortShaLength = DEFAULT_SHORT_SHA_LENGTH;
     }
 
@@ -243,9 +261,9 @@ async function run() {
       "runNumber": ["run_number"],
     };
     for (const [sourceKey, aliases] of Object.entries(aliasMap)) {
-      if (sourceKey in values) {
+      if (Object.hasOwn(values, sourceKey)) {
         for (const alias of aliases) {
-          if (!(alias in values)) values[alias] = values[sourceKey];
+          if (!Object.hasOwn(values, alias)) values[alias] = values[sourceKey];
         }
       }
     }
@@ -254,28 +272,14 @@ async function run() {
 
     const rendered = fillTemplate(selectedTemplateAndTag.template, values, true);
     const renderedTags = rendered.split(",").map((tag) => tag.trim()).filter(Boolean);
-    const truncatedTags = renderedTags.map((tag) => {
-      const truncated = truncateTag(tag, tagMaxLength);
-      if (truncated !== tag) {
-        log.warn(`Tag was truncated from ${tag.length} to ${truncated.length} characters: "${tag}" -> "${truncated}"`);
-      }
-      return truncated;
-    });
-    let result = truncatedTags.join(", ");
+    const allTags = truncateTags(renderedTags, tagMaxLength, "Tag");
 
     if (inputs.mergeTags && inputs.extraTags) {
-      const normalizedExtraTags = normalizeExtraTags(inputs.extraTags).map((tag) => {
-        const truncated = truncateTag(tag, tagMaxLength);
-        if (truncated !== tag) {
-          log.warn(`Extra tag was truncated from ${tag.length} to ${truncated.length} characters: "${tag}" -> "${truncated}"`);
-        }
-        return truncated;
-      });
       log.info(`Merging extra tags: ${inputs.extraTags}`);
-      if (normalizedExtraTags.length > 0) {
-        result = [result, ...normalizedExtraTags].join(", ");
-      }
+      allTags.push(...truncateTags(normalizeExtraTags(inputs.extraTags), tagMaxLength, "Extra tag"));
     }
+
+    const result = allTags.join(", ");
 
     log.success(`Rendered Metadata: ${result}`);
 
@@ -345,6 +349,7 @@ export const __testables = {
   fillTemplate,
   normalizeExtraTags,
   truncateTag,
+  truncateTags,
   _patternCache: patternCache,
   _PATTERN_CACHE_MAX: PATTERN_CACHE_MAX,
 };
