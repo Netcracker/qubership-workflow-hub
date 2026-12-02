@@ -22859,7 +22859,7 @@ var require_compile = __commonJS({
       }
     }
     exports2.compileSchema = compileSchema;
-    function resolveRef(root, baseId, ref) {
+    function resolveRef2(root, baseId, ref) {
       var _a;
       ref = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, ref);
       const schOrFunc = root.refs[ref];
@@ -22876,7 +22876,7 @@ var require_compile = __commonJS({
         return;
       return root.refs[ref] = inlineOrCompile.call(this, _sch);
     }
-    exports2.resolveRef = resolveRef;
+    exports2.resolveRef = resolveRef2;
     function inlineOrCompile(sch) {
       if ((0, resolve_1.inlineRef)(sch.schema, this.opts.inlineRefs))
         return sch.schema;
@@ -34236,6 +34236,42 @@ var Report = class {
 };
 var report_default = Report;
 
+// src/inputs.js
+function parseIntInRange(raw, { min = 1, max = Infinity } = {}) {
+  const value = parseInt(raw, 10);
+  return Number.isNaN(value) || value < min || value > max ? null : value;
+}
+function readInputs() {
+  return {
+    ref: getInput("ref"),
+    debug: ["true", "1", "yes", "on"].includes(getInput("debug")?.toLowerCase()),
+    dryRun: getInput("dry-run") === "true",
+    showReport: getInput("show-report") === "true",
+    replaceSymbol: getInput("replace-symbol") || DEFAULT_REPLACE_SYMBOL,
+    mergeTags: getInput("merge-tags") === "true",
+    extraTags: getInput("extra-tags") || "",
+    configPath: getInput("configuration-path") || DEFAULT_CONFIG_PATH,
+    defaultTemplate: getInput("default-template"),
+    defaultTag: getInput("default-tag"),
+    tagMaxLength: getInput("tag-max-length"),
+    failOnUnknownPlaceholder: getInput("fail-on-unknown-placeholder") === "true"
+  };
+}
+function resolveTagMaxLength(raw) {
+  const value = parseIntInRange(raw, { min: 1 });
+  if (value !== null) return value;
+  if (raw) {
+    action_logger_default.warn(`Invalid tag-max-length value: ${raw}, fallback to ${DEFAULT_MAX_TAG_LENGTH}`);
+  }
+  return DEFAULT_MAX_TAG_LENGTH;
+}
+function resolveShortShaLength(raw) {
+  const value = parseIntInRange(raw, { min: 1, max: 40 });
+  if (value !== null) return value;
+  action_logger_default.warn(`Invalid short-sha value: ${raw}, fallback to ${DEFAULT_SHORT_SHA_LENGTH}`);
+  return DEFAULT_SHORT_SHA_LENGTH;
+}
+
 // src/matcher.js
 var patternCache = /* @__PURE__ */ new Map();
 var PATTERN_CACHE_MAX = 100;
@@ -34367,161 +34403,158 @@ function extractSemverParts(versionString) {
 }
 
 // src/run.js
+var ALIAS_MAP = {
+  "ref-name": ["ref_name", "refName"],
+  "short-sha": ["short_sha", "shortSha"],
+  "dist-tag": ["dist_tag", "distTag"],
+  "runNumber": ["run_number"]
+};
+function resolveRef(inputs) {
+  const ref = inputs.ref || (context2.eventName === "pull_request" ? context2.payload.pull_request?.head?.ref : context2.ref);
+  if (!ref) {
+    const payloadKeys = Object.keys(context2.payload || {}).join(", ");
+    action_logger_default.warn(`Ref is undefined (event: ${context2.eventName || "unknown"}, payload keys: ${payloadKeys || "none"})`);
+    throw new Error("Ref is undefined; set input 'ref' or ensure github.context.ref is available.");
+  }
+  return ref;
+}
+function selectTemplateAndTag(config, refData, inputs) {
+  const defaultTemplate = inputs.defaultTemplate || config?.["default-template"] || DEFAULT_TEMPLATE;
+  const defaultTag = inputs.defaultTag || config?.["default-tag"] || DEFAULT_DIST_TAG;
+  action_logger_default.dim(`Default Template: ${defaultTemplate}`);
+  action_logger_default.dim(`Default Tag: ${defaultTag}`);
+  let template = null;
+  let distTag = null;
+  if (config) {
+    template = findTemplate(!refData.isTag ? refData.normalizedName : TAG_TEMPLATE_KEY, config["branches-template"], inputs.replaceSymbol);
+    distTag = findTemplate(refData.normalizedName, config["distribution-tag"], inputs.replaceSymbol);
+  }
+  if (!template) {
+    action_logger_default.notice(`No template found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
+    template = defaultTemplate;
+  }
+  if (!distTag) {
+    action_logger_default.notice(`No dist-tag found for ref: ${refData.normalizedName}, using default -> ${defaultTag}`);
+    distTag = defaultTag;
+  }
+  return { template, distTag };
+}
+function buildGithubValues(fullSha) {
+  return {
+    "github.repository": `${context2.repo.owner}/${context2.repo.repo}`,
+    "github.ref": context2.ref,
+    "github.sha": fullSha,
+    "github.actor": context2.actor,
+    "github.workflow": context2.workflow,
+    "github.run_id": context2.runId,
+    "github.run_number": context2.runNumber,
+    "github.event_name": context2.eventName
+  };
+}
+function buildTemplateValues({ refData, shortSha, fullSha, semverParts, parts, distTag, githubValues }) {
+  const values = {
+    ...refData,
+    "short-sha": shortSha,
+    "sha": fullSha,
+    ...semverParts,
+    ...parts,
+    "dist-tag": distTag,
+    ...githubValues,
+    // Aliases for template compatibility
+    "ref-name": refData.normalizedName,
+    "runNumber": context2.runNumber
+  };
+  for (const [sourceKey, aliases] of Object.entries(ALIAS_MAP)) {
+    if (Object.hasOwn(values, sourceKey)) {
+      for (const alias of aliases) {
+        if (!Object.hasOwn(values, alias)) values[alias] = values[sourceKey];
+      }
+    }
+  }
+  return values;
+}
+function renderResult(template, values, inputs, tagMaxLength) {
+  const { text, unknown, keptEnds } = renderTemplate(template, values);
+  if (inputs.failOnUnknownPlaceholder && unknown.length > 0) {
+    throw new Error(`Unknown template placeholders: ${unknown.join(", ")} (template: ${template})`);
+  }
+  warnUnknownPlaceholders(unknown);
+  const allTags = truncateTags(splitTags(text, keptEnds), tagMaxLength, "Tag");
+  if (inputs.mergeTags && inputs.extraTags) {
+    action_logger_default.info(`Merging extra tags: ${inputs.extraTags}`);
+    allTags.push(...truncateTags(normalizeExtraTags(inputs.extraTags), tagMaxLength, "Extra tag"));
+  }
+  return allTags.join(", ");
+}
+function setOutputs({ result, refData, fullSha, shortSha, parts, semverParts, distTag }) {
+  setOutput("result", result);
+  setOutput("ref", refData.normalizedName);
+  setOutput("ref-name", refData.normalizedName);
+  setOutput("commit", fullSha);
+  setOutput("short-sha", shortSha);
+  setOutput("date", parts.date);
+  setOutput("time", parts.time);
+  setOutput("timestamp", parts.timestamp);
+  setOutput("major", semverParts.major);
+  setOutput("minor", semverParts.minor);
+  setOutput("patch", semverParts.patch);
+  setOutput("dist-tag", distTag);
+  setOutput("runNumber", context2.runNumber);
+  setOutput("ref-type", refData.type);
+}
+async function writeReport({ inputs, result, refData, fullSha, shortSha, parts, semverParts, selected, githubValues }) {
+  const reportItem = {
+    ref: refData.normalizedName,
+    sha: fullSha,
+    shortSha,
+    semver: semverParts.major ? `${semverParts.major}.${semverParts.minor}.${semverParts.patch}` : null,
+    timestamp: parts.timestamp,
+    template: selected.template,
+    distTag: selected.distTag,
+    extraTags: inputs.extraTags,
+    renderResult: result,
+    // Keep report compact and stable
+    github: {
+      repository: githubValues["github.repository"],
+      ref: githubValues["github.ref"],
+      sha: githubValues["github.sha"],
+      actor: githubValues["github.actor"],
+      workflow: githubValues["github.workflow"],
+      run_id: githubValues["github.run_id"],
+      run_number: githubValues["github.run_number"],
+      event_name: githubValues["github.event_name"]
+    }
+  };
+  await new report_default().writeSummary(reportItem, inputs.dryRun);
+}
 async function run() {
   try {
     action_logger_default.group("[meta] Metadata Action Initialization");
-    const inputs = {
-      ref: getInput("ref"),
-      debug: ["true", "1", "yes", "on"].includes(getInput("debug")?.toLowerCase()),
-      dryRun: getInput("dry-run") === "true",
-      showReport: getInput("show-report") === "true",
-      replaceSymbol: getInput("replace-symbol") || DEFAULT_REPLACE_SYMBOL,
-      mergeTags: getInput("merge-tags") === "true",
-      extraTags: getInput("extra-tags") || "",
-      configPath: getInput("configuration-path") || DEFAULT_CONFIG_PATH,
-      defaultTemplate: getInput("default-template"),
-      defaultTag: getInput("default-tag"),
-      tagMaxLength: getInput("tag-max-length"),
-      failOnUnknownPlaceholder: getInput("fail-on-unknown-placeholder") === "true"
-    };
+    const inputs = readInputs();
     action_logger_default.setDebug(inputs.debug);
     action_logger_default.debugJSON("Action Inputs", inputs);
-    const ref = inputs.ref || (context2.eventName === "pull_request" ? context2.payload.pull_request?.head?.ref : context2.ref);
-    if (!ref) {
-      const payloadKeys = Object.keys(context2.payload || {}).join(", ");
-      action_logger_default.warn(`Ref is undefined (event: ${context2.eventName || "unknown"}, payload keys: ${payloadKeys || "none"})`);
-      throw new Error("Ref is undefined; set input 'ref' or ensure github.context.ref is available.");
-    }
+    const ref = resolveRef(inputs);
     action_logger_default.info(`Ref: ${ref}`);
     const refData = new extractor_default().extract(ref, inputs.replaceSymbol);
-    let tagMaxLength = parseInt(inputs.tagMaxLength, 10);
-    if (Number.isNaN(tagMaxLength) || tagMaxLength < 1) {
-      if (inputs.tagMaxLength) {
-        action_logger_default.warn(`Invalid tag-max-length value: ${inputs.tagMaxLength}, fallback to ${DEFAULT_MAX_TAG_LENGTH}`);
-      }
-      tagMaxLength = DEFAULT_MAX_TAG_LENGTH;
-    }
-    const rawShortSha = getInput("short-sha");
-    let shortShaLength = parseInt(rawShortSha, 10);
-    if (Number.isNaN(shortShaLength) || shortShaLength < 1 || shortShaLength > 40) {
-      action_logger_default.warn(`Invalid short-sha value: ${rawShortSha}, fallback to ${DEFAULT_SHORT_SHA_LENGTH}`);
-      shortShaLength = DEFAULT_SHORT_SHA_LENGTH;
-    }
+    const tagMaxLength = resolveTagMaxLength(inputs.tagMaxLength);
+    const shortShaLength = resolveShortShaLength(getInput("short-sha"));
     const fullSha = context2.sha;
     const shortSha = fullSha.slice(0, shortShaLength);
     action_logger_default.info(`Commit: ${shortSha} (full: ${fullSha}, length: ${shortShaLength})`);
-    const loader = new loader_default();
-    const config = loader.load(inputs.configPath, inputs.debug);
+    const config = new loader_default().load(inputs.configPath, inputs.debug);
     action_logger_default.debugJSON("Loaded Configuration", config);
-    const defaultTemplate = inputs.defaultTemplate || config?.["default-template"] || DEFAULT_TEMPLATE;
-    const defaultTag = inputs.defaultTag || config?.["default-tag"] || DEFAULT_DIST_TAG;
-    action_logger_default.dim(`Default Template: ${defaultTemplate}`);
-    action_logger_default.dim(`Default Tag: ${defaultTag}`);
-    const selectedTemplateAndTag = {
-      template: null,
-      distTag: null
-    };
-    if (config) {
-      selectedTemplateAndTag.template = findTemplate(!refData.isTag ? refData.normalizedName : TAG_TEMPLATE_KEY, config["branches-template"], inputs.replaceSymbol);
-      selectedTemplateAndTag.distTag = findTemplate(refData.normalizedName, config["distribution-tag"], inputs.replaceSymbol);
-    }
-    if (!selectedTemplateAndTag.template) {
-      action_logger_default.notice(`No template found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
-      selectedTemplateAndTag.template = defaultTemplate;
-    }
-    if (!selectedTemplateAndTag.distTag) {
-      action_logger_default.notice(`No dist-tag found for ref: ${refData.normalizedName}, using default -> ${defaultTag}`);
-      selectedTemplateAndTag.distTag = defaultTag;
-    }
+    const selected = selectTemplateAndTag(config, refData, inputs);
     const parts = generateSnapshotVersionParts();
     const semverParts = extractSemverParts(refData.normalizedName);
-    const githubValues = {
-      "github.repository": `${context2.repo.owner}/${context2.repo.repo}`,
-      "github.ref": context2.ref,
-      "github.sha": fullSha,
-      "github.actor": context2.actor,
-      "github.workflow": context2.workflow,
-      "github.run_id": context2.runId,
-      "github.run_number": context2.runNumber,
-      "github.event_name": context2.eventName
-    };
-    const values = {
-      ...refData,
-      "short-sha": shortSha,
-      "sha": fullSha,
-      ...semverParts,
-      ...parts,
-      "dist-tag": selectedTemplateAndTag.distTag,
-      ...githubValues,
-      // Aliases for template compatibility
-      "ref-name": refData.normalizedName,
-      "runNumber": context2.runNumber
-    };
-    const aliasMap = {
-      "ref-name": ["ref_name", "refName"],
-      "short-sha": ["short_sha", "shortSha"],
-      "dist-tag": ["dist_tag", "distTag"],
-      "runNumber": ["run_number"]
-    };
-    for (const [sourceKey, aliases] of Object.entries(aliasMap)) {
-      if (Object.hasOwn(values, sourceKey)) {
-        for (const alias of aliases) {
-          if (!Object.hasOwn(values, alias)) values[alias] = values[sourceKey];
-        }
-      }
-    }
+    const githubValues = buildGithubValues(fullSha);
+    const values = buildTemplateValues({ refData, shortSha, fullSha, semverParts, parts, distTag: selected.distTag, githubValues });
     action_logger_default.debugJSON("Template Values", values);
-    const { text: rendered, unknown: unknownPlaceholders, keptEnds } = renderTemplate(selectedTemplateAndTag.template, values);
-    if (inputs.failOnUnknownPlaceholder && unknownPlaceholders.length > 0) {
-      throw new Error(`Unknown template placeholders: ${unknownPlaceholders.join(", ")} (template: ${selectedTemplateAndTag.template})`);
-    }
-    warnUnknownPlaceholders(unknownPlaceholders);
-    const allTags = truncateTags(splitTags(rendered, keptEnds), tagMaxLength, "Tag");
-    if (inputs.mergeTags && inputs.extraTags) {
-      action_logger_default.info(`Merging extra tags: ${inputs.extraTags}`);
-      allTags.push(...truncateTags(normalizeExtraTags(inputs.extraTags), tagMaxLength, "Extra tag"));
-    }
-    const result = allTags.join(", ");
+    const result = renderResult(selected.template, values, inputs, tagMaxLength);
     action_logger_default.success(`Rendered Metadata: ${result}`);
     action_logger_default.endGroup();
-    setOutput("result", result);
-    setOutput("ref", refData.normalizedName);
-    setOutput("ref-name", refData.normalizedName);
-    setOutput("commit", fullSha);
-    setOutput("short-sha", shortSha);
-    setOutput("date", parts.date);
-    setOutput("time", parts.time);
-    setOutput("timestamp", parts.timestamp);
-    setOutput("major", semverParts.major);
-    setOutput("minor", semverParts.minor);
-    setOutput("patch", semverParts.patch);
-    setOutput("dist-tag", selectedTemplateAndTag.distTag);
-    setOutput("runNumber", context2.runNumber);
-    setOutput("ref-type", refData.type);
+    setOutputs({ result, refData, fullSha, shortSha, parts, semverParts, distTag: selected.distTag });
     if (inputs.showReport) {
-      const reportItem = {
-        ref: refData.normalizedName,
-        sha: fullSha,
-        shortSha,
-        semver: semverParts.major ? `${semverParts.major}.${semverParts.minor}.${semverParts.patch}` : null,
-        timestamp: parts.timestamp,
-        template: selectedTemplateAndTag.template,
-        distTag: selectedTemplateAndTag.distTag,
-        extraTags: inputs.extraTags,
-        renderResult: result,
-        // Keep report compact and stable
-        github: {
-          repository: githubValues["github.repository"],
-          ref: githubValues["github.ref"],
-          sha: githubValues["github.sha"],
-          actor: githubValues["github.actor"],
-          workflow: githubValues["github.workflow"],
-          run_id: githubValues["github.run_id"],
-          run_number: githubValues["github.run_number"],
-          event_name: githubValues["github.event_name"]
-        }
-      };
-      await new report_default().writeSummary(reportItem, inputs.dryRun);
+      await writeReport({ inputs, result, refData, fullSha, shortSha, parts, semverParts, selected, githubValues });
     }
     action_logger_default.success("Action completed successfully.");
     return { result, refData, shortSha, parts, semverParts };
