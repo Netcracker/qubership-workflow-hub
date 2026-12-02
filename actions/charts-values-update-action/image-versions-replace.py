@@ -1,9 +1,9 @@
 #! /usr/bin/env python3
 # -*- coding: utf-8 -*-
 import argparse
+import functools
 import json
 import os
-from packaging import version
 import re
 import subprocess
 import sys
@@ -20,67 +20,44 @@ def replace_env_variables(input_string):
 
     return pattern.sub(replacer, input_string)
 
-def get_latest_stable_version(versions):
-    stable_versions = []
+@functools.lru_cache(maxsize=None)
+def list_tags(image_str):
+    result = subprocess.run(["skopeo", "list-tags", f"docker://{image_str}"], text=True, capture_output=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or f"skopeo exited with code {result.returncode}")
+    return json.loads(result.stdout)["Tags"] or []
 
-    for v in versions:
-        try:
-            ver = version.parse(v)
-            # Check that version is stable
-            if not ver.is_prerelease:
-                stable_versions.append((v, ver))
-        except version.InvalidVersion:
-            continue
-
-    if not stable_versions:
-        return None
-
-    latest = sorted(stable_versions, key=lambda x: x[1])[-1][0]
-    return latest
+def version_key(tag):
+    # Numeric parts compare as numbers: 3.14.0 > 3.9.9
+    return [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', tag)]
 
 def get_latest_version_by_regex(versions, pattern_str):
     try:
         print(f"Using regex pattern: {pattern_str}")
-        pattern = r'' + pattern_str
-        compiled_pattern = re.compile(pattern)
+        compiled_pattern = re.compile(pattern_str)
     except re.error as e:
-        print(f"::error::Invalid regular expression '{pattern}': {str(e)}")
+        print(f"::error::Invalid regular expression '{pattern_str}': {str(e)}")
         sys.exit(1)
 
-    matched_versions = []
-
-    for v in versions:
-        try:
-            if compiled_pattern.fullmatch(v):
-                ver = v
-                matched_versions.append((v, ver))
-        except version.InvalidVersion:
-            continue
-
-    if not matched_versions:
-        return None
-
-    return sorted(matched_versions, key=lambda x: x[1])[-1][0]
+    matched_versions = [v for v in versions if compiled_pattern.fullmatch(v)]
+    return max(matched_versions, key=version_key, default=None)
 
 def replace_tag_regexp(image_str, tag_re):
     # Try to find the requested tag for given image_str
-    if tag_re.startswith("#"):
-        try:
-            os.system("skopeo login -u $GITHUB_ACTOR -p $GITHUB_TOKEN ghcr.io")
-            tags = subprocess.run(f"skopeo list-tags docker://{image_str} | jq -r '.Tags[]'", shell=True, text=True, check=True, capture_output=True).stdout.split()
-            if tag_re == '#latest':
-                result_tag = get_latest_stable_version(tags)
-            else:
-                result_tag = get_latest_version_by_regex(tags, tag_re[1:])
-            if not result_tag:
-                print(f"::error::No matching tag found for {image_str} with pattern {tag_re}")
-                sys.exit(1)
-            return(result_tag)
-        except Exception as e:
-          print(f"Error: {e}")
-
-    else:
+    if not tag_re.startswith("#"):
         return tag_re
+    try:
+        tags = list_tags(image_str)
+    except RuntimeError as e:
+        print(f"::error::Cannot list tags of {image_str}: {e}")
+        sys.exit(1)
+    # '#latest' is the highest X.Y.Z tag, not the 'latest' tag
+    pattern = r'\d+\.\d+\.\d+' if tag_re == '#latest' else tag_re[1:]
+    result_tag = get_latest_version_by_regex(tags, pattern)
+    if not result_tag:
+        print(f"::error::No matching tag found for {image_str} with pattern {tag_re}")
+        sys.exit(1)
+    return result_tag
 
 def create_summary(images_versions):
     # Create a summary of the images versions
@@ -94,15 +71,29 @@ def create_summary(images_versions):
     print("Summary created in summary.md")
 
 def find_image_by_name_tag(image_str, tag, default_tag="main") -> str:
-    # os.system("skopeo login -u $GITHUB_ACTOR -p $GITHUB_TOKEN ghcr.io")
-    tag_count = subprocess.run(f"skopeo list-tags docker://{image_str} | jq -r '.Tags[] | select(. == \"{tag}\")' | wc -l", shell=True, text=True, check=True, capture_output=True).stdout.split()
-    if int(tag_count[0]) > 0:
-        return tag
-    else:
-        print(f"::warning::Tag {tag} not found for image {image_str}")
+    try:
+        tags = list_tags(image_str)
+    except RuntimeError as e:
+        print(f"::warning::Cannot list tags of {image_str}, using default tag {default_tag}: {e}")
         return default_tag
+    if tag in tags:
+        return tag
+    print(f"::warning::Tag {tag} not found for image {image_str}, using default tag {default_tag}")
+    return default_tag
+
+def registry_login():
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        print("GITHUB_TOKEN is not set, ghcr.io is accessed anonymously")
+        return
+    result = subprocess.run(["skopeo", "login", "-u", os.environ.get("GITHUB_ACTOR", "github-actions"), "--password-stdin", "ghcr.io"],
+                            input=token, text=True, capture_output=True)
+    if result.returncode:
+        print(f"::warning::skopeo login to ghcr.io failed: {result.stderr.strip()}")
 
 def set_image_versions(config_file, tag, chart_version,  method, default_tag):
+    if method == 'parse':
+        registry_login()
     with open(config_file, 'r') as f:
         data = yaml.safe_load(f)
     # Define dict for images versions {"image_name1": "version", "image_name2": "version"}
@@ -147,7 +138,7 @@ def set_image_versions(config_file, tag, chart_version,  method, default_tag):
             print(f"{values_file}: Updating {search_str} version to {image_ver}")
             os.system(f"sed -i 's|{search_str}:[a-zA-Z0-9._-]*|{replace_str}:{image_ver}|' {values_file}")
             # Check if image key exists in values.yaml
-            replacements = subprocess.run(f"grep -o '{replace_str}' {values_file} | wc -l", shell=True, check=True, capture_output=True).stdout.split()[0]
+            replacements = subprocess.run(f"grep -o '{replace_str}' {values_file} | wc -l", shell=True, text=True, check=True, capture_output=True).stdout.split()[0]
             if int(replacements) == 0:
                 print(f"::warning::Image {search_str} not found in {values_file}")
             else:
