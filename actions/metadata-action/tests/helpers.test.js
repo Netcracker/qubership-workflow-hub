@@ -1,27 +1,5 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 
-jest.unstable_mockModule("@actions/core", () => ({
-  getInput: jest.fn().mockReturnValue(""),
-  setOutput: jest.fn(),
-  setFailed: jest.fn(),
-  info: jest.fn(),
-  warning: jest.fn(),
-  notice: jest.fn(),
-  summary: { addRaw: jest.fn(), addTable: jest.fn(), write: jest.fn() },
-}));
-jest.unstable_mockModule("@actions/github", () => ({
-  context: {
-    eventName: "push",
-    ref: "refs/heads/main",
-    sha: "abc1234",
-    runNumber: 1,
-    runId: 1,
-    actor: "test",
-    workflow: "test",
-    payload: {},
-    repo: { owner: "o", repo: "r" },
-  },
-}));
 jest.unstable_mockModule("@qubership/action-logger", () => ({
   default: {
     dim: jest.fn(),
@@ -36,39 +14,19 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
     notice: jest.fn(),
   },
 }));
-jest.unstable_mockModule("../src/loader.js", () => ({
-  default: jest.fn().mockImplementation(() => ({ load: jest.fn().mockReturnValue(null) })),
-}));
-jest.unstable_mockModule("../src/extractor.js", () => ({
-  default: jest.fn().mockImplementation(() => ({
-    extract: jest.fn().mockReturnValue({
-      rawName: "main", normalizedName: "main", isTag: false, isBranch: true, type: "branch",
-    }),
-  })),
-}));
-jest.unstable_mockModule("../src/report.js", () => ({
-  default: jest.fn().mockImplementation(() => ({ writeSummary: jest.fn().mockResolvedValue(true) })),
-}));
 
+const { generateSnapshotVersionParts, extractSemverParts } = await import("../src/version.js");
 const {
-  __testables: {
-    generateSnapshotVersionParts,
-    extractSemverParts,
-    matchesPattern,
-    findTemplate,
-    fillTemplate,
-    normalizeExtraTags,
-    truncateTag,
-    truncateTags,
-    renderTemplate,
-    splitTags,
-    _patternCache,
-    _PATTERN_CACHE_MAX,
-  },
-} = await import("../src/run.js");
+  matchesPattern,
+  findTemplate,
+  patternCache: _patternCache,
+  PATTERN_CACHE_MAX: _PATTERN_CACHE_MAX,
+} = await import("../src/matcher.js");
+const { fillTemplate, renderTemplate } = await import("../src/template.js");
+const { normalizeExtraTags, splitTags, truncateTag, truncateTags } = await import("../src/tags.js");
 const { default: log } = await import("@qubership/action-logger");
 
-describe("index.js helper functions", () => {
+describe("helper functions", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     _patternCache.clear();

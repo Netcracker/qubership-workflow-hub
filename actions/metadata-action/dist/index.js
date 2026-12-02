@@ -31567,6 +31567,15 @@ ${formatted}${COLORS.reset}`;
 };
 var action_logger_default = new Logger();
 
+// src/defaults.js
+var DEFAULT_MAX_TAG_LENGTH = 128;
+var DEFAULT_SHORT_SHA_LENGTH = 7;
+var DEFAULT_REPLACE_SYMBOL = "-";
+var DEFAULT_TEMPLATE = "{{ref-name}}-{{timestamp}}-{{runNumber}}";
+var DEFAULT_DIST_TAG = "latest";
+var DEFAULT_CONFIG_PATH = "./.github/metadata-action-config.yml";
+var TAG_TEMPLATE_KEY = "tag";
+
 // src/loader.js
 var import_node_fs = __toESM(require("node:fs"), 1);
 
@@ -34227,31 +34236,7 @@ var Report = class {
 };
 var report_default = Report;
 
-// src/run.js
-var DEFAULT_MAX_TAG_LENGTH = 128;
-var DEFAULT_SHORT_SHA_LENGTH = 7;
-var DEFAULT_TEMPLATE = "{{ref-name}}-{{timestamp}}-{{runNumber}}";
-var DEFAULT_DIST_TAG = "latest";
-var DEFAULT_REPLACE_SYMBOL = "-";
-var DEFAULT_CONFIG_PATH = "./.github/metadata-action-config.yml";
-var TAG_TEMPLATE_KEY = "tag";
-function generateSnapshotVersionParts() {
-  const now = /* @__PURE__ */ new Date();
-  const iso = now.toISOString();
-  const date = iso.slice(0, 10).replace(/-/g, "");
-  const time = iso.slice(11, 19).replace(/:/g, "");
-  return { date, time, timestamp: `${date}${time}` };
-}
-function extractSemverParts(versionString) {
-  const normalized = versionString.replace(/^v/i, "");
-  const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
-  if (!match) {
-    action_logger_default.dim(`Not a valid semver string (skip): ${versionString}`);
-    return { major: "", minor: "", patch: "" };
-  }
-  const [, major, minor, patch] = match;
-  return { major, minor, patch };
-}
+// src/matcher.js
 var patternCache = /* @__PURE__ */ new Map();
 var PATTERN_CACHE_MAX = 100;
 function escapeRegExp(text) {
@@ -34290,33 +34275,8 @@ function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL
   }
   return null;
 }
-var TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
-function renderTemplate(template, values) {
-  const unknown = /* @__PURE__ */ new Set();
-  const keptEnds = /* @__PURE__ */ new Set();
-  let text = "";
-  let lastIndex = 0;
-  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
-    const [match, key, maxLen] = found;
-    text += template.slice(lastIndex, found.index);
-    lastIndex = found.index + match.length;
-    if (!Object.hasOwn(values, key) || values[key] === null || values[key] === void 0) {
-      unknown.add(maxLen ? `${key}:${maxLen}` : key);
-      text += match;
-      keptEnds.add(text.length);
-      continue;
-    }
-    const value = String(values[key]);
-    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
-  }
-  text += template.slice(lastIndex);
-  return { text, unknown: Array.from(unknown), keptEnds };
-}
-function warnUnknownPlaceholders(unknown) {
-  if (unknown.length > 0) {
-    action_logger_default.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
-  }
-}
+
+// src/tags.js
 function splitTags(text, keptEnds = /* @__PURE__ */ new Set()) {
   const tags = [];
   let start = 0;
@@ -34357,6 +34317,56 @@ function normalizeExtraTags(extraTags) {
   if (!extraTags) return [];
   return extraTags.split(",").map((tag) => tag.trim()).filter(Boolean);
 }
+
+// src/template.js
+var TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
+function renderTemplate(template, values) {
+  const unknown = /* @__PURE__ */ new Set();
+  const keptEnds = /* @__PURE__ */ new Set();
+  let text = "";
+  let lastIndex = 0;
+  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
+    const [match, key, maxLen] = found;
+    text += template.slice(lastIndex, found.index);
+    lastIndex = found.index + match.length;
+    if (!Object.hasOwn(values, key) || values[key] === null || values[key] === void 0) {
+      unknown.add(maxLen ? `${key}:${maxLen}` : key);
+      text += match;
+      keptEnds.add(text.length);
+      continue;
+    }
+    const value = String(values[key]);
+    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
+  }
+  text += template.slice(lastIndex);
+  return { text, unknown: Array.from(unknown), keptEnds };
+}
+function warnUnknownPlaceholders(unknown) {
+  if (unknown.length > 0) {
+    action_logger_default.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
+  }
+}
+
+// src/version.js
+function generateSnapshotVersionParts() {
+  const now = /* @__PURE__ */ new Date();
+  const iso = now.toISOString();
+  const date = iso.slice(0, 10).replace(/-/g, "");
+  const time = iso.slice(11, 19).replace(/:/g, "");
+  return { date, time, timestamp: `${date}${time}` };
+}
+function extractSemverParts(versionString) {
+  const normalized = versionString.replace(/^v/i, "");
+  const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
+  if (!match) {
+    action_logger_default.dim(`Not a valid semver string (skip): ${versionString}`);
+    return { major: "", minor: "", patch: "" };
+  }
+  const [, major, minor, patch] = match;
+  return { major, minor, patch };
+}
+
+// src/run.js
 async function run() {
   try {
     action_logger_default.group("[meta] Metadata Action Initialization");

@@ -2,184 +2,22 @@ import * as core from "@actions/core";
 import * as github from "@actions/github";
 import log from "@qubership/action-logger";
 
+import {
+  DEFAULT_CONFIG_PATH,
+  DEFAULT_DIST_TAG,
+  DEFAULT_MAX_TAG_LENGTH,
+  DEFAULT_REPLACE_SYMBOL,
+  DEFAULT_SHORT_SHA_LENGTH,
+  DEFAULT_TEMPLATE,
+  TAG_TEMPLATE_KEY,
+} from "./defaults.js";
 import ConfigLoader from "./loader.js";
 import RefNormalizer from "./extractor.js";
 import Report from "./report.js";
-
-// --- constants ---
-
-const DEFAULT_MAX_TAG_LENGTH = 128;
-const DEFAULT_SHORT_SHA_LENGTH = 7;
-const DEFAULT_TEMPLATE = "{{ref-name}}-{{timestamp}}-{{runNumber}}";
-const DEFAULT_DIST_TAG = "latest";
-const DEFAULT_REPLACE_SYMBOL = "-";
-const DEFAULT_CONFIG_PATH = "./.github/metadata-action-config.yml";
-const TAG_TEMPLATE_KEY = "tag";
-
-// --- utility functions ---
-function generateSnapshotVersionParts() {
-  const now = new Date();
-  const iso = now.toISOString();
-  const date = iso.slice(0, 10).replace(/-/g, "");
-  const time = iso.slice(11, 19).replace(/:/g, "");
-  return { date, time, timestamp: `${date}${time}` };
-}
-
-function extractSemverParts(versionString) {
-  const normalized = versionString.replace(/^v/i, "");
-  const match = normalized.match(/^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
-  if (!match) {
-    log.dim(`Not a valid semver string (skip): ${versionString}`);
-    return { major: "", minor: "", patch: "" };
-  }
-  const [, major, minor, patch] = match;
-  return { major, minor, patch };
-}
-
-// Cache for compiled regex patterns to improve performance (bounded to avoid unbounded growth)
-const patternCache = new Map();
-const PATTERN_CACHE_MAX = 100;
-
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-// The ref name is normalized with `replace-symbol`, so the pattern must be normalized
-// the same way: "/" -> replaceSymbol (literally), "*" stays a wildcard.
-function matchesPattern(refName, pattern, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
-  const cacheKey = JSON.stringify([pattern, replaceSymbol]);
-  if (!patternCache.has(cacheKey)) {
-    const regexSource = pattern
-      .split("*")
-      .map((fragment) => escapeRegExp(fragment.replace(/\//g, () => replaceSymbol)))
-      .join(".*");
-    if (patternCache.size >= PATTERN_CACHE_MAX) {
-      const firstKey = patternCache.keys().next().value;
-      if (firstKey !== undefined) {
-        patternCache.delete(firstKey);
-      }
-    }
-    patternCache.set(cacheKey, new RegExp(`^${regexSource}$`));
-  }
-  return patternCache.get(cacheKey).test(refName);
-}
-
-function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
-  if (!Array.isArray(templates) || templates.length === 0) return null;
-  for (const item of templates) {
-    if (!item || typeof item !== "object") {
-      log.dim("Invalid template entry (skip): not an object");
-      continue;
-    }
-    const keys = Object.keys(item);
-    const pattern = keys[0];
-    if (!pattern || typeof pattern !== "string") {
-      log.dim("Invalid template entry (skip): missing pattern key");
-      continue;
-    }
-    if (matchesPattern(refName, pattern, replaceSymbol)) {
-      return item[pattern];
-    }
-  }
-  return null;
-}
-
-// Regex for template placeholder matching (cached for performance)
-// Supports optional length modifier: {{key:8}}
-const TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
-
-// Renders the template and tracks unknown placeholders by their occurrences in the source
-// template (not by scanning the rendered text). `keptEnds` holds the end offsets (in the
-// rendered text) of unknown placeholders that were kept as-is.
-function renderTemplate(template, values) {
-  const unknown = new Set();
-  const keptEnds = new Set();
-  let text = "";
-  let lastIndex = 0;
-  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
-    const [match, key, maxLen] = found;
-    text += template.slice(lastIndex, found.index);
-    lastIndex = found.index + match.length;
-    if (!Object.hasOwn(values, key) || values[key] === null || values[key] === undefined) {
-      unknown.add(maxLen ? `${key}:${maxLen}` : key);
-      text += match;
-      keptEnds.add(text.length);
-      continue;
-    }
-    const value = String(values[key]);
-    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
-  }
-  text += template.slice(lastIndex);
-  return { text, unknown: Array.from(unknown), keptEnds };
-}
-
-function warnUnknownPlaceholders(unknown) {
-  if (unknown.length > 0) {
-    log.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
-  }
-}
-
-function fillTemplate(template, values, warnOnMissing = false) {
-  const { text, unknown } = renderTemplate(template, values);
-  if (warnOnMissing) warnUnknownPlaceholders(unknown);
-  return text;
-}
-
-// Splits the rendered text into tags. `keptEnds` of every tag are the end offsets (relative to the tag)
-// of kept unknown placeholders inside it.
-function splitTags(text, keptEnds = new Set()) {
-  const tags = [];
-  let start = 0;
-  for (const part of text.split(",")) {
-    const value = part.trim();
-    if (value) {
-      const valueStart = start + (part.length - part.trimStart().length);
-      const valueEnd = valueStart + value.length;
-      const ends = Array.from(keptEnds)
-        .filter((end) => end > valueStart && end <= valueEnd)
-        .map((end) => end - valueStart);
-      tags.push({ value, keptEnds: ends });
-    }
-    start += part.length + 1;
-  }
-  return tags;
-}
-
-// Truncates to maxLen and strips trailing non-alphanumeric characters.
-// The closing "}}" of a kept unknown placeholder that lies entirely within maxLen is protected:
-// stripping never goes below the end of the last such placeholder. maxLen stays a hard limit.
-function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keptEnds = []) {
-  const sliced = tag.slice(0, maxLen);
-  const protectedUntil = Math.max(0, ...keptEnds.filter((end) => end <= sliced.length));
-  return sliced.slice(0, protectedUntil) + sliced.slice(protectedUntil).replace(/[^a-zA-Z0-9]+$/, "");
-}
-
-// Truncates every tag and drops the ones that end up empty (e.g. "---" or "___").
-// Items are plain strings or { value, keptEnds } objects.
-function truncateTags(tags, maxLen, label) {
-  const result = [];
-  for (const item of tags) {
-    const { value: tag, keptEnds = [] } = typeof item === "string" ? { value: item } : item;
-    const truncated = truncateTag(tag, maxLen, keptEnds);
-    if (!truncated) {
-      log.warn(`${label} is empty after truncation and was dropped: "${tag}"`);
-      continue;
-    }
-    if (truncated !== tag) {
-      log.warn(`${label} was truncated from ${tag.length} to ${truncated.length} characters: "${tag}" -> "${truncated}"`);
-    }
-    result.push(truncated);
-  }
-  return result;
-}
-
-function normalizeExtraTags(extraTags) {
-  if (!extraTags) return [];
-  return extraTags
-    .split(",")
-    .map((tag) => tag.trim())
-    .filter(Boolean);
-}
+import { findTemplate } from "./matcher.js";
+import { normalizeExtraTags, splitTags, truncateTags } from "./tags.js";
+import { renderTemplate, warnUnknownPlaceholders } from "./template.js";
+import { extractSemverParts, generateSnapshotVersionParts } from "./version.js";
 
 async function run() {
   try {
@@ -384,19 +222,3 @@ async function run() {
 }
 
 export default run;
-export const __testables = {
-  generateSnapshotVersionParts,
-  extractSemverParts,
-  matchesPattern,
-  findTemplate,
-  fillTemplate,
-  normalizeExtraTags,
-  truncateTag,
-  truncateTags,
-  renderTemplate,
-  splitTags,
-  _patternCache: patternCache,
-  _PATTERN_CACHE_MAX: PATTERN_CACHE_MAX,
-};
-
-
