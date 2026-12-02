@@ -43,7 +43,31 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
 }));
 
 const core = await import("@actions/core");
+const github = await import("@actions/github");
 const { default: run } = await import("../src/index.js");
+
+describe("missing ref (real RefNormalizer)", () => {
+  const originalRef = github.context.ref;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    github.context.ref = "";
+    core.getInput.mockImplementation((name) => ({ ref: "", "short-sha": "7", "show-report": "true" })[name]);
+  });
+
+  afterAll(() => {
+    github.context.ref = originalRef;
+  });
+
+  test("fails once in run() before the normalizer, with no outputs and no summary", async () => {
+    await run();
+
+    expect(core.setFailed).toHaveBeenCalledTimes(1);
+    expect(core.setFailed.mock.calls[0][0]).toContain("Ref is undefined");
+    expect(core.setOutput).not.toHaveBeenCalled();
+    expect(core.summary.write).not.toHaveBeenCalled();
+  });
+});
 
 describe("invalid configuration file (real ConfigLoader)", () => {
   let tmpDir;

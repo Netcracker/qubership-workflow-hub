@@ -63,12 +63,8 @@ describe("RefNormalizer", () => {
         expect(result.isBranch).toBe(false);
     });
 
-    test("should do nothing if ref is missing", () => {
-        const result = normalizer.extract();
-        expect(result.normalizedName).toBe("");
-        expect(result.type).toBe("unknown");
-        expect(core.setFailed).toHaveBeenCalledWith(
-            expect.stringContaining("No ref provided")
-        );
+    test.each([undefined, null, ""])("should throw without reporting a failure itself if ref is %p", (ref) => {
+        expect(() => normalizer.extract(ref)).toThrow("No ref provided");
+        expect(core.setFailed).not.toHaveBeenCalled();
     });
 });

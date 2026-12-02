@@ -25,21 +25,12 @@ function getValidator() {
 }
 
 class ConfigLoader {
-  constructor() {
-    this._configExists = true;
-  }
-
-  get fileExists() {
-    return this._configExists;
-  }
-
   load(filePath, debug = false) {
     const configPath = path.resolve(filePath);
     log.dim(`Try to reading configuration ${configPath}`);
 
     if (!fs.existsSync(configPath)) {
       log.notice(`Configuration file not found: ${configPath}`);
-      this._configExists = false;
       return null;
     }
 
