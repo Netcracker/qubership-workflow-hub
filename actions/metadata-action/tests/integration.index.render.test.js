@@ -51,7 +51,7 @@ const github = await import("@actions/github");
 const { default: log } = await import("@qubership/action-logger");
 const { default: ConfigLoader } = await import("../src/loader.js");
 const { default: RefNormalizer } = await import("../src/extractor.js");
-const { default: run } = await import("../src/index.js");
+const { default: run } = await import("../src/run.js");
 
 describe("index.js template rendering", () => {
   let mockConfigLoader;

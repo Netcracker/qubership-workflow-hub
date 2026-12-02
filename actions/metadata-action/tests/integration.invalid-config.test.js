@@ -44,7 +44,7 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
 
 const core = await import("@actions/core");
 const github = await import("@actions/github");
-const { default: run } = await import("../src/index.js");
+const { default: run } = await import("../src/run.js");
 
 describe("missing ref (real RefNormalizer)", () => {
   const originalRef = github.context.ref;
