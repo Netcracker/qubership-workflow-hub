@@ -34409,8 +34409,12 @@ var ALIAS_MAP = {
   "dist-tag": ["dist_tag", "distTag"],
   "runNumber": ["run_number"]
 };
+function resolvePullRequestRef() {
+  const headRef = context2.payload?.pull_request?.head?.ref;
+  return headRef ? `refs/heads/${headRef}` : void 0;
+}
 function resolveRef(inputs) {
-  const ref = inputs.ref || (context2.eventName === "pull_request" ? context2.payload.pull_request?.head?.ref : context2.ref);
+  const ref = inputs.ref || (context2.eventName === "pull_request" ? resolvePullRequestRef() : context2.ref);
   if (!ref) {
     const payloadKeys = Object.keys(context2.payload || {}).join(", ");
     action_logger_default.warn(`Ref is undefined (event: ${context2.eventName || "unknown"}, payload keys: ${payloadKeys || "none"})`);

@@ -58,7 +58,7 @@ need a computed version, image tag, or release name.
 | `short-sha` | Short SHA of the current commit, length controlled by `short-sha` input.                                                 |
 | `commit`    | Full SHA of the current commit.                                                                                          |
 | `runNumber` | The run number of the current workflow run.                                                                              |
-| `ref-type`  | Type of the resolved reference: `branch`, `tag`, or `unknown`.                                                           |
+| `ref-type`  | Type of the resolved reference: `branch`, `tag`, or `unknown`. The `head.ref` detected automatically for `pull_request` events is reported as `branch`; an explicit `ref` input may point to a tag. |
 
 ---
 

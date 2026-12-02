@@ -20,8 +20,15 @@ const ALIAS_MAP = {
   "runNumber": ["run_number"],
 };
 
+// The head of a pull request is always a branch; payload.pull_request.head.ref is a bare branch name,
+// so it is turned into a full ref to let RefNormalizer classify it.
+function resolvePullRequestRef() {
+  const headRef = github.context.payload?.pull_request?.head?.ref;
+  return headRef ? `refs/heads/${headRef}` : undefined;
+}
+
 function resolveRef(inputs) {
-  const ref = inputs.ref || (github.context.eventName === "pull_request" ? github.context.payload.pull_request?.head?.ref : github.context.ref);
+  const ref = inputs.ref || (github.context.eventName === "pull_request" ? resolvePullRequestRef() : github.context.ref);
   if (!ref) {
     const payloadKeys = Object.keys(github.context.payload || {}).join(", ");
     log.warn(`Ref is undefined (event: ${github.context.eventName || "unknown"}, payload keys: ${payloadKeys || "none"})`);
