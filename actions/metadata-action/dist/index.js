@@ -34174,7 +34174,7 @@ var loader_default = ConfigLoader;
 // src/extractor.js
 var REF_PATTERN = /^refs\/(heads|tags)\/(.+)$/;
 var RefNormalizer = class {
-  extract(ref, replaceSymbol = "-") {
+  extract(ref, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
     if (!ref) {
       throw new Error("No ref provided to RefNormalizer.extract()");
     }

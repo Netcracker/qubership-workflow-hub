@@ -1,9 +1,11 @@
 import log from "@qubership/action-logger";
 
+import { DEFAULT_REPLACE_SYMBOL } from "./defaults.js";
+
 const REF_PATTERN = /^refs\/(heads|tags)\/(.+)$/;
 
 class RefNormalizer {
-  extract(ref, replaceSymbol = "-") {
+  extract(ref, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
     if (!ref) {
       throw new Error("No ref provided to RefNormalizer.extract()");
     }
