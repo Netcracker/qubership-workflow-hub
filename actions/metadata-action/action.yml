@@ -80,7 +80,7 @@ outputs:
     runNumber:
         description: "The run number of the workflow."
     ref-type:
-        description: "The type of the reference (branch or tag)."
+        description: "The type of the reference (branch or tag). The head ref detected automatically for pull_request events is reported as branch."
 runs:
   using: "node24"
   main: "dist/index.js"
