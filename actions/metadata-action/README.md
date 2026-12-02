@@ -74,7 +74,7 @@ normalized ref against `branches-template` patterns (or the literal key `tag` fo
 The selected template is rendered with placeholder values built from ref data, semver parts, commit SHA, run
 number, snapshot date/time, the chosen distribution tag, and selected `github.*` context fields. Templates
 can produce a single tag or a comma-separated list of tags. Each rendered tag is truncated independently to
-`tag-max-length` and trailing non-alphanumerics are stripped to satisfy the Docker tag format.
+`tag-max-length` and trailing non-alphanumerics are stripped.
 
 The final string is published as `result`; individual fields (`ref-name`, `major`, `minor`, `patch`,
 `short-sha`, `commit`, `date`, `time`, `timestamp`, `dist-tag`, `runNumber`, `ref-type`) are also published
@@ -209,11 +209,13 @@ This is especially useful to prevent long branch names from consuming the full t
 
 ### Tag Length Limiting
 
-Docker image tags have a maximum length of **128 characters** and must end with an alphanumeric character
-(`[a-zA-Z0-9]`). The action automatically:
+Docker image tags have a maximum length of **128 characters** and may only contain letters, digits, `_`, `.` and
+`-` (they cannot start with `.` or `-`). The action automatically:
 
 - Truncates **each individual tag** to `tag-max-length` characters (default: `128`).
-- Strips trailing non-alphanumeric characters after truncation.
+- Strips trailing non-alphanumeric characters after truncation. This is a conservative cleanup, not a Docker
+  requirement. The closing `}}` of a kept unknown placeholder is not stripped while the placeholder fits into
+  `tag-max-length`.
 
 When a template produces multiple comma-separated tags
 (e.g. `"{{ref-name}}-{{timestamp}}, {{ref-name}}-{{short-sha}}, {{ref-name}}, {{short-sha}}"`), each tag is

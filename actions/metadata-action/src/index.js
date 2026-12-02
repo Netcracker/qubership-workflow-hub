@@ -125,15 +125,20 @@ function fillTemplate(template, values, warnOnMissing = false) {
   return text;
 }
 
-// Splits the rendered text into tags; `keepEnd` marks tags that end with a kept unknown placeholder.
+// Splits the rendered text into tags. `keptEnds` of every tag are the end offsets (relative to the tag)
+// of kept unknown placeholders inside it.
 function splitTags(text, keptEnds = new Set()) {
   const tags = [];
   let start = 0;
   for (const part of text.split(",")) {
     const value = part.trim();
     if (value) {
-      const valueEnd = start + (part.length - part.trimStart().length) + value.length;
-      tags.push({ value, keepEnd: keptEnds.has(valueEnd) });
+      const valueStart = start + (part.length - part.trimStart().length);
+      const valueEnd = valueStart + value.length;
+      const ends = Array.from(keptEnds)
+        .filter((end) => end > valueStart && end <= valueEnd)
+        .map((end) => end - valueStart);
+      tags.push({ value, keptEnds: ends });
     }
     start += part.length + 1;
   }
@@ -141,20 +146,21 @@ function splitTags(text, keptEnds = new Set()) {
 }
 
 // Truncates to maxLen and strips trailing non-alphanumeric characters.
-// With keepEnd the tag ends with a kept unknown placeholder: it is left untouched if it fits
-// into maxLen, so the closing "}}" is not stripped. maxLen stays a hard limit.
-function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keepEnd = false) {
-  if (keepEnd && tag.length <= maxLen) return tag;
-  return tag.slice(0, maxLen).replace(/[^a-zA-Z0-9]+$/, "");
+// The closing "}}" of a kept unknown placeholder that lies entirely within maxLen is protected:
+// stripping never goes below the end of the last such placeholder. maxLen stays a hard limit.
+function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keptEnds = []) {
+  const sliced = tag.slice(0, maxLen);
+  const protectedUntil = Math.max(0, ...keptEnds.filter((end) => end <= sliced.length));
+  return sliced.slice(0, protectedUntil) + sliced.slice(protectedUntil).replace(/[^a-zA-Z0-9]+$/, "");
 }
 
 // Truncates every tag and drops the ones that end up empty (e.g. "---" or "___").
-// Items are plain strings or { value, keepEnd } objects.
+// Items are plain strings or { value, keptEnds } objects.
 function truncateTags(tags, maxLen, label) {
   const result = [];
   for (const item of tags) {
-    const { value: tag, keepEnd = false } = typeof item === "string" ? { value: item } : item;
-    const truncated = truncateTag(tag, maxLen, keepEnd);
+    const { value: tag, keptEnds = [] } = typeof item === "string" ? { value: item } : item;
+    const truncated = truncateTag(tag, maxLen, keptEnds);
     if (!truncated) {
       log.warn(`${label} is empty after truncation and was dropped: "${tag}"`);
       continue;
@@ -372,7 +378,7 @@ async function run() {
     // For testing purpose
     return { result, refData, shortSha, parts, semverParts };
   } catch (error) {
-    log.error(`Action failed: ${error.message}`);
+    // setFailed already emits the error annotation; do not duplicate it with log.error
     core.setFailed(error.message);
   }
 }

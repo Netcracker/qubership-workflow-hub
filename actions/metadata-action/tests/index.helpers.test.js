@@ -177,21 +177,37 @@ describe("index.js helper functions", () => {
     expect(keptEnds.size).toBe(0);
   });
 
-  test("splitTags marks only tags that end with a kept placeholder", () => {
-    const { text, keptEnds } = renderTemplate("a-{{missing}} , b-, hello}}", {});
+  test("splitTags reports kept placeholder ends relative to each tag", () => {
+    const { text, keptEnds } = renderTemplate("a-{{missing}} , b-, hello}}, x{{one}}y{{two}}", {});
 
     expect(splitTags(text, keptEnds)).toEqual([
-      { value: "a-{{missing}}", keepEnd: true },
-      { value: "b-", keepEnd: false },
-      { value: "hello}}", keepEnd: false },
+      { value: "a-{{missing}}", keptEnds: ["a-{{missing}}".length] },
+      { value: "b-", keptEnds: [] },
+      { value: "hello}}", keptEnds: [] },
+      { value: "x{{one}}y{{two}}", keptEnds: ["x{{one}}".length, "x{{one}}y{{two}}".length] },
     ]);
   });
 
-  test("truncateTag keeps a trailing placeholder when it fits and truncates by the hard limit otherwise", () => {
-    expect(truncateTag("main-{{missing}}", 128, true)).toBe("main-{{missing}}");
-    expect(truncateTag("main-{{missing}}", 128, false)).toBe("main-{{missing");
-    expect(truncateTag("hello}}", 128, false)).toBe("hello");
-    expect(truncateTag("main-{{missing}}", 10, true)).toBe("main-{{mis");
+  test("truncateTag protects the closing braces of a kept placeholder that fits into the limit", () => {
+    const tag = "main-{{missing}}";
+    const end = tag.length;
+
+    expect(truncateTag(tag, 128, [end])).toBe(tag);
+    expect(truncateTag(tag, 128)).toBe("main-{{missing");
+    expect(truncateTag("hello}}", 128)).toBe("hello");
+    expect(truncateTag(tag, 10, [end])).toBe("main-{{mis");
+  });
+
+  test("truncateTag protects a placeholder that ends exactly at the length limit", () => {
+    const tag = "main-{{missing}}-extra";
+
+    expect(truncateTag(tag, "main-{{missing}}".length, ["main-{{missing}}".length])).toBe("main-{{missing}}");
+    expect(truncateTag(tag, "main-{{missing}}".length - 1, ["main-{{missing}}".length])).toBe("main-{{missing");
+  });
+
+  test("truncateTag strips ordinary trailing characters after a protected placeholder", () => {
+    expect(truncateTag("{{a}}--", 128, ["{{a}}".length])).toBe("{{a}}");
+    expect(truncateTag("x{{a}}-b-", 128, ["x{{a}}".length])).toBe("x{{a}}-b");
   });
 
   test("truncateTags drops tags that become empty and truncates the rest", () => {

@@ -149,6 +149,25 @@ describe("empty tags, placeholders and short-sha warning", () => {
     expect(resultOutput()).toBe("main-{{mis");
   });
 
+  test("a kept placeholder that ends exactly at tag-max-length keeps its braces", async () => {
+    useTemplate("main-{{missing}}-extra");
+    inputs["tag-max-length"] = String("main-{{missing}}".length);
+
+    await run();
+
+    expect(resultOutput()).toBe("main-{{missing}}");
+  });
+
+  test("failure is reported once through setFailed without an extra error annotation", async () => {
+    useTemplate("{{missing}}");
+    inputs["fail-on-unknown-placeholder"] = "true";
+
+    await run();
+
+    expect(core.setFailed).toHaveBeenCalledTimes(1);
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
   test("strict mode fails once with all unknown placeholders and writes no outputs or summary", async () => {
     useTemplate("{{ref-name}}-{{missing}}, {{other}}");
     inputs["fail-on-unknown-placeholder"] = "true";

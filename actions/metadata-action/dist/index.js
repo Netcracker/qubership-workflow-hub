@@ -34349,22 +34349,25 @@ function splitTags(text, keptEnds = /* @__PURE__ */ new Set()) {
   for (const part of text.split(",")) {
     const value = part.trim();
     if (value) {
-      const valueEnd = start + (part.length - part.trimStart().length) + value.length;
-      tags.push({ value, keepEnd: keptEnds.has(valueEnd) });
+      const valueStart = start + (part.length - part.trimStart().length);
+      const valueEnd = valueStart + value.length;
+      const ends = Array.from(keptEnds).filter((end) => end > valueStart && end <= valueEnd).map((end) => end - valueStart);
+      tags.push({ value, keptEnds: ends });
     }
     start += part.length + 1;
   }
   return tags;
 }
-function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keepEnd = false) {
-  if (keepEnd && tag.length <= maxLen) return tag;
-  return tag.slice(0, maxLen).replace(/[^a-zA-Z0-9]+$/, "");
+function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keptEnds = []) {
+  const sliced = tag.slice(0, maxLen);
+  const protectedUntil = Math.max(0, ...keptEnds.filter((end) => end <= sliced.length));
+  return sliced.slice(0, protectedUntil) + sliced.slice(protectedUntil).replace(/[^a-zA-Z0-9]+$/, "");
 }
 function truncateTags(tags, maxLen, label) {
   const result = [];
   for (const item of tags) {
-    const { value: tag, keepEnd = false } = typeof item === "string" ? { value: item } : item;
-    const truncated = truncateTag(tag, maxLen, keepEnd);
+    const { value: tag, keptEnds = [] } = typeof item === "string" ? { value: item } : item;
+    const truncated = truncateTag(tag, maxLen, keptEnds);
     if (!truncated) {
       action_logger_default.warn(`${label} is empty after truncation and was dropped: "${tag}"`);
       continue;
@@ -34539,7 +34542,6 @@ async function run() {
     action_logger_default.success("Action completed successfully.");
     return { result, refData, shortSha, parts, semverParts };
   } catch (error2) {
-    action_logger_default.error(`Action failed: ${error2.message}`);
     setFailed(error2.message);
   }
 }
