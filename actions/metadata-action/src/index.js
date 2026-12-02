@@ -88,38 +88,79 @@ function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL
 // Supports optional length modifier: {{key:8}}
 const TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
 
-function fillTemplate(template, values, warnOnMissing = false) {
-  const missing = warnOnMissing ? new Set() : null;
-  const result = template.replace(TEMPLATE_PLACEHOLDER_REGEX, (match, key, maxLen) => {
+// Renders the template and tracks unknown placeholders by their occurrences in the source
+// template (not by scanning the rendered text). `keptEnds` holds the end offsets (in the
+// rendered text) of unknown placeholders that were kept as-is.
+function renderTemplate(template, values) {
+  const unknown = new Set();
+  const keptEnds = new Set();
+  let text = "";
+  let lastIndex = 0;
+  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
+    const [match, key, maxLen] = found;
+    text += template.slice(lastIndex, found.index);
+    lastIndex = found.index + match.length;
     if (!Object.hasOwn(values, key) || values[key] === null || values[key] === undefined) {
-      if (missing) missing.add(maxLen ? `${key}:${maxLen}` : key);
-      return match;
+      unknown.add(maxLen ? `${key}:${maxLen}` : key);
+      text += match;
+      keptEnds.add(text.length);
+      continue;
     }
-    const value = values[key];
-    if (maxLen) {
-      const limit = parseInt(maxLen, 10);
-      return String(value).slice(0, limit);
-    }
-    return value;
-  });
-  if (missing && missing.size > 0) {
-    log.warn(`Unknown template placeholders (kept as-is): ${Array.from(missing).join(", ")}`);
+    const value = String(values[key]);
+    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
   }
-  return result;
+  text += template.slice(lastIndex);
+  return { text, unknown: Array.from(unknown), keptEnds };
 }
 
-function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH) {
-  let truncated = tag.slice(0, maxLen);
-  // Docker tag must end with alphanumeric character
-  truncated = truncated.replace(/[^a-zA-Z0-9]+$/, "");
-  return truncated;
+function warnUnknownPlaceholders(unknown) {
+  if (unknown.length > 0) {
+    log.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
+  }
+}
+
+function fillTemplate(template, values, warnOnMissing = false) {
+  const { text, unknown } = renderTemplate(template, values);
+  if (warnOnMissing) warnUnknownPlaceholders(unknown);
+  return text;
+}
+
+// Splits the rendered text into tags. `keptEnds` of every tag are the end offsets (relative to the tag)
+// of kept unknown placeholders inside it.
+function splitTags(text, keptEnds = new Set()) {
+  const tags = [];
+  let start = 0;
+  for (const part of text.split(",")) {
+    const value = part.trim();
+    if (value) {
+      const valueStart = start + (part.length - part.trimStart().length);
+      const valueEnd = valueStart + value.length;
+      const ends = Array.from(keptEnds)
+        .filter((end) => end > valueStart && end <= valueEnd)
+        .map((end) => end - valueStart);
+      tags.push({ value, keptEnds: ends });
+    }
+    start += part.length + 1;
+  }
+  return tags;
+}
+
+// Truncates to maxLen and strips trailing non-alphanumeric characters.
+// The closing "}}" of a kept unknown placeholder that lies entirely within maxLen is protected:
+// stripping never goes below the end of the last such placeholder. maxLen stays a hard limit.
+function truncateTag(tag, maxLen = DEFAULT_MAX_TAG_LENGTH, keptEnds = []) {
+  const sliced = tag.slice(0, maxLen);
+  const protectedUntil = Math.max(0, ...keptEnds.filter((end) => end <= sliced.length));
+  return sliced.slice(0, protectedUntil) + sliced.slice(protectedUntil).replace(/[^a-zA-Z0-9]+$/, "");
 }
 
 // Truncates every tag and drops the ones that end up empty (e.g. "---" or "___").
+// Items are plain strings or { value, keptEnds } objects.
 function truncateTags(tags, maxLen, label) {
   const result = [];
-  for (const tag of tags) {
-    const truncated = truncateTag(tag, maxLen);
+  for (const item of tags) {
+    const { value: tag, keptEnds = [] } = typeof item === "string" ? { value: item } : item;
+    const truncated = truncateTag(tag, maxLen, keptEnds);
     if (!truncated) {
       log.warn(`${label} is empty after truncation and was dropped: "${tag}"`);
       continue;
@@ -156,6 +197,7 @@ async function run() {
       defaultTemplate: core.getInput("default-template"),
       defaultTag: core.getInput("default-tag"),
       tagMaxLength: core.getInput("tag-max-length"),
+      failOnUnknownPlaceholder: core.getInput("fail-on-unknown-placeholder") === "true",
     };
 
     log.setDebug(inputs.debug);
@@ -270,9 +312,12 @@ async function run() {
 
     log.debugJSON("Template Values", values);
 
-    const rendered = fillTemplate(selectedTemplateAndTag.template, values, true);
-    const renderedTags = rendered.split(",").map((tag) => tag.trim()).filter(Boolean);
-    const allTags = truncateTags(renderedTags, tagMaxLength, "Tag");
+    const { text: rendered, unknown: unknownPlaceholders, keptEnds } = renderTemplate(selectedTemplateAndTag.template, values);
+    if (inputs.failOnUnknownPlaceholder && unknownPlaceholders.length > 0) {
+      throw new Error(`Unknown template placeholders: ${unknownPlaceholders.join(", ")} (template: ${selectedTemplateAndTag.template})`);
+    }
+    warnUnknownPlaceholders(unknownPlaceholders);
+    const allTags = truncateTags(splitTags(rendered, keptEnds), tagMaxLength, "Tag");
 
     if (inputs.mergeTags && inputs.extraTags) {
       log.info(`Merging extra tags: ${inputs.extraTags}`);
@@ -333,7 +378,7 @@ async function run() {
     // For testing purpose
     return { result, refData, shortSha, parts, semverParts };
   } catch (error) {
-    log.error(`Action failed: ${error.message}`);
+    // setFailed already emits the error annotation; do not duplicate it with log.error
     core.setFailed(error.message);
   }
 }
@@ -350,6 +395,8 @@ export const __testables = {
   normalizeExtraTags,
   truncateTag,
   truncateTags,
+  renderTemplate,
+  splitTags,
   _patternCache: patternCache,
   _PATTERN_CACHE_MAX: PATTERN_CACHE_MAX,
 };

@@ -33,7 +33,7 @@ Always check that document before modifying or depending on a deprecated compone
 | [maven-monorepo-release](../actions/maven-monorepo-release/README.md)           | Release Maven components from a monorepo with independent versioning per component      |
 | [maven-release](../actions/maven-release/README.md)                             | Release a Maven artifact (version bump, GPG sign, deploy) — dry-run by default         |
 | [maven-snapshot-deploy](../actions/maven-snapshot-deploy/README.md)             | Deploy Maven SNAPSHOT artifacts to Maven Central or GitHub Packages                    |
-| [metadata-action](../actions/metadata-action/README.md)                         | Render version strings and tags from per-branch/per-tag templates using GitHub context |
+| [metadata-action](../actions/metadata-action/README.md)                         | Render version/tags from branch/tag templates; strict mode for unknown placeholders    |
 | [poetry-publisher](../actions/poetry-publisher/README.md)                       | Build, test, and publish a Poetry Python package to Test PyPI                          |
 | [pr-add-messages](../actions/pr-add-messages/README.md)                         | Append commit messages from a PR into the PR description                               |
 | [pr-assigner](../actions/pr-assigner/README.md)                                 | Auto-assign PR reviewers from config or CODEOWNERS with random shuffle                 |

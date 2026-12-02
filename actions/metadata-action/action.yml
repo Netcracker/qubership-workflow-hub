@@ -48,6 +48,10 @@ inputs:
         description: "Maximum length for generated tags."
         default: "128"
         required: false
+    fail-on-unknown-placeholder:
+        description: "Fail the action if the template contains placeholders that are not known (they are kept as-is with a warning by default)."
+        default: "false"
+        required: false
 outputs:
     result:
         description: "Rendered version string based on the template."
