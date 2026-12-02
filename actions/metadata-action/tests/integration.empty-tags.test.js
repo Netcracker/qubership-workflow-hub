@@ -210,6 +210,8 @@ describe("empty tags, placeholders and short-sha warning", () => {
     await run();
 
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("Invalid short-sha value: abc"));
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("fallback to 7"));
     expect(core.setOutput).toHaveBeenCalledWith("short-sha", "8c3c6b6");
+    expect(core.setFailed).not.toHaveBeenCalled();
   });
 });

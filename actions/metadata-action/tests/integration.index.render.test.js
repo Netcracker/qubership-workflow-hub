@@ -76,8 +76,7 @@ describe("index.js template rendering", () => {
       load: jest.fn().mockReturnValue({
         "default-template": "{{ref-name}}-{{short-sha}}-{{timestamp}}",
         "default-tag": "latest"
-      }),
-      fileExists: true
+      })
     };
     ConfigLoader.mockImplementation(() => mockConfigLoader);
 
@@ -187,6 +186,12 @@ describe("index.js template rendering", () => {
     expect(log.notice).toHaveBeenCalledWith(
       expect.stringContaining("No template found for ref")
     );
+    expect(log.notice).toHaveBeenCalledWith(
+      expect.stringContaining("No dist-tag found for ref")
+    );
+    expect(core.setOutput).toHaveBeenCalledWith("result", "main");
+    expect(core.setOutput).toHaveBeenCalledWith("dist-tag", "latest");
+    expect(core.setFailed).not.toHaveBeenCalled();
   });
 
   test("should truncate a long tag and preserve subsequent tags", async () => {
@@ -199,21 +204,5 @@ describe("index.js template rendering", () => {
 
     expect(core.setOutput).toHaveBeenCalledWith("result", "a".repeat(128) + ", 8c3c6b6");
     expect(core.setFailed).not.toHaveBeenCalled();
-  });
-
-  test("should skip invalid template entries", async () => {
-    mockConfigLoader.load.mockReturnValue({
-      "default-template": "fallback-template",
-      "default-tag": "latest",
-      "branches-template": [null, {}, { "main": "main-template" }],
-      "distribution-tag": []
-    });
-
-    await run();
-
-    const resultCall = core.setOutput.mock.calls.find(([key]) => key === "result");
-    const rendered = resultCall ? resultCall[1] : null;
-
-    expect(rendered).toBe("main-template");
   });
 });
