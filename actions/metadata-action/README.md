@@ -189,9 +189,10 @@ Aliases for template compatibility:
 - `dist-tag` → `dist_tag`, `distTag`
 - `runNumber` → `run_number`
 
-Unknown placeholders are kept as-is and a warning is logged. A kept placeholder at the end of a tag keeps its
-closing `}}` as long as the whole tag fits into `tag-max-length`. Set `fail-on-unknown-placeholder: true` to fail
-the action instead: it reports all unknown placeholders before any output or Job Summary is written.
+Unknown placeholders are kept as-is and a warning is logged. A kept placeholder keeps its closing `}}` when the
+placeholder itself fits entirely into `tag-max-length` (it may end exactly at the limit); if the limit cuts through
+it, the tag is truncated as usual. Set `fail-on-unknown-placeholder: true` to fail the action instead: it reports
+all unknown placeholders before any output or Job Summary is written.
 
 ### Length Modifiers
 
