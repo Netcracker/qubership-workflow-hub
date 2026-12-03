@@ -29,7 +29,7 @@ need a computed version, image tag, or release name.
 | `configuration-path` | Path to the configuration file. Falls back to `./.github/metadata-action-config.yml` when not set.                             | No       | `-`     |
 | `short-sha`          | Length of the short SHA (1–40). Invalid values fall back to `7`.                                                               | No       | `"7"`   |
 | `default-template`   | Default template used when no `branches-template` entry matches the ref. Falls back to `{{ref-name}}-{{timestamp}}-{{runNumber}}` when both this input and the config value are empty. | No       | `""`    |
-| `default-tag`        | Default distribution tag used when no `distribution-tag` entry matches. Falls back to `latest` when both this input and the config value are empty. | No       | `""`    |
+| `default-tag`        | **Deprecated.** Default distribution tag used when no `distribution-tag` entry matches. Falls back to `latest` when both this input and the config value are empty. Ignored when the configuration uses `rules`. | No       | `""`    |
 | `extra-tags`         | Comma-separated list of additional tags to append to the result.                                                               | No       | `""`    |
 | `merge-tags`         | Whether to merge `extra-tags` into the rendered result.                                                                        | No       | `"true"`  |
 | `debug`              | Enable verbose debug logging.                                                                                                  | No       | `"false"` |
@@ -51,7 +51,7 @@ need a computed version, image tag, or release name.
 | `date`      | Current UTC date in `YYYYMMDD` format.                                                                                   |
 | `time`      | Current UTC time in `HHMMSS` format.                                                                                     |
 | `timestamp` | Combined UTC date and time in `YYYYMMDDHHMMSS` format.                                                                   |
-| `dist-tag`  | Distribution tag selected for the ref (e.g. `latest`, `next`, `beta`).                                                   |
+| `dist-tag`  | **Deprecated.** Distribution tag selected for the ref (e.g. `latest`, `next`, `beta`). Empty when the configuration uses `rules`. |
 | `major`     | Major version number parsed from a semver-shaped ref (`vMAJOR.MINOR.PATCH`). Empty when the ref is not semver.           |
 | `minor`     | Minor version number parsed from a semver-shaped ref. Empty when the ref is not semver.                                  |
 | `patch`     | Patch version number parsed from a semver-shaped ref. Empty when the ref is not semver.                                  |
@@ -107,9 +107,80 @@ as separate outputs so downstream steps can mix them freely.
 
 ## Additional Information
 
+### Configuration File: `rules` Format
+
+The configuration file (default `./.github/metadata-action-config.yml`) can list, in one place, which tags every
+ref gets. The `rules` format is an opt-in: the [old format](#configuration-file) keeps working unchanged, but is
+deprecated.
+
+> **Deprecation notice.** The old format (`branches-template`, `distribution-tag`), the input `default-tag`, the
+> output `dist-tag` and the placeholder `{{dist-tag}}` are deprecated and planned to be removed in a future major
+> version. Until then they keep working unchanged.
+>
+> - **Old format:** the action logs one warning per run when an old configuration key or the `default-tag` input is
+>   used. It does not warn about the `{{dist-tag}}` placeholder alone (for example in a `default-template` input) and
+>   cannot see whether a later step reads the `dist-tag` output, so check your workflows for them.
+> - **`rules` format:** a `default-tag` value only produces a notice that it is ignored, and `{{dist-tag}}` in a rule,
+>   in the `default-template` of the file or in a fallback that is really used fails with a migration error.
+>
+> Migrate to `rules` (see "Migrating from the old format" below) before you move to that version. The deprecation is
+> tracked in the [catalog](../../docs/actions-workflows-catalog.md#deprecated-inputs-outputs-and-formats).
+
+```yaml
+rules:
+  - match: { type: branch, name: main }
+    tags: ["v{{major}}.{{minor}}.{{patch}}-{{date}}", "latest"]
+  - match: { type: branch, name: "feature/*" }
+    tags: ["{{ref-name}}-{{timestamp}}", "dev"]
+  - match: { type: tag }
+    tags: ["v{{major}}.{{minor}}.{{patch}}", "latest"]
+
+default-template: "{{ref-name}}-{{timestamp}}-{{runNumber}}"
+```
+
+How the rules work:
+
+- The **first matching rule wins** and gives the whole list of tags. The order of the rules matters, also for tags.
+- `match` needs at least one condition; all given conditions must match:
+  - `type` is `branch` or `tag`. A ref whose type cannot be detected (an explicit `ref` input without the
+    `refs/heads/` or `refs/tags/` prefix) has the type `unknown` and only matches rules without `type`.
+  - `name` is a pattern where `*` is a wildcard and every other character, including `.` and `+` (for example
+    `v1.2.3+build.1`), is literal; whitespace, control characters and `~ ^ : ? [ \` are not allowed. It is compared
+    with the original Git name (for example `feature/login`). `replace-symbol` has no influence on matching; it only
+    changes the value of `{{ref-name}}`.
+- `tags` is a YAML array of tag templates. Every item gives exactly one tag: placeholders, length modifiers, empty-tag
+  filtering and truncation work as for templates, but a comma in a rendered item is an error. A floating tag such as
+  `latest` is simply an item of the list.
+- If no rule matches, the `default-template` (input, config value or built-in default) is used. It may still list
+  several comma-separated tags.
+- `result` is the comma-separated list of the tags, and `extra-tags` are appended as before.
+- `rules` cannot be combined with `branches-template` or `distribution-tag` in one file.
+- There is no distribution tag in this format: the output `dist-tag` is empty and `default-tag` is ignored (a notice
+  is logged). The placeholder `{{dist-tag}}` (also `{{dist_tag}}`, `{{distTag}}` and with a length modifier) is
+  rejected with an error in the tags of the rules and in the `default-template`; put the needed tag as a separate
+  item of `tags` instead.
+
+#### Migrating from the old format
+
+| Old format | `rules` format |
+| --- | --- |
+| `branches-template` entry `main: "A, {{dist-tag}}"` and `distribution-tag` entry `main: "latest"` | `match: { type: branch, name: main }` and `tags: ["A", "latest"]` |
+| `tag: "v{{major}}.{{minor}}.{{patch}}"` in `branches-template` | `match: { type: tag }` and `tags: ["v{{major}}.{{minor}}.{{patch}}"]` |
+| `default-tag` and the `dist-tag` output | not used; write the tag into `tags` |
+
+Migrate to the tags that the old configuration really produces. For example, the rule `tag: "stable"` in the old
+`distribution-tag` list never matched a tag such as `v1.2.3` (see below), so such a release got the default tag
+`latest`; the migrated rule keeps `latest`. Changing it to `stable` is a separate decision.
+
+The migrated rules describe the refs the old rules were written for. They intentionally do not reproduce side effects
+of the old matching: a branch or a tag literally named `tag` is not treated as the special key, a tag is not captured
+by a branch pattern of `distribution-tag` (for example a tag `feature/demo` by `feature/*`), and a branch `feature-demo`
+no longer matches `feature/*` because the name is compared before any normalization.
+
 ### Configuration File
 
-The configuration file (default `./.github/metadata-action-config.yml`) defines the templates and
+This is the old format. It keeps working unchanged, but is deprecated: use the `rules` format for new
+configurations. The configuration file (default `./.github/metadata-action-config.yml`) defines the templates and
 distribution tags used by the action.
 
 ```yaml
@@ -154,6 +225,8 @@ The configuration file must adhere to
     "type": "object",
     "properties": {
         "branches-template": {
+            "deprecated": true,
+            "description": "Deprecated: use the `rules` format. It keeps working and is planned to be removed in a future major version.",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -161,12 +234,16 @@ The configuration file must adhere to
                 "minProperties": 1,
                 "maxProperties": 1,
                 "patternProperties": {
-                    "^[-a-zA-Z0-9_*/]+$": { "type": "string" }
+                    "^[-a-zA-Z0-9_*/]+$": {
+                        "type": "string"
+                    }
                 },
                 "additionalProperties": false
             }
         },
         "distribution-tag": {
+            "deprecated": true,
+            "description": "Deprecated: use the `rules` format. It keeps working and is planned to be removed in a future major version.",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -174,15 +251,80 @@ The configuration file must adhere to
                 "minProperties": 1,
                 "maxProperties": 1,
                 "patternProperties": {
-                    "^[-a-zA-Z0-9_*/]+$": { "type": "string" }
+                    "^[-a-zA-Z0-9_*/]+$": {
+                        "type": "string"
+                    }
                 },
                 "additionalProperties": false
             }
         },
-        "default-tag": { "type": "string" },
-        "default-template": { "type": "string" }
+        "default-tag": {
+            "deprecated": true,
+            "description": "Deprecated: only used with the old format (`branches-template`, `distribution-tag`); ignored with `rules`. Planned to be removed in a future major version.",
+            "type": "string"
+        },
+        "default-template": {
+            "type": "string"
+        },
+        "rules": {
+            "description": "Ordered list of rules. The first rule whose `match` fits the ref gives the list of tags.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": [
+                    "match",
+                    "tags"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "match": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "additionalProperties": false,
+                        "properties": {
+                            "type": {
+                                "enum": [
+                                    "branch",
+                                    "tag"
+                                ]
+                            },
+                            "name": {
+                                "type": "string",
+                                "pattern": "^[^\\s\\u0000-\\u001f\\u007f~^:?\\[\\\\]+$"
+                            }
+                        }
+                    },
+                    "tags": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[^,]+$"
+                        }
+                    }
+                }
+            }
+        }
     },
-    "additionalProperties": false
+    "additionalProperties": false,
+    "not": {
+        "required": [
+            "rules"
+        ],
+        "anyOf": [
+            {
+                "required": [
+                    "branches-template"
+                ]
+            },
+            {
+                "required": [
+                    "distribution-tag"
+                ]
+            }
+        ]
+    }
 }
 ```
 

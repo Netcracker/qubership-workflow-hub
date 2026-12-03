@@ -1,0 +1,7 @@
+# Copy of the configuration of Netcracker/qubership-core-infra (old format).
+branches-template:
+  - main: "latest, {{ref-name}}-{{timestamp}}-{{runNumber}}, {{ref-name}}-{{short-sha}}"
+  - tag: "v{{major}}.{{minor}}.{{patch}}"
+
+distribution-tag:
+  - main: "latest"

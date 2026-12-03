@@ -8,6 +8,7 @@ import RefNormalizer from "./extractor.js";
 import Report from "./report.js";
 import { readInputs, resolveShortShaLength, resolveTagMaxLength } from "./inputs.js";
 import { findTemplate } from "./matcher.js";
+import { assertNoDistTagPlaceholders, findRule } from "./rules.js";
 import { normalizeExtraTags, splitTags, truncateTags } from "./tags.js";
 import { renderTemplate, warnUnknownPlaceholders } from "./template.js";
 import { extractSemverParts, generateSnapshotVersionParts } from "./version.js";
@@ -37,12 +38,54 @@ function resolveRef(inputs) {
   return ref;
 }
 
+// The `rules` format: the first matching rule gives the list of tags; without a match the default
+// template is used. There is no distribution tag in this format, so the `dist-tag` output is empty.
+function selectRule(config, refData, inputs, defaultTemplate) {
+  // The configuration file itself (the rules and its own default-template) never uses {{dist-tag}}.
+  assertNoDistTagPlaceholders(config.rules, config["default-template"]);
+  if (inputs.defaultTag || config["default-tag"]) {
+    log.notice("default-tag is ignored when the configuration uses 'rules'");
+  }
+
+  const rule = findRule(config.rules, refData);
+  if (rule) {
+    return { template: rule.tags.join(", "), tagTemplates: rule.tags, distTag: "" };
+  }
+
+  // The fallback (possibly the default-template input of the workflow) is checked only when it is really used.
+  assertNoDistTagPlaceholders([], defaultTemplate);
+  log.notice(`No rule found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
+  return { template: defaultTemplate, tagTemplates: null, distTag: "" };
+}
+
+// The old configuration format, the default-tag input and the dist-tag output are deprecated.
+// One warning per run lists what is used; everything keeps working until the removal.
+function warnDeprecatedUsage(config, inputs) {
+  const used = [];
+  if (config?.["branches-template"] !== undefined) used.push("branches-template");
+  if (config?.["distribution-tag"] !== undefined) used.push("distribution-tag");
+  if (config?.["default-tag"] !== undefined) used.push("default-tag in the configuration file");
+  if (inputs.defaultTag) used.push("the default-tag input");
+  if (used.length > 0) {
+    log.warn(
+      `Deprecated and planned to be removed in a future major version: ${used.join(", ")}. ` +
+        "Migrate to the 'rules' configuration format (see the README of metadata-action).",
+    );
+  }
+}
+
 function selectTemplateAndTag(config, refData, inputs) {
   const defaultTemplate = inputs.defaultTemplate || config?.["default-template"] || DEFAULT_TEMPLATE;
   const defaultTag = inputs.defaultTag || config?.["default-tag"] || DEFAULT_DIST_TAG;
 
   log.dim(`Default Template: ${defaultTemplate}`);
+
+  if (config?.rules) {
+    return selectRule(config, refData, inputs, defaultTemplate);
+  }
+
   log.dim(`Default Tag: ${defaultTag}`);
+  warnDeprecatedUsage(config, inputs);
 
   let template = null;
   let distTag = null;
@@ -62,7 +105,7 @@ function selectTemplateAndTag(config, refData, inputs) {
     distTag = defaultTag;
   }
 
-  return { template, distTag };
+  return { template, tagTemplates: null, distTag };
 }
 
 // Only include necessary GitHub context fields to avoid memory overhead
@@ -104,13 +147,35 @@ function buildTemplateValues({ refData, shortSha, fullSha, semverParts, parts, d
   return values;
 }
 
-function renderResult(template, values, inputs, tagMaxLength) {
-  const { text, unknown, keptEnds } = renderTemplate(template, values);
+// Renders the selected template into tags. A template string (old format, fallback) may list several
+// comma-separated tags; in the `rules` format every item of `tags` is rendered separately and must give
+// exactly one tag, so a comma that appears after substitution is an error instead of a silent split.
+function renderTags(selected, values) {
+  if (!selected.tagTemplates) {
+    const { text, unknown, keptEnds } = renderTemplate(selected.template, values);
+    return { tags: splitTags(text, keptEnds), unknown };
+  }
+
+  const tags = [];
+  const unknown = new Set();
+  for (const tagTemplate of selected.tagTemplates) {
+    const rendered = renderTemplate(tagTemplate, values);
+    if (rendered.text.includes(",")) {
+      throw new Error(`The tag template "${tagTemplate}" rendered to "${rendered.text}", which contains a comma; one item of 'tags' must give one tag.`);
+    }
+    rendered.unknown.forEach((placeholder) => unknown.add(placeholder));
+    tags.push(...splitTags(rendered.text, rendered.keptEnds));
+  }
+  return { tags, unknown: Array.from(unknown) };
+}
+
+function renderResult(selected, values, inputs, tagMaxLength) {
+  const { tags, unknown } = renderTags(selected, values);
   if (inputs.failOnUnknownPlaceholder && unknown.length > 0) {
-    throw new Error(`Unknown template placeholders: ${unknown.join(", ")} (template: ${template})`);
+    throw new Error(`Unknown template placeholders: ${unknown.join(", ")} (template: ${selected.template})`);
   }
   warnUnknownPlaceholders(unknown);
-  const allTags = truncateTags(splitTags(text, keptEnds), tagMaxLength, "Tag");
+  const allTags = truncateTags(tags, tagMaxLength, "Tag");
 
   if (inputs.mergeTags && inputs.extraTags) {
     log.info(`Merging extra tags: ${inputs.extraTags}`);
@@ -196,7 +261,7 @@ async function run() {
     const values = buildTemplateValues({ refData, shortSha, fullSha, semverParts, parts, distTag: selected.distTag, githubValues });
     log.debugJSON("Template Values", values);
 
-    const result = renderResult(selected.template, values, inputs, tagMaxLength);
+    const result = renderResult(selected, values, inputs, tagMaxLength);
     log.success(`Rendered Metadata: ${result}`);
 
     log.endGroup();

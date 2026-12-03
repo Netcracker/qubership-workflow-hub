@@ -1,0 +1,11 @@
+# Migration of colly-old.yml that keeps today's effective tags: the release tag gets "latest"
+# because the old rule `tag: "stable"` in distribution-tag does not match "v1.2.3".
+rules:
+  - match: { type: branch, name: main }
+    tags: ["v{{major}}.{{minor}}.{{patch}}-{{date}}", "latest"]
+  - match: { type: branch, name: "feature/*" }
+    tags: ["{{ref-name}}-{{timestamp}}", "dev"]
+  - match: { type: branch, name: "bugfix/*" }
+    tags: ["{{ref-name}}-{{timestamp}}", "dev"]
+  - match: { type: tag }
+    tags: ["v{{major}}.{{minor}}.{{patch}}", "latest"]

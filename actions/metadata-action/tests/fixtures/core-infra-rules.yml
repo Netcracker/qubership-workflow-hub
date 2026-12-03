@@ -1,0 +1,7 @@
+# Migration of core-infra-old.yml. A ref without a matching rule still gets the default-template
+# that the workflow of the repository passes (it contains the "-snapshot" tag).
+rules:
+  - match: { type: branch, name: main }
+    tags: ["latest", "{{ref-name}}-{{timestamp}}-{{runNumber}}", "{{ref-name}}-{{short-sha}}"]
+  - match: { type: tag }
+    tags: ["v{{major}}.{{minor}}.{{patch}}"]

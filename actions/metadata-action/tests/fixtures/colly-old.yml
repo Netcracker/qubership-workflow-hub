@@ -1,0 +1,12 @@
+# Copy of the configuration of Netcracker/qubership-colly (old format).
+branches-template:
+  - main: "v{{major}}.{{minor}}.{{patch}}-{{date}}, {{dist-tag}}"
+  - "feature/*": "{{ref-name}}-{{timestamp}}, {{dist-tag}}"
+  - "bugfix/*": "{{ref-name}}-{{timestamp}}, {{dist-tag}}"
+  - tag: "v{{major}}.{{minor}}.{{patch}}, {{dist-tag}}"
+
+distribution-tag:
+  - main: "latest"
+  - "feature/*": "dev"
+  - "bugfix/*": "dev"
+  - tag: "stable"

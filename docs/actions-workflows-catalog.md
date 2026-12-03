@@ -33,7 +33,7 @@ Always check that document before modifying or depending on a deprecated compone
 | [maven-monorepo-release](../actions/maven-monorepo-release/README.md)           | Release Maven components from a monorepo with independent versioning per component      |
 | [maven-release](../actions/maven-release/README.md)                             | Release a Maven artifact (version bump, GPG sign, deploy) — dry-run by default         |
 | [maven-snapshot-deploy](../actions/maven-snapshot-deploy/README.md)             | Deploy Maven SNAPSHOT artifacts to Maven Central or GitHub Packages                    |
-| [metadata-action](../actions/metadata-action/README.md)                         | Render version/tags from branch/tag templates; strict mode for unknown placeholders    |
+| [metadata-action](../actions/metadata-action/README.md)                         | Render tags per ref from rules or legacy templates; strict mode for placeholders       |
 | [poetry-publisher](../actions/poetry-publisher/README.md)                       | Build, test, and publish a Poetry Python package to Test PyPI                          |
 | [pr-add-messages](../actions/pr-add-messages/README.md)                         | Append commit messages from a PR into the PR description                               |
 | [pr-assigner](../actions/pr-assigner/README.md)                                 | Auto-assign PR reviewers from config or CODEOWNERS with random shuffle                 |
@@ -62,6 +62,17 @@ Always check that document before modifying or depending on a deprecated compone
 | [archive-and-upload-assets] | (DELETED) Superseded by assets-action (consolidated implementation) |
 
 > **⚠️ Warning:** If you have issues with **deleted actions**, please use **v1.0.6** version.
+
+### Deprecated Inputs, Outputs and Formats
+
+These keep working and are planned to be removed in a future major version. With the old format the action logs a
+warning when an old configuration key or the `default-tag` input is used; it does not warn about the `{{dist-tag}}`
+placeholder alone and cannot see whether a later step reads the `dist-tag` output. With `rules` the action fails with a
+migration error on `{{dist-tag}}` and only logs a notice that `default-tag` is ignored.
+
+| Action | Deprecated | Replacement / Note |
+| --- | --- | --- |
+| [metadata-action](../actions/metadata-action/README.md) | Configuration format `branches-template` / `distribution-tag`, input `default-tag`, output `dist-tag`, placeholder `{{dist-tag}}` | The `rules` configuration format: write the needed tag as an item of `tags`. Migration notes are in the [README](../actions/metadata-action/README.md#migrating-from-the-old-format). |
 
 ---
 
