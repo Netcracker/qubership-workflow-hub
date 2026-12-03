@@ -218,6 +218,8 @@ The configuration file must adhere to
     "type": "object",
     "properties": {
         "branches-template": {
+            "deprecated": true,
+            "description": "Deprecated: use the `rules` format. It keeps working and is planned to be removed in a future major version.",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -233,6 +235,8 @@ The configuration file must adhere to
             }
         },
         "distribution-tag": {
+            "deprecated": true,
+            "description": "Deprecated: use the `rules` format. It keeps working and is planned to be removed in a future major version.",
             "type": "array",
             "minItems": 1,
             "items": {
@@ -248,12 +252,15 @@ The configuration file must adhere to
             }
         },
         "default-tag": {
+            "deprecated": true,
+            "description": "Deprecated: only used with the old format (`branches-template`, `distribution-tag`); ignored with `rules`. Planned to be removed in a future major version.",
             "type": "string"
         },
         "default-template": {
             "type": "string"
         },
         "rules": {
+            "description": "Ordered list of rules. The first rule whose `match` fits the ref gives the list of tags.",
             "type": "array",
             "minItems": 1,
             "items": {

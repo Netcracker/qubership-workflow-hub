@@ -34086,6 +34086,8 @@ var config_schema_default = {
   type: "object",
   properties: {
     "branches-template": {
+      deprecated: true,
+      description: "Deprecated: use the `rules` format. It keeps working and is planned to be removed in a future major version.",
       type: "array",
       minItems: 1,
       items: {
@@ -34101,6 +34103,8 @@ var config_schema_default = {
       }
     },
     "distribution-tag": {
+      deprecated: true,
+      description: "Deprecated: use the `rules` format. It keeps working and is planned to be removed in a future major version.",
       type: "array",
       minItems: 1,
       items: {
@@ -34116,17 +34120,23 @@ var config_schema_default = {
       }
     },
     "default-tag": {
+      deprecated: true,
+      description: "Deprecated: only used with the old format (`branches-template`, `distribution-tag`); ignored with `rules`. Planned to be removed in a future major version.",
       type: "string"
     },
     "default-template": {
       type: "string"
     },
     rules: {
+      description: "Ordered list of rules. The first rule whose `match` fits the ref gives the list of tags.",
       type: "array",
       minItems: 1,
       items: {
         type: "object",
-        required: ["match", "tags"],
+        required: [
+          "match",
+          "tags"
+        ],
         additionalProperties: false,
         properties: {
           match: {
@@ -34135,7 +34145,10 @@ var config_schema_default = {
             additionalProperties: false,
             properties: {
               type: {
-                enum: ["branch", "tag"]
+                enum: [
+                  "branch",
+                  "tag"
+                ]
               },
               name: {
                 type: "string",
@@ -34157,10 +34170,20 @@ var config_schema_default = {
   },
   additionalProperties: false,
   not: {
-    required: ["rules"],
+    required: [
+      "rules"
+    ],
     anyOf: [
-      { required: ["branches-template"] },
-      { required: ["distribution-tag"] }
+      {
+        required: [
+          "branches-template"
+        ]
+      },
+      {
+        required: [
+          "distribution-tag"
+        ]
+      }
     ]
   }
 };
