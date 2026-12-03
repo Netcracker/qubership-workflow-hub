@@ -34139,7 +34139,7 @@ var config_schema_default = {
               },
               name: {
                 type: "string",
-                pattern: "^[^\\s~^:?\\[\\\\]+$"
+                pattern: "^[^\\s\\u0000-\\u001f\\u007f~^:?\\[\\\\]+$"
               }
             }
           },
@@ -34525,6 +34525,18 @@ function selectRule(config, refData, inputs, defaultTemplate) {
   action_logger_default.notice(`No rule found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
   return { template: defaultTemplate, tagTemplates: null, distTag: "" };
 }
+function warnDeprecatedUsage(config, inputs) {
+  const used = [];
+  if (config?.["branches-template"] !== void 0) used.push("branches-template");
+  if (config?.["distribution-tag"] !== void 0) used.push("distribution-tag");
+  if (config?.["default-tag"] !== void 0) used.push("default-tag in the configuration file");
+  if (inputs.defaultTag) used.push("the default-tag input");
+  if (used.length > 0) {
+    action_logger_default.warn(
+      `Deprecated and planned to be removed in a future major version: ${used.join(", ")}. Migrate to the 'rules' configuration format (see the README of metadata-action).`
+    );
+  }
+}
 function selectTemplateAndTag(config, refData, inputs) {
   const defaultTemplate = inputs.defaultTemplate || config?.["default-template"] || DEFAULT_TEMPLATE;
   const defaultTag = inputs.defaultTag || config?.["default-tag"] || DEFAULT_DIST_TAG;
@@ -34533,6 +34545,7 @@ function selectTemplateAndTag(config, refData, inputs) {
     return selectRule(config, refData, inputs, defaultTemplate);
   }
   action_logger_default.dim(`Default Tag: ${defaultTag}`);
+  warnDeprecatedUsage(config, inputs);
   let template = null;
   let distTag = null;
   if (config) {

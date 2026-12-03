@@ -176,6 +176,44 @@ describe("rules configuration format (real ConfigLoader)", () => {
     });
   });
 
+  describe("deprecation warning", () => {
+    function deprecationWarnings() {
+      return log.warn.mock.calls.map(([message]) => message).filter((message) => message.includes("Deprecated"));
+    }
+
+    test("the old format gives one warning that names what is used, and keeps working", async () => {
+      const { result } = await runFixture("colly-old.yml", "refs/tags/v1.2.3");
+
+      expect(result).toBe("v1.2.3, latest");
+      const warnings = deprecationWarnings();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("branches-template, distribution-tag");
+      expect(warnings[0]).toContain("future major version");
+      expect(warnings[0]).toContain("'rules'");
+    });
+
+    test("the default-tag input and the default-tag key of the file are named as well", async () => {
+      const config = writeConfig("old-default-tag.yml", 'default-template: "{{ref-name}}"\ndefault-tag: "dev"\n');
+      Object.assign(inputs, { ref: "refs/heads/main", "configuration-path": config, "default-tag": "next" });
+
+      await run();
+
+      const warnings = deprecationWarnings();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("default-tag in the configuration file, the default-tag input");
+      expect(outputOf("dist-tag")).toBe("next");
+    });
+
+    test("the rules format and a call without a configuration file give no deprecation warning", async () => {
+      await runFixture("colly-rules.yml", "refs/heads/main");
+      expect(deprecationWarnings()).toHaveLength(0);
+
+      inputs["configuration-path"] = path.join(tmpDir, "no-such-file.yml");
+      await run();
+      expect(deprecationWarnings()).toHaveLength(0);
+    });
+  });
+
   describe("selection", () => {
     test("match.name is compared with the original name, replace-symbol affects only {{ref-name}}", async () => {
       const config = writeConfig(
@@ -360,6 +398,8 @@ describe("rules configuration format (real ConfigLoader)", () => {
       { name: "a space", value: "feature x" },
       { name: "a colon", value: "a:b" },
       { name: "a backslash", value: "a\\\\b" },
+      { name: "a control character", value: "a\\u007fb" },
+      { name: "a tab", value: "a\\tb" },
     ])("match.name rejects characters that a Git ref name cannot contain ($name)", async ({ value }) => {
       const config = writeConfig("bad-name.yml", `rules:\n  - match: { name: "${value}" }\n    tags: ["a"]\n`);
       Object.assign(inputs, { ref: "refs/heads/main", "configuration-path": config });

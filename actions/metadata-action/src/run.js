@@ -58,6 +58,22 @@ function selectRule(config, refData, inputs, defaultTemplate) {
   return { template: defaultTemplate, tagTemplates: null, distTag: "" };
 }
 
+// The old configuration format, the default-tag input and the dist-tag output are deprecated.
+// One warning per run lists what is used; everything keeps working until the removal.
+function warnDeprecatedUsage(config, inputs) {
+  const used = [];
+  if (config?.["branches-template"] !== undefined) used.push("branches-template");
+  if (config?.["distribution-tag"] !== undefined) used.push("distribution-tag");
+  if (config?.["default-tag"] !== undefined) used.push("default-tag in the configuration file");
+  if (inputs.defaultTag) used.push("the default-tag input");
+  if (used.length > 0) {
+    log.warn(
+      `Deprecated and planned to be removed in a future major version: ${used.join(", ")}. ` +
+        "Migrate to the 'rules' configuration format (see the README of metadata-action).",
+    );
+  }
+}
+
 function selectTemplateAndTag(config, refData, inputs) {
   const defaultTemplate = inputs.defaultTemplate || config?.["default-template"] || DEFAULT_TEMPLATE;
   const defaultTag = inputs.defaultTag || config?.["default-tag"] || DEFAULT_DIST_TAG;
@@ -69,6 +85,7 @@ function selectTemplateAndTag(config, refData, inputs) {
   }
 
   log.dim(`Default Tag: ${defaultTag}`);
+  warnDeprecatedUsage(config, inputs);
 
   let template = null;
   let distTag = null;

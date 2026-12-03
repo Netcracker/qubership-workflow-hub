@@ -63,6 +63,14 @@ Always check that document before modifying or depending on a deprecated compone
 
 > **⚠️ Warning:** If you have issues with **deleted actions**, please use **v1.0.6** version.
 
+### Deprecated Inputs, Outputs and Formats
+
+These keep working and log a warning when used. They are planned to be removed in a future major version.
+
+| Action | Deprecated | Replacement / Note |
+| --- | --- | --- |
+| [metadata-action](../actions/metadata-action/README.md) | Configuration format `branches-template` / `distribution-tag`, input `default-tag`, output `dist-tag`, placeholder `{{dist-tag}}` | The `rules` configuration format: write the needed tag as an item of `tags`. Migration notes are in the [README](../actions/metadata-action/README.md#migrating-from-the-old-format). |
+
 ---
 
 ## 🔄 Reusable Workflows

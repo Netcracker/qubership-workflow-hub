@@ -115,8 +115,9 @@ deprecated.
 
 > **Deprecation notice.** The old format (`branches-template`, `distribution-tag`), the input `default-tag`, the
 > output `dist-tag` and the placeholder `{{dist-tag}}` are deprecated and planned to be removed in a future major
-> version. Until then they keep working unchanged. Migrate to `rules` (see "Migrating from the old format" below)
-> before you move to that version.
+> version. Until then they keep working unchanged, and the action logs one warning per run when they are used.
+> Migrate to `rules` (see "Migrating from the old format" below) before you move to that version. The deprecation is
+> tracked in the [catalog](../../docs/actions-workflows-catalog.md#deprecated-inputs-outputs-and-formats).
 
 ```yaml
 rules:
@@ -137,7 +138,7 @@ How the rules work:
   - `type` is `branch` or `tag`. A ref whose type cannot be detected (an explicit `ref` input without the
     `refs/heads/` or `refs/tags/` prefix) has the type `unknown` and only matches rules without `type`.
   - `name` is a pattern where `*` is a wildcard and every other character, including `.` and `+` (for example
-    `v1.2.3+build.1`), is literal; it may contain any character that is valid in a Git ref name. It is compared
+    `v1.2.3+build.1`), is literal; whitespace, control characters and `~ ^ : ? [ \` are not allowed. It is compared
     with the original Git name (for example `feature/login`). `replace-symbol` has no influence on matching; it only
     changes the value of `{{ref-name}}`.
 - `tags` is a YAML array of tag templates. Every item gives exactly one tag: placeholders, length modifiers, empty-tag
@@ -276,7 +277,7 @@ The configuration file must adhere to
                             },
                             "name": {
                                 "type": "string",
-                                "pattern": "^[^\\s~^:?\\[\\\\]+$"
+                                "pattern": "^[^\\s\\u0000-\\u001f\\u007f~^:?\\[\\\\]+$"
                             }
                         }
                     },
