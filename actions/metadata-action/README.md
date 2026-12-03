@@ -69,8 +69,15 @@ The action resolves a ref (from the `ref` input, the PR head ref for `pull_reque
 `tag`. It then selects a template and a distribution tag from the configuration file by matching the
 normalized ref against `branches-template` patterns (or the literal key `tag` for tag refs) and
 `distribution-tag` patterns. The `/` in the patterns is replaced with the same `replace-symbol`, so a rule
-`feature/*` matches `feature_login` when `replace-symbol` is `_`. If no match is found, the action falls back to the `default-template` /
-`default-tag` inputs (and ultimately to built-in defaults).
+`feature/*` matches `feature_login` when `replace-symbol` is `_`. If no match is found, the action falls back to
+the `default-template` / `default-tag` inputs (and ultimately to built-in defaults).
+
+The literal key `tag` is special only in `branches-template`: for a tag ref the string that is looked up is `tag`
+instead of the tag name, but the rules are still tried in order and the first matching rule wins (a rule such as
+`"t*"` or `"*"` placed above `tag:` is selected first). In `distribution-tag` the normalized name is matched against
+the patterns for tag refs as well (for example `v1.2.3` against `v*`). A rule `tag: "stable"` there is an ordinary
+pattern that matches only a ref literally named `tag` (branch or tag), so it does not select the distribution tag
+of `v1.2.3`.
 
 The selected template is rendered with placeholder values built from ref data, semver parts, commit SHA, run
 number, snapshot date/time, the chosen distribution tag, and selected `github.*` context fields. Templates
@@ -116,7 +123,7 @@ distribution-tag:
   - main: "latest"
   - "release/*": "next"
   - "feature/*": "beta"
-  - tag: "stable"
+  - "v*": "stable"
 
 default-template: "{{ref-name}}-{{timestamp}}-{{runNumber}}"
 default-tag: "latest"
@@ -130,6 +137,10 @@ In this example:
 - **`release/*` branch:** `release-{{ref-name}}-{{timestamp}}.{{dist-tag}}` →
   e.g. `release-release-1.2-20260429120000.next`.
 - **Tag refs** (matched by the literal key `tag`): `v{{major}}.{{minor}}.{{patch}}` → e.g. `v1.2.3`.
+- **Distribution tag of tag refs:** the tag name is matched against the `distribution-tag` patterns, so `v1.2.3`
+  matches `"v*"` and the output `dist-tag` is `stable`. The `result` stays `v1.2.3`, because the tag template does
+  not use `{{dist-tag}}`. The key `tag` is not special there. Patterns are matched in order against branch names too,
+  so choose a pattern that fits your tag names (for example `v*`) and place it after more specific rules.
 
 ### Configuration File Schema
 
