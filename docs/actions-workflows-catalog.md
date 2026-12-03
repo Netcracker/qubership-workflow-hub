@@ -65,7 +65,9 @@ Always check that document before modifying or depending on a deprecated compone
 
 ### Deprecated Inputs, Outputs and Formats
 
-These keep working and log a warning when used. They are planned to be removed in a future major version.
+These keep working and are planned to be removed in a future major version. The action logs a warning when an old
+configuration key or the `default-tag` input is used; the use of the `{{dist-tag}}` placeholder in a template input or
+the reading of the `dist-tag` output cannot be detected.
 
 | Action | Deprecated | Replacement / Note |
 | --- | --- | --- |

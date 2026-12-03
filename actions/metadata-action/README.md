@@ -115,9 +115,11 @@ deprecated.
 
 > **Deprecation notice.** The old format (`branches-template`, `distribution-tag`), the input `default-tag`, the
 > output `dist-tag` and the placeholder `{{dist-tag}}` are deprecated and planned to be removed in a future major
-> version. Until then they keep working unchanged, and the action logs one warning per run when they are used.
-> Migrate to `rules` (see "Migrating from the old format" below) before you move to that version. The deprecation is
-> tracked in the [catalog](../../docs/actions-workflows-catalog.md#deprecated-inputs-outputs-and-formats).
+> version. Until then they keep working unchanged. The action logs one warning per run when an old configuration key
+> or the `default-tag` input is used. It cannot detect the use of the `{{dist-tag}}` placeholder in a `default-template`
+> input or the reading of the `dist-tag` output by a later step, so check your workflows for them. Migrate to `rules`
+> (see "Migrating from the old format" below) before you move to that version. The deprecation is tracked in the
+> [catalog](../../docs/actions-workflows-catalog.md#deprecated-inputs-outputs-and-formats).
 
 ```yaml
 rules:
