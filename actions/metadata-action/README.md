@@ -29,7 +29,7 @@ need a computed version, image tag, or release name.
 | `configuration-path` | Path to the configuration file. Falls back to `./.github/metadata-action-config.yml` when not set.                             | No       | `-`     |
 | `short-sha`          | Length of the short SHA (1–40). Invalid values fall back to `7`.                                                               | No       | `"7"`   |
 | `default-template`   | Default template used when no `branches-template` entry matches the ref. Falls back to `{{ref-name}}-{{timestamp}}-{{runNumber}}` when both this input and the config value are empty. | No       | `""`    |
-| `default-tag`        | Default distribution tag used when no `distribution-tag` entry matches. Falls back to `latest` when both this input and the config value are empty. Ignored when the configuration uses `rules`. | No       | `""`    |
+| `default-tag`        | **Deprecated.** Default distribution tag used when no `distribution-tag` entry matches. Falls back to `latest` when both this input and the config value are empty. Ignored when the configuration uses `rules`. | No       | `""`    |
 | `extra-tags`         | Comma-separated list of additional tags to append to the result.                                                               | No       | `""`    |
 | `merge-tags`         | Whether to merge `extra-tags` into the rendered result.                                                                        | No       | `"true"`  |
 | `debug`              | Enable verbose debug logging.                                                                                                  | No       | `"false"` |
@@ -51,7 +51,7 @@ need a computed version, image tag, or release name.
 | `date`      | Current UTC date in `YYYYMMDD` format.                                                                                   |
 | `time`      | Current UTC time in `HHMMSS` format.                                                                                     |
 | `timestamp` | Combined UTC date and time in `YYYYMMDDHHMMSS` format.                                                                   |
-| `dist-tag`  | Distribution tag selected for the ref (e.g. `latest`, `next`, `beta`). Empty when the configuration uses `rules`. |
+| `dist-tag`  | **Deprecated.** Distribution tag selected for the ref (e.g. `latest`, `next`, `beta`). Empty when the configuration uses `rules`. |
 | `major`     | Major version number parsed from a semver-shaped ref (`vMAJOR.MINOR.PATCH`). Empty when the ref is not semver.           |
 | `minor`     | Minor version number parsed from a semver-shaped ref. Empty when the ref is not semver.                                  |
 | `patch`     | Patch version number parsed from a semver-shaped ref. Empty when the ref is not semver.                                  |
