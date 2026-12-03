@@ -41,7 +41,8 @@ function resolveRef(inputs) {
 // The `rules` format: the first matching rule gives the list of tags; without a match the default
 // template is used. There is no distribution tag in this format, so the `dist-tag` output is empty.
 function selectRule(config, refData, inputs, defaultTemplate) {
-  assertNoDistTagPlaceholders(config.rules, defaultTemplate);
+  // The configuration file itself (the rules and its own default-template) never uses {{dist-tag}}.
+  assertNoDistTagPlaceholders(config.rules, config["default-template"]);
   if (inputs.defaultTag || config["default-tag"]) {
     log.notice("default-tag is ignored when the configuration uses 'rules'");
   }
@@ -51,6 +52,8 @@ function selectRule(config, refData, inputs, defaultTemplate) {
     return { template: rule.tags.join(", "), tagTemplates: rule.tags, distTag: "" };
   }
 
+  // The fallback (possibly the default-template input of the workflow) is checked only when it is really used.
+  assertNoDistTagPlaceholders([], defaultTemplate);
   log.notice(`No rule found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
   return { template: defaultTemplate, tagTemplates: null, distTag: "" };
 }

@@ -34139,7 +34139,7 @@ var config_schema_default = {
               },
               name: {
                 type: "string",
-                pattern: "^[-a-zA-Z0-9_.*/]+$"
+                pattern: "^[^\\s~^:?\\[\\\\]+$"
               }
             }
           },
@@ -34513,7 +34513,7 @@ function resolveRef(inputs) {
   return ref;
 }
 function selectRule(config, refData, inputs, defaultTemplate) {
-  assertNoDistTagPlaceholders(config.rules, defaultTemplate);
+  assertNoDistTagPlaceholders(config.rules, config["default-template"]);
   if (inputs.defaultTag || config["default-tag"]) {
     action_logger_default.notice("default-tag is ignored when the configuration uses 'rules'");
   }
@@ -34521,6 +34521,7 @@ function selectRule(config, refData, inputs, defaultTemplate) {
   if (rule) {
     return { template: rule.tags.join(", "), tagTemplates: rule.tags, distTag: "" };
   }
+  assertNoDistTagPlaceholders([], defaultTemplate);
   action_logger_default.notice(`No rule found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
   return { template: defaultTemplate, tagTemplates: null, distTag: "" };
 }

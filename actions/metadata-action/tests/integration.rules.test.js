@@ -133,6 +133,49 @@ describe("rules configuration format (real ConfigLoader)", () => {
     });
   });
 
+  describe("quirks of the old format that the migrated rules intentionally do not reproduce", () => {
+    // The old format matched the normalized name, treated a ref named "tag" as the special key and let a
+    // branch pattern capture a tag in distribution-tag. The migrated rules describe the intended refs only.
+    test.each([
+      {
+        quirk: "a tag literally named like the special key",
+        old: "colly-old.yml",
+        migrated: "colly-rules.yml",
+        ref: "refs/tags/tag",
+        before: "v, stable",
+        after: "v, latest",
+      },
+      {
+        quirk: "a tag whose name fits a branch pattern of distribution-tag",
+        old: "colly-old.yml",
+        migrated: "colly-rules.yml",
+        ref: "refs/tags/feature/demo",
+        before: "v, dev",
+        after: "v, latest",
+      },
+      {
+        quirk: "a branch that fits the pattern only after the normalization of '/'",
+        old: "colly-old.yml",
+        migrated: "colly-rules.yml",
+        ref: "refs/heads/feature-demo",
+        before: "feature-demo-20260102030405, dev",
+        after: "feature-demo-20260102030405-101",
+      },
+      {
+        quirk: "a branch literally named like the special key",
+        old: "core-infra-old.yml",
+        migrated: "core-infra-rules.yml",
+        ref: "refs/heads/tag",
+        extra: { "default-template": CORE_INFRA_DEFAULT_TEMPLATE },
+        before: "v",
+        after: "tag-20260102030405-101, tag-8c3c6b6, tag-snapshot",
+      },
+    ])("$quirk ($ref)", async ({ old, migrated, ref, extra, before, after }) => {
+      expect((await runFixture(old, ref, extra)).result).toBe(before);
+      expect((await runFixture(migrated, ref, extra)).result).toBe(after);
+    });
+  });
+
   describe("selection", () => {
     test("match.name is compared with the original name, replace-symbol affects only {{ref-name}}", async () => {
       const config = writeConfig(
@@ -229,14 +272,35 @@ describe("rules configuration format (real ConfigLoader)", () => {
       expect(core.summary.write).not.toHaveBeenCalled();
     });
 
-    test("{{dist-tag}} in the fallback default-template is rejected as well", async () => {
-      const config = writeConfig("dist-fallback.yml", 'rules:\n  - match: { type: tag }\n    tags: ["v1"]\ndefault-template: "{{ref-name}}-{{dist-tag}}"\n');
+    test("{{dist-tag}} in the default-template of the file is rejected even if a rule matches", async () => {
+      const config = writeConfig(
+        "dist-file-default.yml",
+        'rules:\n  - match: { name: main }\n    tags: ["picked"]\ndefault-template: "{{ref-name}}-{{dist-tag}}"\n',
+      );
       Object.assign(inputs, { ref: "refs/heads/main", "configuration-path": config });
 
       await run();
 
       expect(core.setFailed).toHaveBeenCalledTimes(1);
       expect(core.setFailed.mock.calls[0][0]).toContain("default-template");
+      expect(core.setOutput).not.toHaveBeenCalled();
+    });
+
+    test("the default-template input of the workflow is checked only when it is used as the fallback", async () => {
+      const config = writeConfig("dist-input.yml", 'rules:\n  - match: { name: main }\n    tags: ["picked"]\n');
+      Object.assign(inputs, { "configuration-path": config, "default-template": "{{ref-name}}, {{dist-tag}}" });
+
+      inputs.ref = "refs/heads/main";
+      await run();
+      expect(core.setFailed).not.toHaveBeenCalled();
+      expect(outputOf("result")).toBe("picked");
+
+      jest.clearAllMocks();
+      inputs.ref = "refs/heads/other";
+      await run();
+      expect(core.setFailed).toHaveBeenCalledTimes(1);
+      expect(core.setFailed.mock.calls[0][0]).toContain("default-template");
+      expect(core.setOutput).not.toHaveBeenCalled();
     });
 
     test.each([
@@ -267,6 +331,43 @@ describe("rules configuration format (real ConfigLoader)", () => {
       await run();
 
       expect(outputOf("result")).toBe("matched");
+    });
+
+    test("match.name accepts any character of a valid Git ref name, such as build metadata", async () => {
+      const config = writeConfig(
+        "plus.yml",
+        'rules:\n  - match: { type: tag, name: "v1.2.3+build.1" }\n    tags: ["exact"]\n  - match: { type: tag, name: "r@1#2" }\n    tags: ["other"]\n',
+      );
+      Object.assign(inputs, { "configuration-path": config });
+
+      inputs.ref = "refs/tags/v1.2.3+build.1";
+      await run();
+      expect(outputOf("result")).toBe("exact");
+
+      jest.clearAllMocks();
+      inputs.ref = "refs/tags/r@1#2";
+      await run();
+      expect(outputOf("result")).toBe("other");
+
+      // '+' is literal, not a regular expression quantifier
+      jest.clearAllMocks();
+      inputs.ref = "refs/tags/v1.2.33build.1";
+      await run();
+      expect(outputOf("result")).not.toBe("exact");
+    });
+
+    test.each([
+      { name: "a space", value: "feature x" },
+      { name: "a colon", value: "a:b" },
+      { name: "a backslash", value: "a\\\\b" },
+    ])("match.name rejects characters that a Git ref name cannot contain ($name)", async ({ value }) => {
+      const config = writeConfig("bad-name.yml", `rules:\n  - match: { name: "${value}" }\n    tags: ["a"]\n`);
+      Object.assign(inputs, { ref: "refs/heads/main", "configuration-path": config });
+
+      await run();
+
+      expect(core.setFailed).toHaveBeenCalledTimes(1);
+      expect(core.setFailed.mock.calls[0][0]).toContain("is invalid");
     });
   });
 });

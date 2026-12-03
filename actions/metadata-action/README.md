@@ -131,7 +131,8 @@ How the rules work:
 - `match` needs at least one condition; all given conditions must match:
   - `type` is `branch` or `tag`. A ref whose type cannot be detected (an explicit `ref` input without the
     `refs/heads/` or `refs/tags/` prefix) has the type `unknown` and only matches rules without `type`.
-  - `name` is a pattern where `*` is a wildcard and every other character, including `.`, is literal. It is compared
+  - `name` is a pattern where `*` is a wildcard and every other character, including `.` and `+` (for example
+    `v1.2.3+build.1`), is literal; it may contain any character that is valid in a Git ref name. It is compared
     with the original Git name (for example `feature/login`). `replace-symbol` has no influence on matching; it only
     changes the value of `{{ref-name}}`.
 - `tags` is a YAML array of tag templates. Every item gives exactly one tag: placeholders, length modifiers, empty-tag
@@ -157,6 +158,11 @@ How the rules work:
 Migrate to the tags that the old configuration really produces. For example, the rule `tag: "stable"` in the old
 `distribution-tag` list never matched a tag such as `v1.2.3` (see below), so such a release got the default tag
 `latest`; the migrated rule keeps `latest`. Changing it to `stable` is a separate decision.
+
+The migrated rules describe the refs the old rules were written for. They intentionally do not reproduce side effects
+of the old matching: a branch or a tag literally named `tag` is not treated as the special key, a tag is not captured
+by a branch pattern of `distribution-tag` (for example a tag `feature/demo` by `feature/*`), and a branch `feature-demo`
+no longer matches `feature/*` because the name is compared before any normalization.
 
 ### Configuration File
 
@@ -265,7 +271,7 @@ The configuration file must adhere to
                             },
                             "name": {
                                 "type": "string",
-                                "pattern": "^[-a-zA-Z0-9_.*/]+$"
+                                "pattern": "^[^\\s~^:?\\[\\\\]+$"
                             }
                         }
                     },
