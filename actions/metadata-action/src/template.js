@@ -4,6 +4,13 @@ import log from "@qubership/action-logger";
 // Supports optional length modifier: {{key:8}}
 const TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
 
+// Returns the placeholders of the template whose key is one of `keys`, as written (e.g. "{{ dist-tag:3 }}").
+export function findPlaceholders(template, keys) {
+  return Array.from(template.matchAll(TEMPLATE_PLACEHOLDER_REGEX))
+    .filter(([, key]) => keys.includes(key))
+    .map(([match]) => match);
+}
+
 // Renders the template and tracks unknown placeholders by their occurrences in the source
 // template (not by scanning the rendered text). `keptEnds` holds the end offsets (in the
 // rendered text) of unknown placeholders that were kept as-is.

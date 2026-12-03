@@ -10,24 +10,36 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// The ref name is normalized with `replace-symbol`, so the pattern must be normalized
-// the same way: "/" -> replaceSymbol (literally), "*" stays a wildcard.
-export function matchesPattern(refName, pattern, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
-  const cacheKey = JSON.stringify([pattern, replaceSymbol]);
+function cachedPattern(cacheKey, buildSource) {
   if (!patternCache.has(cacheKey)) {
-    const regexSource = pattern
-      .split("*")
-      .map((fragment) => escapeRegExp(fragment.replace(/\//g, () => replaceSymbol)))
-      .join(".*");
     if (patternCache.size >= PATTERN_CACHE_MAX) {
       const firstKey = patternCache.keys().next().value;
       if (firstKey !== undefined) {
         patternCache.delete(firstKey);
       }
     }
-    patternCache.set(cacheKey, new RegExp(`^${regexSource}$`));
+    patternCache.set(cacheKey, new RegExp(`^${buildSource()}$`));
   }
-  return patternCache.get(cacheKey).test(refName);
+  return patternCache.get(cacheKey);
+}
+
+// The ref name is normalized with `replace-symbol`, so the pattern must be normalized
+// the same way: "/" -> replaceSymbol (literally), "*" stays a wildcard.
+export function matchesPattern(refName, pattern, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
+  const regex = cachedPattern(JSON.stringify([pattern, replaceSymbol]), () =>
+    pattern
+      .split("*")
+      .map((fragment) => escapeRegExp(fragment.replace(/\//g, () => replaceSymbol)))
+      .join(".*"),
+  );
+  return regex.test(refName);
+}
+
+// Matches the original Git name (for example "feature/login") with a pattern where "*" is a wildcard.
+// Nothing is normalized: `replace-symbol` has no influence on it.
+export function matchesRawName(name, pattern) {
+  const regex = cachedPattern(`raw:${pattern}`, () => pattern.split("*").map(escapeRegExp).join(".*"));
+  return regex.test(name);
 }
 
 export function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {

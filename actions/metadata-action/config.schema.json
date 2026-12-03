@@ -38,7 +38,47 @@
         },
         "default-template": {
             "type": "string"
+        },
+        "rules": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "object",
+                "required": ["match", "tags"],
+                "additionalProperties": false,
+                "properties": {
+                    "match": {
+                        "type": "object",
+                        "minProperties": 1,
+                        "additionalProperties": false,
+                        "properties": {
+                            "type": {
+                                "enum": ["branch", "tag"]
+                            },
+                            "name": {
+                                "type": "string",
+                                "pattern": "^[-a-zA-Z0-9_.*/]+$"
+                            }
+                        }
+                    },
+                    "tags": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[^,]+$"
+                        }
+                    }
+                }
+            }
         }
     },
-    "additionalProperties": false
+    "additionalProperties": false,
+    "not": {
+        "required": ["rules"],
+        "anyOf": [
+            { "required": ["branches-template"] },
+            { "required": ["distribution-tag"] }
+        ]
+    }
 }

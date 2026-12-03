@@ -34120,9 +34120,49 @@ var config_schema_default = {
     },
     "default-template": {
       type: "string"
+    },
+    rules: {
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        required: ["match", "tags"],
+        additionalProperties: false,
+        properties: {
+          match: {
+            type: "object",
+            minProperties: 1,
+            additionalProperties: false,
+            properties: {
+              type: {
+                enum: ["branch", "tag"]
+              },
+              name: {
+                type: "string",
+                pattern: "^[-a-zA-Z0-9_.*/]+$"
+              }
+            }
+          },
+          tags: {
+            type: "array",
+            minItems: 1,
+            items: {
+              type: "string",
+              pattern: "^[^,]+$"
+            }
+          }
+        }
+      }
     }
   },
-  additionalProperties: false
+  additionalProperties: false,
+  not: {
+    required: ["rules"],
+    anyOf: [
+      { required: ["branches-template"] },
+      { required: ["distribution-tag"] }
+    ]
+  }
 };
 
 // src/loader.js
@@ -34158,6 +34198,11 @@ var ConfigLoader = class {
       }
     } catch (error2) {
       throw new Error(`Error parsing YAML configuration file ${configPath}: ${error2.message}`);
+    }
+    if (config?.rules !== void 0 && (config["branches-template"] !== void 0 || config["distribution-tag"] !== void 0)) {
+      throw new Error(
+        `Configuration file ${configPath} is invalid: 'rules' cannot be combined with 'branches-template' or 'distribution-tag'`
+      );
     }
     const validate = getValidator();
     const valid = validate(config);
@@ -34278,19 +34323,28 @@ var PATTERN_CACHE_MAX = 100;
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-function matchesPattern(refName, pattern, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
-  const cacheKey = JSON.stringify([pattern, replaceSymbol]);
+function cachedPattern(cacheKey, buildSource) {
   if (!patternCache.has(cacheKey)) {
-    const regexSource = pattern.split("*").map((fragment) => escapeRegExp(fragment.replace(/\//g, () => replaceSymbol))).join(".*");
     if (patternCache.size >= PATTERN_CACHE_MAX) {
       const firstKey = patternCache.keys().next().value;
       if (firstKey !== void 0) {
         patternCache.delete(firstKey);
       }
     }
-    patternCache.set(cacheKey, new RegExp(`^${regexSource}$`));
+    patternCache.set(cacheKey, new RegExp(`^${buildSource()}$`));
   }
-  return patternCache.get(cacheKey).test(refName);
+  return patternCache.get(cacheKey);
+}
+function matchesPattern(refName, pattern, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
+  const regex = cachedPattern(
+    JSON.stringify([pattern, replaceSymbol]),
+    () => pattern.split("*").map((fragment) => escapeRegExp(fragment.replace(/\//g, () => replaceSymbol))).join(".*")
+  );
+  return regex.test(refName);
+}
+function matchesRawName(name, pattern) {
+  const regex = cachedPattern(`raw:${pattern}`, () => pattern.split("*").map(escapeRegExp).join(".*"));
+  return regex.test(name);
 }
 function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL) {
   if (!Array.isArray(templates) || templates.length === 0) return null;
@@ -34310,6 +34364,71 @@ function findTemplate(refName, templates, replaceSymbol = DEFAULT_REPLACE_SYMBOL
     }
   }
   return null;
+}
+
+// src/template.js
+var TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
+function findPlaceholders(template, keys) {
+  return Array.from(template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)).filter(([, key]) => keys.includes(key)).map(([match]) => match);
+}
+function renderTemplate(template, values) {
+  const unknown = /* @__PURE__ */ new Set();
+  const keptEnds = /* @__PURE__ */ new Set();
+  let text = "";
+  let lastIndex = 0;
+  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
+    const [match, key, maxLen] = found;
+    text += template.slice(lastIndex, found.index);
+    lastIndex = found.index + match.length;
+    if (!Object.hasOwn(values, key) || values[key] === null || values[key] === void 0) {
+      unknown.add(maxLen ? `${key}:${maxLen}` : key);
+      text += match;
+      keptEnds.add(text.length);
+      continue;
+    }
+    const value = String(values[key]);
+    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
+  }
+  text += template.slice(lastIndex);
+  return { text, unknown: Array.from(unknown), keptEnds };
+}
+function warnUnknownPlaceholders(unknown) {
+  if (unknown.length > 0) {
+    action_logger_default.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
+  }
+}
+
+// src/rules.js
+var DIST_TAG_KEYS = ["dist-tag", "dist_tag", "distTag"];
+function ruleMatches(match, refData) {
+  if (!match || typeof match !== "object") return false;
+  const { type, name } = match;
+  if (type === void 0 && name === void 0) return false;
+  if (type !== void 0 && type !== refData.type) return false;
+  if (name !== void 0 && !matchesRawName(refData.rawName, name)) return false;
+  return true;
+}
+function findRule(rules, refData) {
+  if (!Array.isArray(rules)) return null;
+  return rules.find((rule) => ruleMatches(rule?.match, refData)) ?? null;
+}
+function assertNoDistTagPlaceholders(rules, defaultTemplate) {
+  const findings = [];
+  (Array.isArray(rules) ? rules : []).forEach((rule, index) => {
+    for (const tag of rule?.tags ?? []) {
+      for (const placeholder of findPlaceholders(tag, DIST_TAG_KEYS)) {
+        findings.push(`${placeholder} in rules[${index}].tags`);
+      }
+    }
+  });
+  for (const placeholder of findPlaceholders(defaultTemplate ?? "", DIST_TAG_KEYS)) {
+    findings.push(`${placeholder} in default-template`);
+  }
+  if (findings.length > 0) {
+    throw new Error(
+      `The placeholder {{dist-tag}} is not supported with 'rules' (${findings.join("; ")}). Put the needed tag as a separate item of 'tags' instead.`
+    );
+  }
 }
 
 // src/tags.js
@@ -34354,35 +34473,6 @@ function normalizeExtraTags(extraTags) {
   return extraTags.split(",").map((tag) => tag.trim()).filter(Boolean);
 }
 
-// src/template.js
-var TEMPLATE_PLACEHOLDER_REGEX = /{{\s*([\w.-]+)(?::(\d+))?\s*}}/g;
-function renderTemplate(template, values) {
-  const unknown = /* @__PURE__ */ new Set();
-  const keptEnds = /* @__PURE__ */ new Set();
-  let text = "";
-  let lastIndex = 0;
-  for (const found of template.matchAll(TEMPLATE_PLACEHOLDER_REGEX)) {
-    const [match, key, maxLen] = found;
-    text += template.slice(lastIndex, found.index);
-    lastIndex = found.index + match.length;
-    if (!Object.hasOwn(values, key) || values[key] === null || values[key] === void 0) {
-      unknown.add(maxLen ? `${key}:${maxLen}` : key);
-      text += match;
-      keptEnds.add(text.length);
-      continue;
-    }
-    const value = String(values[key]);
-    text += maxLen ? value.slice(0, parseInt(maxLen, 10)) : value;
-  }
-  text += template.slice(lastIndex);
-  return { text, unknown: Array.from(unknown), keptEnds };
-}
-function warnUnknownPlaceholders(unknown) {
-  if (unknown.length > 0) {
-    action_logger_default.warn(`Unknown template placeholders (kept as-is): ${unknown.join(", ")}`);
-  }
-}
-
 // src/version.js
 function generateSnapshotVersionParts() {
   const now = /* @__PURE__ */ new Date();
@@ -34422,10 +34512,25 @@ function resolveRef(inputs) {
   }
   return ref;
 }
+function selectRule(config, refData, inputs, defaultTemplate) {
+  assertNoDistTagPlaceholders(config.rules, defaultTemplate);
+  if (inputs.defaultTag || config["default-tag"]) {
+    action_logger_default.notice("default-tag is ignored when the configuration uses 'rules'");
+  }
+  const rule = findRule(config.rules, refData);
+  if (rule) {
+    return { template: rule.tags.join(", "), tagTemplates: rule.tags, distTag: "" };
+  }
+  action_logger_default.notice(`No rule found for ref: ${refData.normalizedName}, using default -> ${defaultTemplate}`);
+  return { template: defaultTemplate, tagTemplates: null, distTag: "" };
+}
 function selectTemplateAndTag(config, refData, inputs) {
   const defaultTemplate = inputs.defaultTemplate || config?.["default-template"] || DEFAULT_TEMPLATE;
   const defaultTag = inputs.defaultTag || config?.["default-tag"] || DEFAULT_DIST_TAG;
   action_logger_default.dim(`Default Template: ${defaultTemplate}`);
+  if (config?.rules) {
+    return selectRule(config, refData, inputs, defaultTemplate);
+  }
   action_logger_default.dim(`Default Tag: ${defaultTag}`);
   let template = null;
   let distTag = null;
@@ -34441,7 +34546,7 @@ function selectTemplateAndTag(config, refData, inputs) {
     action_logger_default.notice(`No dist-tag found for ref: ${refData.normalizedName}, using default -> ${defaultTag}`);
     distTag = defaultTag;
   }
-  return { template, distTag };
+  return { template, tagTemplates: null, distTag };
 }
 function buildGithubValues(fullSha) {
   return {
@@ -34477,13 +34582,30 @@ function buildTemplateValues({ refData, shortSha, fullSha, semverParts, parts, d
   }
   return values;
 }
-function renderResult(template, values, inputs, tagMaxLength) {
-  const { text, unknown, keptEnds } = renderTemplate(template, values);
+function renderTags(selected, values) {
+  if (!selected.tagTemplates) {
+    const { text, unknown: unknown2, keptEnds } = renderTemplate(selected.template, values);
+    return { tags: splitTags(text, keptEnds), unknown: unknown2 };
+  }
+  const tags = [];
+  const unknown = /* @__PURE__ */ new Set();
+  for (const tagTemplate of selected.tagTemplates) {
+    const rendered = renderTemplate(tagTemplate, values);
+    if (rendered.text.includes(",")) {
+      throw new Error(`The tag template "${tagTemplate}" rendered to "${rendered.text}", which contains a comma; one item of 'tags' must give one tag.`);
+    }
+    rendered.unknown.forEach((placeholder) => unknown.add(placeholder));
+    tags.push(...splitTags(rendered.text, rendered.keptEnds));
+  }
+  return { tags, unknown: Array.from(unknown) };
+}
+function renderResult(selected, values, inputs, tagMaxLength) {
+  const { tags, unknown } = renderTags(selected, values);
   if (inputs.failOnUnknownPlaceholder && unknown.length > 0) {
-    throw new Error(`Unknown template placeholders: ${unknown.join(", ")} (template: ${template})`);
+    throw new Error(`Unknown template placeholders: ${unknown.join(", ")} (template: ${selected.template})`);
   }
   warnUnknownPlaceholders(unknown);
-  const allTags = truncateTags(splitTags(text, keptEnds), tagMaxLength, "Tag");
+  const allTags = truncateTags(tags, tagMaxLength, "Tag");
   if (inputs.mergeTags && inputs.extraTags) {
     action_logger_default.info(`Merging extra tags: ${inputs.extraTags}`);
     allTags.push(...truncateTags(normalizeExtraTags(inputs.extraTags), tagMaxLength, "Extra tag"));
@@ -34553,7 +34675,7 @@ async function run() {
     const githubValues = buildGithubValues(fullSha);
     const values = buildTemplateValues({ refData, shortSha, fullSha, semverParts, parts, distTag: selected.distTag, githubValues });
     action_logger_default.debugJSON("Template Values", values);
-    const result = renderResult(selected.template, values, inputs, tagMaxLength);
+    const result = renderResult(selected, values, inputs, tagMaxLength);
     action_logger_default.success(`Rendered Metadata: ${result}`);
     action_logger_default.endGroup();
     setOutputs({ result, refData, fullSha, shortSha, parts, semverParts, distTag: selected.distTag });
