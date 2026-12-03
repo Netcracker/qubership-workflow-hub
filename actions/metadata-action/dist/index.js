@@ -34309,20 +34309,24 @@ function parseIntInRange(raw, { min = 1, max = Infinity } = {}) {
   const value = parseInt(raw, 10);
   return Number.isNaN(value) || value < min || value > max ? null : value;
 }
+var TRUE_VALUES2 = ["true", "1", "yes", "on"];
+function parseBoolean(raw) {
+  return TRUE_VALUES2.includes(String(raw ?? "").toLowerCase());
+}
 function readInputs() {
   return {
     ref: getInput("ref"),
-    debug: ["true", "1", "yes", "on"].includes(getInput("debug")?.toLowerCase()),
-    dryRun: getInput("dry-run") === "true",
-    showReport: getInput("show-report") === "true",
+    debug: parseBoolean(getInput("debug")),
+    dryRun: parseBoolean(getInput("dry-run")),
+    showReport: parseBoolean(getInput("show-report")),
     replaceSymbol: getInput("replace-symbol") || DEFAULT_REPLACE_SYMBOL,
-    mergeTags: getInput("merge-tags") === "true",
+    mergeTags: parseBoolean(getInput("merge-tags")),
     extraTags: getInput("extra-tags") || "",
     configPath: getInput("configuration-path") || DEFAULT_CONFIG_PATH,
     defaultTemplate: getInput("default-template"),
     defaultTag: getInput("default-tag"),
     tagMaxLength: getInput("tag-max-length"),
-    failOnUnknownPlaceholder: getInput("fail-on-unknown-placeholder") === "true"
+    failOnUnknownPlaceholder: parseBoolean(getInput("fail-on-unknown-placeholder"))
   };
 }
 function resolveTagMaxLength(raw) {
