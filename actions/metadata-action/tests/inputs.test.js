@@ -9,7 +9,7 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
 
 const core = await import("@actions/core");
 const { default: log } = await import("@qubership/action-logger");
-const { parseIntInRange, readInputs, resolveShortShaLength, resolveTagMaxLength } = await import("../src/inputs.js");
+const { parseBoolean, parseIntInRange, readInputs, resolveShortShaLength, resolveTagMaxLength } = await import("../src/inputs.js");
 
 describe("inputs", () => {
   beforeEach(() => {
@@ -49,6 +49,34 @@ describe("inputs", () => {
     expect(resolveShortShaLength("41")).toBe(7);
     expect(resolveShortShaLength("abc")).toBe(7);
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("Invalid short-sha value: abc, fallback to 7"));
+  });
+
+  test.each(["true", "TRUE", "True", "1", "yes", "YES", "on", "On"])("parseBoolean(%p) is on", (raw) => {
+    expect(parseBoolean(raw)).toBe(true);
+  });
+
+  test.each(["false", "False", "0", "no", "off", "", "  ", "enabled", "truee", undefined, null])(
+    "parseBoolean(%p) is off",
+    (raw) => {
+      expect(parseBoolean(raw)).toBe(false);
+    },
+  );
+
+  test.each([
+    { input: "debug", key: "debug" },
+    { input: "dry-run", key: "dryRun" },
+    { input: "show-report", key: "showReport" },
+    { input: "merge-tags", key: "mergeTags" },
+    { input: "fail-on-unknown-placeholder", key: "failOnUnknownPlaceholder" },
+  ])("readInputs parses $input in the same way", ({ input, key }) => {
+    for (const value of ["true", "True", "1", "yes", "on"]) {
+      core.getInput.mockImplementation((name) => (name === input ? value : undefined));
+      expect(readInputs()[key]).toBe(true);
+    }
+    for (const value of ["false", "", "no", "off", "0", undefined]) {
+      core.getInput.mockImplementation((name) => (name === input ? value : undefined));
+      expect(readInputs()[key]).toBe(false);
+    }
   });
 
   test("readInputs applies defaults and boolean parsing", () => {

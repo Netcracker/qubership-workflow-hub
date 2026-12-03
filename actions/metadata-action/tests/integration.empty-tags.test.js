@@ -204,6 +204,30 @@ describe("empty tags, placeholders and short-sha warning", () => {
     expect(resultOutput()).toBe("main-8c3c6b6");
   });
 
+  test.each(["True", "YES", "1", "on"])("boolean inputs accept %p like 'true' (report and extra-tags)", async (value) => {
+    useTemplate("{{ref-name}}");
+    inputs["show-report"] = value;
+    inputs["merge-tags"] = value;
+    inputs["extra-tags"] = "beta";
+
+    await run();
+
+    expect(resultOutput()).toBe("main, beta");
+    expect(core.summary.write).toHaveBeenCalledTimes(1);
+  });
+
+  test("an unknown boolean value keeps an input off", async () => {
+    useTemplate("{{ref-name}}");
+    inputs["show-report"] = "enabled";
+    inputs["merge-tags"] = "enabled";
+    inputs["extra-tags"] = "beta";
+
+    await run();
+
+    expect(resultOutput()).toBe("main");
+    expect(core.summary.write).not.toHaveBeenCalled();
+  });
+
   test("invalid short-sha warning contains the original input and falls back to 7", async () => {
     inputs["short-sha"] = "abc";
 
