@@ -40,7 +40,9 @@ need a computed version, image tag, or release name.
 | `fail-on-unknown-placeholder` | When `true`, the action fails if the template contains unknown placeholders. When `false`, they are kept as-is and a warning is logged. | No       | `"false"` |
 
 Boolean inputs (`debug`, `dry-run`, `show-report`, `merge-tags`, `fail-on-unknown-placeholder`) are on for the values
-`true`, `1`, `yes` and `on`, in any case. Any other value, including an empty one, turns the input off.
+`true`, `1`, `yes` and `on`, in any case. Any other value that is passed, including an empty one, turns the input off.
+An input that is not passed at all gets its default from `action.yml` (`show-report` and `merge-tags` are on by
+default).
 
 ---
 
