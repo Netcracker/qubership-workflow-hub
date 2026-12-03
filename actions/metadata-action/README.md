@@ -113,6 +113,11 @@ The configuration file (default `./.github/metadata-action-config.yml`) can list
 ref gets. The `rules` format is an opt-in: the [old format](#configuration-file) keeps working unchanged, but is
 deprecated.
 
+> **Deprecation notice.** The old format (`branches-template`, `distribution-tag`), the input `default-tag`, the
+> output `dist-tag` and the placeholder `{{dist-tag}}` are deprecated and planned to be removed in a future major
+> version. Until then they keep working unchanged. Migrate to `rules` (see "Migrating from the old format" below)
+> before you move to that version.
+
 ```yaml
 rules:
   - match: { type: branch, name: main }

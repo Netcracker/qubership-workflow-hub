@@ -17,7 +17,7 @@ inputs:
         default: ""
         required: false
     default-tag:
-        description: "Default tag."
+        description: "Default distribution tag. Deprecated: it is used only with the old configuration format (branches-template, distribution-tag), is ignored with 'rules' and is planned to be removed in a future major version."
         default: ""
         required: false
     extra-tags:
@@ -66,7 +66,7 @@ outputs:
     timestamp:
         description: "Current timestamp."
     dist-tag:
-        description: "Current tag."
+        description: "Distribution tag. Deprecated: it is set only with the old configuration format (branches-template, distribution-tag), is empty with 'rules' and is planned to be removed in a future major version."
     major:
         description: "Major version."
     minor:
