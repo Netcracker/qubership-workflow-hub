@@ -21,13 +21,6 @@
       "minimumReleaseAge": "0 days"
     },
     {
-      "description": "Keep npm updates for manual review: actions ship a committed dist/ bundle that Renovate does not rebuild",
-      "matchManagers": [
-        "npm"
-      ],
-      "automerge": false
-    },
-    {
       "description": "Require manual review for all major dependency updates",
       "matchUpdateTypes": [
         "major"
