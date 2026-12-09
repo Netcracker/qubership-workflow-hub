@@ -39,6 +39,9 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 
 The action calls the GitHub REST API to dispatch a `repository_dispatch` event on the target repository.
 The event lands in any workflow that declares `on: repository_dispatch` with a matching `types` filter.
+The receiving workflow file must exist on the default branch of the target repository, and the run uses the
+latest commit of that branch: workflows that exist only in other branches or in a pull request do not receive
+the event. A workflow without a `types` filter receives every `repository_dispatch` event.
 
 The receiving workflow reads the payload via `github.event.client_payload`:
 
@@ -121,6 +124,10 @@ The token is taken from the `github-token` input. When the input is not set, the
 `GITHUB_TOKEN` environment variable. The runner does not set that variable by itself, so pass it with
 `env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`. If neither is available, the action fails before any API
 call.
+
+This fallback is not part of `v3.0.1` and earlier releases: there `github-token` is a required input, so pass it
+explicitly, as the examples in this README do. The fallback is available in the releases published after
+`v3.0.1`.
 
 Creating a dispatch event needs write access to the repository contents of the target repository:
 

@@ -174,7 +174,7 @@ permissions:
 | Input | Required | Default | Notes |
 | --- | --- | --- | --- |
 | `event-type` | Yes | — | Becomes `github.event.event_type` in the receiving workflow; 1 to 100 characters |
-| `github-token` | No | — | Falls back to the `GITHUB_TOKEN` env var if not set; fails before any API call if neither is set |
+| `github-token` | No | — | Falls back to the `GITHUB_TOKEN` env var if not set; fails before any API call if neither is set. Releases up to `v3.0.1` require the input, so pass it explicitly there |
 | `client-payload` | No | `{}` | Must be a JSON object string with at most 10 top-level properties (GitHub also limits the total size, below 64 KB); available as `github.event.client_payload` |
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
@@ -186,6 +186,9 @@ permissions:
 | `status` | HTTP status code — `204` on success |
 
 ### Receiving workflow pattern
+
+The receiving workflow file must exist on the default branch of the target repository; the run uses the latest
+commit of that branch. A workflow without a `types` filter receives every `repository_dispatch` event.
 
 ```yaml
 on:
