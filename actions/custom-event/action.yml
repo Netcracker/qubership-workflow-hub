@@ -1,11 +1,11 @@
 name: "Custom Event Action"
-description: "Trigger a repository_dispatch event in the same or another repository with a JSON payload, with payload validation before dispatch."
+description: "Trigger a repository_dispatch event in the same or another repository with a JSON payload. Before the request is sent it checks that event-type is at most 100 characters and that client-payload is a JSON object with at most 10 top-level properties."
 inputs:
   event-type:
-    description: "The type of the custom event"
+    description: "The type of the custom event, from 1 to 100 characters"
     required: true
   client-payload:
-    description: "Payload to send with the event"
+    description: "JSON object to send with the event, with at most 10 top-level properties"
     required: false
     default: "{}"
   github-token:

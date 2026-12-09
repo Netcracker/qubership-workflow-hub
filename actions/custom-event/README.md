@@ -9,7 +9,8 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Triggers a `repository_dispatch` event on any repository accessible with the provided token
 - Accepts an optional JSON client payload passed to the receiving workflow
 - Supports cross-repository event dispatch via `owner` and `repo` inputs
-- Validates and parses the client payload — fails fast on invalid JSON
+- Validates the event type and the client payload before dispatch — fails fast on invalid JSON, a payload that
+  is not an object, more than 10 top-level properties or an event type longer than 100 characters
 - Outputs the HTTP status code returned by the GitHub API
 
 ---
@@ -18,8 +19,8 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 
 | Name             | Description                                                                                                                              | Required | Default |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| `event-type`     | The type of the custom event to trigger. Used as the `event_type` field in the dispatch request.                                         | Yes      | -       |
-| `client-payload` | JSON payload to send with the event. Must be a valid JSON string. Received as `github.event.client_payload` in the target workflow.      | No       | `{}`    |
+| `event-type`     | The type of the custom event, 1 to 100 characters. Used as the `event_type` field in the dispatch request.                               | Yes      | -       |
+| `client-payload` | JSON object, at most 10 top-level properties. Received as `github.event.client_payload` in the target workflow.                          | No       | `{}`    |
 | `github-token`   | GitHub token for authentication. Requires `repo` scope to dispatch events. Falls back to `GITHUB_TOKEN` environment variable if not set. | No       | -       |
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
@@ -82,7 +83,7 @@ write repository contents on the target repository (see [Token requirements](#to
 
 ### Client payload
 
-The `client-payload` must be a valid JSON string. Example payload:
+The `client-payload` must be a JSON object passed as a string. Example payload:
 
 ```json
 {
@@ -109,7 +110,10 @@ jobs:
         run: echo "Version is $VERSION"
 ```
 
-Keep the payload small — GitHub enforces a 10 KB limit on `client_payload`.
+GitHub allows at most 10 top-level properties in `client_payload` and requires the total size to stay below
+64 KB (the workflow events reference gives 65 535 characters). See the
+[REST API reference](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event).
+The action checks the number of properties and does not check the size.
 
 ### Token requirements
 
@@ -174,7 +178,8 @@ To dispatch to a different repository:
 
 ## Notes
 
-- `client-payload` must be a valid JSON string — invalid JSON causes the action to fail immediately.
+- `client-payload` must be a JSON object with at most 10 top-level properties and `event-type` at most 100
+  characters long — otherwise the action fails immediately, before any API call.
 - For cross-repository dispatch, ensure the token can write repository contents on the target repository.
 - The default `GITHUB_TOKEN` is sufficient for same-repository dispatch when the job grants `contents: write`.
 - Always pin to `@v3.0.1` or a specific SHA — never `@main` in production.
