@@ -24723,10 +24723,9 @@ function parseClientPayload(input) {
 var MAX_EVENT_TYPE_LENGTH = 100;
 var MAX_PAYLOAD_PROPERTIES = 10;
 function validateEventType(eventType) {
-  if (eventType.length > MAX_EVENT_TYPE_LENGTH) {
-    throw new Error(
-      `event-type is ${eventType.length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`
-    );
+  const length = Array.from(eventType).length;
+  if (length > MAX_EVENT_TYPE_LENGTH) {
+    throw new Error(`event-type is ${length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`);
   }
 }
 function validateClientPayload(payload) {

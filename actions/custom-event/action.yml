@@ -1,5 +1,5 @@
 name: "Custom Event Action"
-description: "Trigger a repository_dispatch event in the same or another repository with a JSON payload. The event type and the payload are checked against the repository_dispatch limits before the request is sent."
+description: "Trigger a repository_dispatch event in the same or another repository with a JSON payload. Before the request is sent it checks that event-type is at most 100 characters and that client-payload is a JSON object with at most 10 top-level properties."
 inputs:
   event-type:
     description: "The type of the custom event, from 1 to 100 characters"

@@ -179,6 +179,23 @@ describe("custom-event", () => {
       expect(mockLog.fail).not.toHaveBeenCalled();
     });
 
+    test("counts an event-type in characters, not UTF-16 units", async () => {
+      inputs["event-type"] = "😀".repeat(100);
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ event_type: "😀".repeat(100) }));
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("rejects 101 multibyte characters in the event-type", async () => {
+      inputs["event-type"] = "😀".repeat(101);
+
+      await executeAction();
+
+      expectRejectedBeforeApi("event-type is 101 characters long, GitHub allows at most 100");
+    });
+
     test("rejects an event-type longer than 100 characters without echoing it", async () => {
       inputs["event-type"] = "e".repeat(101);
 

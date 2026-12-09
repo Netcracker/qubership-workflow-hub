@@ -20,10 +20,10 @@ const MAX_PAYLOAD_PROPERTIES = 10;
 // The messages below never quote the values, because client-payload must stay out of the logs.
 function validateEventType(eventType) {
   // An empty value is already rejected by the required input check.
-  if (eventType.length > MAX_EVENT_TYPE_LENGTH) {
-    throw new Error(
-      `event-type is ${eventType.length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`
-    );
+  // Count characters (code points), not UTF-16 units, so that an emoji is one character.
+  const length = Array.from(eventType).length;
+  if (length > MAX_EVENT_TYPE_LENGTH) {
+    throw new Error(`event-type is ${length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`);
   }
 }
 
