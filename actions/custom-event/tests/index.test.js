@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import process from "node:process";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const mockCreateDispatchEvent = jest.fn();
 const mockGetInput = jest.fn();
@@ -6,6 +7,7 @@ const mockSetOutput = jest.fn();
 const mockGetOctokit = jest.fn();
 const mockLog = { info: jest.fn(), success: jest.fn(), fail: jest.fn() };
 let inputs;
+const originalGithubToken = process.env.GITHUB_TOKEN;
 
 jest.unstable_mockModule("@actions/core", () => ({
   getInput: mockGetInput,
@@ -25,7 +27,16 @@ async function executeAction() {
 }
 
 describe("custom-event", () => {
+  afterEach(() => {
+    if (originalGithubToken === undefined) {
+      delete process.env.GITHUB_TOKEN;
+    } else {
+      process.env.GITHUB_TOKEN = originalGithubToken;
+    }
+  });
+
   beforeEach(() => {
+    delete process.env.GITHUB_TOKEN;
     jest.resetModules();
     jest.resetAllMocks();
     inputs = {
@@ -197,15 +208,62 @@ describe("custom-event", () => {
     });
   });
 
-  test.each(["event-type", "github-token"])("rejects a missing required %s input", async (name) => {
-    inputs[name] = "";
+  test("rejects a missing required event-type input", async () => {
+    inputs["event-type"] = "";
 
     await executeAction();
 
-    expect(mockGetInput).toHaveBeenCalledWith(name, { required: true });
-    expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("Input required and not supplied: " + name));
+    expect(mockGetInput).toHaveBeenCalledWith("event-type", { required: true });
+    expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("Input required and not supplied: event-type"));
     expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
     expect(mockSetOutput).not.toHaveBeenCalled();
     expect(mockLog.success).not.toHaveBeenCalled();
+  });
+
+  describe("github token", () => {
+    test("an explicit github-token input takes priority over GITHUB_TOKEN", async () => {
+      process.env.GITHUB_TOKEN = "env-token";
+
+      await executeAction();
+
+      expect(mockGetOctokit).toHaveBeenCalledTimes(1);
+      expect(mockGetOctokit).toHaveBeenCalledWith("fake-token");
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("falls back to GITHUB_TOKEN when the github-token input is not set", async () => {
+      inputs["github-token"] = "";
+      process.env.GITHUB_TOKEN = "env-token";
+
+      await executeAction();
+
+      expect(mockGetOctokit).toHaveBeenCalledWith("env-token");
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockSetOutput).toHaveBeenCalledWith("status", 204);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("does not demand github-token as a required input", async () => {
+      inputs["github-token"] = "";
+      process.env.GITHUB_TOKEN = "env-token";
+
+      await executeAction();
+
+      expect(mockGetInput).not.toHaveBeenCalledWith("github-token", { required: true });
+    });
+
+    test("fails once with a clear message before creating the client when there is no token", async () => {
+      inputs["github-token"] = "";
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("GitHub token is required"));
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockLog.success).not.toHaveBeenCalled();
+    });
   });
 });

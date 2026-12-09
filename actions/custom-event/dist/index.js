@@ -24740,8 +24740,10 @@ async function run() {
     const clientPayload = parseClientPayload(clientPayloadInput);
     action_logger_default.info(`Event name: ${eventType}`);
     action_logger_default.info(`Client payload size: ${import_node_buffer.Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
-    const token = getInput("github-token", { required: true }) || import_node_process.default.env.GITHUB_TOKEN;
-    if (!token) action_logger_default.fail("\u2757 GitHub token is required");
+    const token = getInput("github-token") || import_node_process.default.env.GITHUB_TOKEN;
+    if (!token) {
+      throw new Error("GitHub token is required: set the github-token input or the GITHUB_TOKEN environment variable");
+    }
     const octokit = getOctokit(token);
     const { owner: defaultOwner, repo: defaultRepo } = context2.repo;
     const owner = getInput("owner") || defaultOwner;

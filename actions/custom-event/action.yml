@@ -9,8 +9,8 @@ inputs:
     required: false
     default: "{}"
   github-token:
-    description: "GitHub Token"
-    required: true
+    description: "GitHub token used to create the dispatch event. Falls back to the GITHUB_TOKEN environment variable when not set."
+    required: false
   owner:
     description: "Owner of the repository"
     required: false
