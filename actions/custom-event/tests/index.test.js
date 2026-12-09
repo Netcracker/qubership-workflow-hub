@@ -149,6 +149,34 @@ describe("custom-event", () => {
       expect(mockLog.info).toHaveBeenCalledWith("Client payload size: 10 bytes");
     });
 
+    test("does not echo the body of a 422 API response in the error", async () => {
+      inputs["client-payload"] = '{"secret":"s3cr3t-value"}';
+      mockCreateDispatchEvent.mockRejectedValue(
+        Object.assign(new Error("Invalid request.\n\nFor 'properties/client_payload', \"s3cr3t-value\" is not an object."), {
+          status: 422,
+        })
+      );
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("HTTP 422"));
+      expect(loggedText()).not.toContain("s3cr3t-value");
+    });
+
+    test("reports only the first line of other API errors with the status", async () => {
+      mockCreateDispatchEvent.mockRejectedValue(
+        Object.assign(new Error("Resource not accessible by integration\nsecond line"), { status: 403 })
+      );
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        expect.stringContaining("Resource not accessible by integration (HTTP 403)")
+      );
+      expect(loggedText()).not.toContain("second line");
+    });
+
     test("does not echo a fragment of invalid JSON in the error", async () => {
       inputs["client-payload"] = "s3cr3t-fragment{";
 

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import process from "node:process";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
@@ -10,6 +11,19 @@ function parseClientPayload(input) {
     // The JSON.parse message quotes a fragment of the input, so it must not be reported.
     throw new Error("Failed to parse client_payload: the value is not valid JSON");
   }
+}
+
+// A GitHub API validation error can quote the rejected value, which may come from client-payload.
+// For HTTP 422 the server text is not reported; for other API errors only its first line is.
+function describeError(error) {
+  const status = error?.status;
+  if (status === 422) {
+    return "GitHub rejected the request (HTTP 422), check event-type and client-payload";
+  }
+  if (status) {
+    return `${String(error.message).split("\n")[0]} (HTTP ${status})`;
+  }
+  return error.message;
 }
 
 async function run() {
@@ -40,7 +54,7 @@ async function run() {
     log.success(`✅ Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
     core.setOutput("status", status);
   } catch (error) {
-    log.fail(`❗ Action failed with error: ${error.message}`);
+    log.fail(`❗ Action failed with error: ${describeError(error)}`);
   }
 }
 
