@@ -233,10 +233,10 @@ jobs:
   trigger:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Dispatch downstream workflow
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a  # v3.0.1
         with:
           event-type: run-integration-tests
           client-payload: '{"ref": "${{ github.sha }}"}'
@@ -268,16 +268,20 @@ matching `types` filter.
 
 ### Token requirements
 
-| Target | Token |
+| Token | Required access |
 | --- | --- |
-| Same repository | `secrets.GITHUB_TOKEN` is sufficient |
-| Different repository | PAT or GitHub App token with `repo` scope on the target |
+| `GITHUB_TOKEN` (same repository) | `permissions: contents: write` in the workflow or the job |
+| Classic PAT | `repo` scope |
+| Fine-grained PAT | Repository permission **Contents: Read and write** on the target repository |
+| GitHub App installation token | Repository permission **Contents: Read and write** on the target repository |
+
+Use `GITHUB_TOKEN` only for the same repository; use a PAT or a GitHub App token for another repository.
 
 ### Permissions (caller job)
 
 ```yaml
 permissions:
-  contents: read  # no additional permissions needed for same-repo dispatch
+  contents: write  # required to create the dispatch event with GITHUB_TOKEN
 ```
 
 ### Inputs
@@ -307,13 +311,16 @@ jobs:
   handle:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Version ${{ github.event.client_payload.version }}"
+      - name: Print the version
+        env:
+          VERSION: ${{ github.event.client_payload.version }}
+        run: echo "Version $VERSION"
 ```
 
 ### Same-repo dispatch
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/custom-event@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+- uses: netcracker/qubership-workflow-hub/actions/custom-event@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a  # v3.0.1
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3", "environment": "staging"}'
@@ -323,7 +330,7 @@ jobs:
 ### Cross-repo dispatch
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/custom-event@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+- uses: netcracker/qubership-workflow-hub/actions/custom-event@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a  # v3.0.1
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
