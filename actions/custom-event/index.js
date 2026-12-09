@@ -20,8 +20,10 @@ async function run() {
     log.info(`Event name: ${eventType}`);
     log.info(`Client Payload: ${JSON.stringify(clientPayload)}`);
 
-    const token = core.getInput("github-token", { required: true }) || process.env.GITHUB_TOKEN;
-    if (!token) log.fail("❗ GitHub token is required");
+    const token = core.getInput("github-token") || process.env.GITHUB_TOKEN;
+    if (!token) {
+      throw new Error("GitHub token is required: set the github-token input or the GITHUB_TOKEN environment variable");
+    }
 
     const octokit = github.getOctokit(token);
     const { owner: defaultOwner, repo: defaultRepo } = github.context.repo;

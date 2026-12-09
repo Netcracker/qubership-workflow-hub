@@ -20,7 +20,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
 | `event-type`     | The type of the custom event to trigger. Used as the `event_type` field in the dispatch request.                                         | Yes      | -       |
 | `client-payload` | JSON payload to send with the event. Must be a valid JSON string. Received as `github.event.client_payload` in the target workflow.      | No       | `{}`    |
-| `github-token`   | GitHub token for authentication. Requires `repo` scope to dispatch events. Falls back to `GITHUB_TOKEN` environment variable if not set. | Yes      | -       |
+| `github-token`   | GitHub token for authentication. Requires `repo` scope to dispatch events. Falls back to `GITHUB_TOKEN` environment variable if not set. | No       | -       |
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
 
@@ -106,6 +106,11 @@ jobs:
 Keep the payload small — GitHub enforces a 10 KB limit on `client_payload`.
 
 ### Token requirements
+
+The token is taken from the `github-token` input. When the input is not set, the action uses the
+`GITHUB_TOKEN` environment variable. The runner does not set that variable by itself, so pass it with
+`env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`. If neither is available, the action fails before any API
+call.
 
 The default `GITHUB_TOKEN` in GitHub Actions has `repo` scope within the same repository.
 For cross-repository dispatch, use a Personal Access Token (PAT) or a GitHub App token with

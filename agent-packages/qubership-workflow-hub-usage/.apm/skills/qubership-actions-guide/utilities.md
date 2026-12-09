@@ -285,7 +285,7 @@ permissions:
 | Input | Required | Default | Notes |
 | --- | --- | --- | --- |
 | `event-type` | Yes | — | Becomes `github.event.event_type` in the receiving workflow |
-| `github-token` | Yes | — | Falls back to `GITHUB_TOKEN` env var if not set |
+| `github-token` | No | — | Falls back to the `GITHUB_TOKEN` env var if not set; fails before any API call if neither is set |
 | `client-payload` | No | `{}` | Must be valid JSON string; max 10 KB; available as `github.event.client_payload` |
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
