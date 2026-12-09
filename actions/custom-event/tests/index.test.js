@@ -44,12 +44,13 @@ describe("custom-event", () => {
       "github-token": "fake-token",
       "client-payload": '{"key":"value"}',
     };
+    // Mirrors @actions/core: "required" is checked on the raw value, which is trimmed afterwards.
     mockGetInput.mockImplementation((name, options) => {
       const value = inputs[name] || "";
       if (options?.required && !value) {
         throw new Error("Input required and not supplied: " + name);
       }
-      return value;
+      return value.trim();
     });
     mockGetOctokit.mockReturnValue({
       rest: { repos: { createDispatchEvent: mockCreateDispatchEvent } },
@@ -167,6 +168,28 @@ describe("custom-event", () => {
       await executeAction();
 
       expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      { name: "spaces", value: "   " },
+      { name: "a tab", value: "\t" },
+      { name: "a new line and a space", value: "\n " },
+    ])("rejects an event-type made of $name even when a token is set", async ({ value }) => {
+      inputs["event-type"] = value;
+      expect(inputs["github-token"]).toBe("fake-token");
+
+      await executeAction();
+
+      expectRejectedBeforeApi("event-type must not be empty");
+    });
+
+    test("trims the surrounding whitespace of an event-type", async () => {
+      inputs["event-type"] = "  my-event  ";
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ event_type: "my-event" }));
       expect(mockLog.fail).not.toHaveBeenCalled();
     });
 

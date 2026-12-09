@@ -24724,6 +24724,9 @@ var MAX_EVENT_TYPE_LENGTH = 100;
 var MAX_PAYLOAD_PROPERTIES = 10;
 function validateEventType(eventType) {
   const length = Array.from(eventType).length;
+  if (length === 0) {
+    throw new Error("event-type must not be empty");
+  }
   if (length > MAX_EVENT_TYPE_LENGTH) {
     throw new Error(`event-type is ${length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`);
   }
