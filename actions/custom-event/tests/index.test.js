@@ -124,6 +124,90 @@ describe("custom-event", () => {
     expect(mockLog.success).not.toHaveBeenCalled();
   });
 
+  describe("payload content is kept out of the logs", () => {
+    const loggedText = () =>
+      Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+
+    test("does not log the payload on a successful dispatch", async () => {
+      inputs["client-payload"] = '{"secret":"s3cr3t-value","nested":{"token":"t0ken-value"}}';
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      const logged = loggedText();
+      expect(logged).not.toContain("s3cr3t-value");
+      expect(logged).not.toContain("t0ken-value");
+      expect(logged).not.toContain("nested");
+    });
+
+    test("logs the event type, the target repository and the payload size", async () => {
+      inputs["client-payload"] = '{"key":"value"}';
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Event name: my-event");
+      expect(mockLog.info).toHaveBeenCalledWith("Target repository: test-owner/test-repo");
+      expect(mockLog.info).toHaveBeenCalledWith("Client payload size: 15 bytes");
+    });
+
+    test("reports the payload size in bytes, not characters", async () => {
+      inputs["client-payload"] = '{"k":"é"}';
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Client payload size: 10 bytes");
+    });
+
+    test("does not echo the body of a 422 API response in the error", async () => {
+      inputs["client-payload"] = '{"secret":"s3cr3t-value"}';
+      mockCreateDispatchEvent.mockRejectedValue(
+        Object.assign(new Error("Invalid request.\n\nFor 'properties/client_payload', \"s3cr3t-value\" is not an object."), {
+          status: 422,
+        })
+      );
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("HTTP 422"));
+      expect(loggedText()).not.toContain("s3cr3t-value");
+    });
+
+    test.each([
+      { status: 401, hint: "check github-token" },
+      { status: 403, hint: "check the token permissions" },
+      { status: 404, hint: "not found or is not accessible" },
+      { status: 500, hint: "GitHub API request failed" },
+    ])("reports a fixed message instead of the API text for HTTP $status", async ({ status, hint }) => {
+      mockCreateDispatchEvent.mockRejectedValue(
+        Object.assign(new Error("Server text with s3cr3t-value\nsecond line"), { status })
+      );
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(hint));
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(`(HTTP ${status})`));
+      expect(loggedText()).not.toContain("s3cr3t-value");
+      expect(loggedText()).not.toContain("Server text");
+    });
+
+    test("does not echo a fragment of invalid JSON in the error", async () => {
+      inputs["client-payload"] = "s3cr3t-fragment{";
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        expect.stringContaining("Failed to parse client_payload: the value is not valid JSON")
+      );
+      expect(loggedText()).not.toContain("s3cr3t-fragment");
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+    });
+  });
+
   test("rejects a missing required event-type input", async () => {
     inputs["event-type"] = "";
 
