@@ -21,7 +21,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
 | `event-type`     | The type of the custom event, 1 to 100 characters. Used as the `event_type` field in the dispatch request.                               | Yes      | -       |
 | `client-payload` | JSON object, at most 10 top-level properties. Received as `github.event.client_payload` in the target workflow.                          | No       | `{}`    |
-| `github-token`   | GitHub token for authentication. Requires `repo` scope to dispatch events. Falls back to `GITHUB_TOKEN` environment variable if not set. | No       | -       |
+| `github-token`   | GitHub token. Needs write access to repository contents (see Token requirements). Falls back to `GITHUB_TOKEN` if not set.               | No       | -       |
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
 
@@ -39,6 +39,9 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 
 The action calls the GitHub REST API to dispatch a `repository_dispatch` event on the target repository.
 The event lands in any workflow that declares `on: repository_dispatch` with a matching `types` filter.
+The receiving workflow file must exist on the default branch of the target repository, and the run uses the
+latest commit of that branch: workflows that exist only in other branches or in a pull request do not receive
+the event. A workflow without a `types` filter receives every `repository_dispatch` event.
 
 The receiving workflow reads the payload via `github.event.client_payload`:
 
@@ -51,7 +54,10 @@ jobs:
   handle:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Version is ${{ github.event.client_payload.version }}"
+      - name: Print the version
+        env:
+          VERSION: ${{ github.event.client_payload.version }}
+        run: echo "Version is $VERSION"
 ```
 
 On success the action outputs `status: 204`. If the JSON payload is malformed or the token is
@@ -64,12 +70,12 @@ missing, the action fails immediately before making any API call.
 ### Cross-repository dispatch
 
 By default the action dispatches to the repository where the workflow is running. To dispatch to a
-different repository, provide both `owner` and `repo` inputs. The `github-token` must have `repo`
-scope on the target repository.
+different repository, provide both `owner` and `repo` inputs. The `github-token` must be allowed to
+write repository contents on the target repository (see [Token requirements](#token-requirements)).
 
 ```yaml
 - name: Trigger event in another repo
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v2.2.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -101,7 +107,10 @@ jobs:
   handle:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Version is ${{ github.event.client_payload.version }}"
+      - name: Print the version
+        env:
+          VERSION: ${{ github.event.client_payload.version }}
+        run: echo "Version is $VERSION"
 ```
 
 GitHub allows at most 10 top-level properties in `client_payload` and requires the total size to stay below
@@ -116,9 +125,24 @@ The token is taken from the `github-token` input. When the input is not set, the
 `env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`. If neither is available, the action fails before any API
 call.
 
-The default `GITHUB_TOKEN` in GitHub Actions has `repo` scope within the same repository.
-For cross-repository dispatch, use a Personal Access Token (PAT) or a GitHub App token with
-`repo` scope on the target.
+This fallback is not part of `v3.0.1` and earlier releases: there `github-token` is a required input, so pass it
+explicitly, as the examples in this README do. The fallback is available in the releases published after
+`v3.0.1`.
+
+Creating a dispatch event needs write access to the repository contents of the target repository:
+
+| Token                            | Required access                                                             |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| `GITHUB_TOKEN` (same repository) | `permissions: contents: write` in the workflow or the job                   |
+| Classic PAT                      | `repo` scope                                                                |
+| Fine-grained PAT                 | Repository permission **Contents: Read and write** on the target repository |
+| GitHub App installation token    | Repository permission **Contents: Read and write** on the target repository |
+
+The default `GITHUB_TOKEN` works only for the repository where the workflow runs, and only when the workflow
+or the job grants `contents: write`; with `contents: read` the request is rejected. For cross-repository
+dispatch use a PAT or a GitHub App token. A dispatch created with `GITHUB_TOKEN` does start the receiving
+workflow, because `repository_dispatch` is an exception to the rule that events created with `GITHUB_TOKEN`
+do not start workflows.
 
 ---
 
@@ -134,10 +158,10 @@ jobs:
   trigger-event:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Trigger custom event
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@v2.2.0
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
         with:
           event-type: deploy-staging
           client-payload: '{"version": "1.2.3", "environment": "staging"}'
@@ -148,7 +172,7 @@ To dispatch to a different repository:
 
 ```yaml
       - name: Trigger event in another repo
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@v2.2.0
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
         with:
           event-type: deploy-staging
           client-payload: '{"version": "1.2.3"}'
@@ -163,6 +187,6 @@ To dispatch to a different repository:
 
 - `client-payload` must be a JSON object with at most 10 top-level properties and `event-type` at most 100
   characters long — otherwise the action fails immediately, before any API call.
-- For cross-repository dispatch, ensure the token has `repo` scope on the target repository.
-- The default `GITHUB_TOKEN` is sufficient for same-repository dispatch.
-- Always pin to `@v2.2.0` or a specific SHA — never `@main` in production.
+- For cross-repository dispatch, ensure the token can write repository contents on the target repository.
+- The default `GITHUB_TOKEN` is sufficient for same-repository dispatch when the job grants `contents: write`.
+- Always pin to `@v3.0.1` or a specific SHA — never `@main` in production.
