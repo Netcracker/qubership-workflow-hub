@@ -24720,6 +24720,26 @@ function parseClientPayload(input) {
     throw new Error("Failed to parse client_payload: the value is not valid JSON");
   }
 }
+var MAX_EVENT_TYPE_LENGTH = 100;
+var MAX_PAYLOAD_PROPERTIES = 10;
+function validateEventType(eventType) {
+  if (eventType.length > MAX_EVENT_TYPE_LENGTH) {
+    throw new Error(
+      `event-type is ${eventType.length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`
+    );
+  }
+}
+function validateClientPayload(payload) {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("client-payload must be a JSON object");
+  }
+  const properties = Object.keys(payload).length;
+  if (properties > MAX_PAYLOAD_PROPERTIES) {
+    throw new Error(
+      `client-payload has ${properties} top-level properties, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
+    );
+  }
+}
 var API_ERRORS = {
   401: "GitHub rejected the token, check github-token",
   403: "GitHub denied access or limited the request rate, check the token permissions on the target repository",
@@ -24738,6 +24758,8 @@ async function run() {
     const eventType = getInput("event-type", { required: true });
     const clientPayloadInput = getInput("client-payload") || "{}";
     const clientPayload = parseClientPayload(clientPayloadInput);
+    validateEventType(eventType);
+    validateClientPayload(clientPayload);
     action_logger_default.info(`Event name: ${eventType}`);
     action_logger_default.info(`Client payload size: ${import_node_buffer.Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
     const token = getInput("github-token") || import_node_process.default.env.GITHUB_TOKEN;

@@ -13,6 +13,32 @@ function parseClientPayload(input) {
   }
 }
 
+// Limits of the repository_dispatch API that can be checked without ambiguity.
+const MAX_EVENT_TYPE_LENGTH = 100;
+const MAX_PAYLOAD_PROPERTIES = 10;
+
+// The messages below never quote the values, because client-payload must stay out of the logs.
+function validateEventType(eventType) {
+  // An empty value is already rejected by the required input check.
+  if (eventType.length > MAX_EVENT_TYPE_LENGTH) {
+    throw new Error(
+      `event-type is ${eventType.length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`
+    );
+  }
+}
+
+function validateClientPayload(payload) {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("client-payload must be a JSON object");
+  }
+  const properties = Object.keys(payload).length;
+  if (properties > MAX_PAYLOAD_PROPERTIES) {
+    throw new Error(
+      `client-payload has ${properties} top-level properties, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
+    );
+  }
+}
+
 // A GitHub API error message can quote the rejected value, which may come from client-payload,
 // so the text of an API response is never reported: only a fixed message chosen by the HTTP status.
 const API_ERRORS = {
@@ -35,6 +61,9 @@ async function run() {
     const eventType = core.getInput("event-type", { required: true });
     const clientPayloadInput = core.getInput("client-payload") || "{}";
     const clientPayload = parseClientPayload(clientPayloadInput);
+
+    validateEventType(eventType);
+    validateClientPayload(clientPayload);
 
     log.info(`Event name: ${eventType}`);
     log.info(`Client payload size: ${Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);

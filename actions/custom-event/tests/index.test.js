@@ -113,6 +113,82 @@ describe("custom-event", () => {
     expect(mockLog.success).not.toHaveBeenCalled();
   });
 
+  describe("input validation before dispatch", () => {
+    const expectRejectedBeforeApi = (message) => {
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockLog.success).not.toHaveBeenCalled();
+    };
+
+    test.each([
+      { name: "an array", value: '["s3cr3t-value"]' },
+      { name: "a string", value: '"s3cr3t-value"' },
+      { name: "a number", value: "42" },
+      { name: "a boolean", value: "true" },
+      { name: "null", value: "null" },
+    ])("rejects a payload that is $name", async ({ value }) => {
+      inputs["client-payload"] = value;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload must be a JSON object");
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("s3cr3t-value"));
+    });
+
+    const payloadWith = (count) =>
+      JSON.stringify(Object.fromEntries(Array.from({ length: count }, (_, i) => [`key${i}`, "s3cr3t-value"])));
+
+    test("accepts a payload with exactly 10 top-level properties", async () => {
+      inputs["client-payload"] = payloadWith(10);
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("rejects a payload with 11 top-level properties without echoing it", async () => {
+      inputs["client-payload"] = payloadWith(11);
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload has 11 top-level properties, GitHub allows at most 10");
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("s3cr3t-value"));
+    });
+
+    test("counts only top-level properties", async () => {
+      inputs["client-payload"] = JSON.stringify({
+        nested: Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`key${i}`, i])),
+      });
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("accepts an event-type of exactly 100 characters", async () => {
+      inputs["event-type"] = "e".repeat(100);
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ event_type: "e".repeat(100) }));
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("rejects an event-type longer than 100 characters without echoing it", async () => {
+      inputs["event-type"] = "e".repeat(101);
+
+      await executeAction();
+
+      expectRejectedBeforeApi("event-type is 101 characters long, GitHub allows at most 100");
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("e".repeat(101)));
+    });
+  });
+
   test("reports a rejected API request without publishing a successful status", async () => {
     mockCreateDispatchEvent.mockRejectedValue(new Error("Resource not accessible by integration"));
 
