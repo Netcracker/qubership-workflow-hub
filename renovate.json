@@ -6,6 +6,7 @@
   ],
   "addLabels": ["dependencies"],
   "platformAutomerge": false,
+  "rebaseWhen": "conflicted",
   "enabledManagers": [
     "github-actions",
     "npm"
