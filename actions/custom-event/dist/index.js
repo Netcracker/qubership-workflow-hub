@@ -24720,13 +24720,16 @@ function parseClientPayload(input) {
     throw new Error("Failed to parse client_payload: the value is not valid JSON");
   }
 }
+var API_ERRORS = {
+  401: "GitHub rejected the token, check github-token",
+  403: "GitHub denied access or limited the request rate, check the token permissions on the target repository",
+  404: "the target repository was not found or is not accessible with this token, check owner, repo and the token",
+  422: "GitHub rejected the request, check event-type and client-payload"
+};
 function describeError(error2) {
   const status = error2?.status;
-  if (status === 422) {
-    return "GitHub rejected the request (HTTP 422), check event-type and client-payload";
-  }
   if (status) {
-    return `${String(error2.message).split("\n")[0]} (HTTP ${status})`;
+    return `${API_ERRORS[status] ?? "GitHub API request failed"} (HTTP ${status})`;
   }
   return error2.message;
 }

@@ -164,17 +164,23 @@ describe("custom-event", () => {
       expect(loggedText()).not.toContain("s3cr3t-value");
     });
 
-    test("reports only the first line of other API errors with the status", async () => {
+    test.each([
+      { status: 401, hint: "check github-token" },
+      { status: 403, hint: "check the token permissions" },
+      { status: 404, hint: "not found or is not accessible" },
+      { status: 500, hint: "GitHub API request failed" },
+    ])("reports a fixed message instead of the API text for HTTP $status", async ({ status, hint }) => {
       mockCreateDispatchEvent.mockRejectedValue(
-        Object.assign(new Error("Resource not accessible by integration\nsecond line"), { status: 403 })
+        Object.assign(new Error("Server text with s3cr3t-value\nsecond line"), { status })
       );
 
       await executeAction();
 
-      expect(mockLog.fail).toHaveBeenCalledWith(
-        expect.stringContaining("Resource not accessible by integration (HTTP 403)")
-      );
-      expect(loggedText()).not.toContain("second line");
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(hint));
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(`(HTTP ${status})`));
+      expect(loggedText()).not.toContain("s3cr3t-value");
+      expect(loggedText()).not.toContain("Server text");
     });
 
     test("does not echo a fragment of invalid JSON in the error", async () => {

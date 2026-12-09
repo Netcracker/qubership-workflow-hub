@@ -13,15 +13,19 @@ function parseClientPayload(input) {
   }
 }
 
-// A GitHub API validation error can quote the rejected value, which may come from client-payload.
-// For HTTP 422 the server text is not reported; for other API errors only its first line is.
+// A GitHub API error message can quote the rejected value, which may come from client-payload,
+// so the text of an API response is never reported: only a fixed message chosen by the HTTP status.
+const API_ERRORS = {
+  401: "GitHub rejected the token, check github-token",
+  403: "GitHub denied access or limited the request rate, check the token permissions on the target repository",
+  404: "the target repository was not found or is not accessible with this token, check owner, repo and the token",
+  422: "GitHub rejected the request, check event-type and client-payload",
+};
+
 function describeError(error) {
   const status = error?.status;
-  if (status === 422) {
-    return "GitHub rejected the request (HTTP 422), check event-type and client-payload";
-  }
   if (status) {
-    return `${String(error.message).split("\n")[0]} (HTTP ${status})`;
+    return `${API_ERRORS[status] ?? "GitHub API request failed"} (HTTP ${status})`;
   }
   return error.message;
 }
