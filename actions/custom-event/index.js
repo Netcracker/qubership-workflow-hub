@@ -6,8 +6,9 @@ import log from "@qubership/action-logger";
 function parseClientPayload(input) {
   try {
     return JSON.parse(input);
-  } catch (error) {
-    throw new Error(`Failed to parse client_payload: ${error.message}`);
+  } catch {
+    // The JSON.parse message quotes a fragment of the input, so it must not be reported.
+    throw new Error("Failed to parse client_payload: the value is not valid JSON");
   }
 }
 
@@ -18,7 +19,7 @@ async function run() {
     const clientPayload = parseClientPayload(clientPayloadInput);
 
     log.info(`Event name: ${eventType}`);
-    log.info(`Client Payload: ${JSON.stringify(clientPayload)}`);
+    log.info(`Client payload size: ${Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
 
     const token = core.getInput("github-token", { required: true }) || process.env.GITHUB_TOKEN;
     if (!token) log.fail("❗ GitHub token is required");
@@ -27,6 +28,7 @@ async function run() {
     const { owner: defaultOwner, repo: defaultRepo } = github.context.repo;
     const owner = core.getInput('owner') || defaultOwner;
     const repo = core.getInput('repo') || defaultRepo;
+    log.info(`Target repository: ${owner}/${repo}`);
 
     const { status } = await octokit.rest.repos.createDispatchEvent({
       owner,

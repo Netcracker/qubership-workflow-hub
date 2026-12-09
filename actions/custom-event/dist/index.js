@@ -24715,8 +24715,8 @@ var action_logger_default = new Logger();
 function parseClientPayload(input) {
   try {
     return JSON.parse(input);
-  } catch (error2) {
-    throw new Error(`Failed to parse client_payload: ${error2.message}`);
+  } catch {
+    throw new Error("Failed to parse client_payload: the value is not valid JSON");
   }
 }
 async function run() {
@@ -24725,13 +24725,14 @@ async function run() {
     const clientPayloadInput = getInput("client-payload") || "{}";
     const clientPayload = parseClientPayload(clientPayloadInput);
     action_logger_default.info(`Event name: ${eventType}`);
-    action_logger_default.info(`Client Payload: ${JSON.stringify(clientPayload)}`);
+    action_logger_default.info(`Client payload size: ${Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
     const token = getInput("github-token", { required: true }) || import_node_process.default.env.GITHUB_TOKEN;
     if (!token) action_logger_default.fail("\u2757 GitHub token is required");
     const octokit = getOctokit(token);
     const { owner: defaultOwner, repo: defaultRepo } = context2.repo;
     const owner = getInput("owner") || defaultOwner;
     const repo = getInput("repo") || defaultRepo;
+    action_logger_default.info(`Target repository: ${owner}/${repo}`);
     const { status } = await octokit.rest.repos.createDispatchEvent({
       owner,
       repo,

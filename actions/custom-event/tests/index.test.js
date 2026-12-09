@@ -113,6 +113,56 @@ describe("custom-event", () => {
     expect(mockLog.success).not.toHaveBeenCalled();
   });
 
+  describe("payload content is kept out of the logs", () => {
+    const loggedText = () =>
+      Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+
+    test("does not log the payload on a successful dispatch", async () => {
+      inputs["client-payload"] = '{"secret":"s3cr3t-value","nested":{"token":"t0ken-value"}}';
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      const logged = loggedText();
+      expect(logged).not.toContain("s3cr3t-value");
+      expect(logged).not.toContain("t0ken-value");
+      expect(logged).not.toContain("nested");
+    });
+
+    test("logs the event type, the target repository and the payload size", async () => {
+      inputs["client-payload"] = '{"key":"value"}';
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Event name: my-event");
+      expect(mockLog.info).toHaveBeenCalledWith("Target repository: test-owner/test-repo");
+      expect(mockLog.info).toHaveBeenCalledWith("Client payload size: 15 bytes");
+    });
+
+    test("reports the payload size in bytes, not characters", async () => {
+      inputs["client-payload"] = '{"k":"é"}';
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Client payload size: 10 bytes");
+    });
+
+    test("does not echo a fragment of invalid JSON in the error", async () => {
+      inputs["client-payload"] = "s3cr3t-fragment{";
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        expect.stringContaining("Failed to parse client_payload: the value is not valid JSON")
+      );
+      expect(loggedText()).not.toContain("s3cr3t-fragment");
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+    });
+  });
+
   test.each(["event-type", "github-token"])("rejects a missing required %s input", async (name) => {
     inputs[name] = "";
 
