@@ -21,7 +21,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
 | `event-type`     | The type of the custom event, 1 to 100 characters. Used as the `event_type` field in the dispatch request.                               | Yes      | -       |
 | `client-payload` | JSON object, at most 10 top-level properties. Received as `github.event.client_payload` in the target workflow.                          | No       | `{}`    |
-| `github-token`   | GitHub token for authentication. Requires `repo` scope to dispatch events. Falls back to `GITHUB_TOKEN` environment variable if not set. | No       | -       |
+| `github-token`   | GitHub token. Needs write access to repository contents (see Token requirements). Falls back to `GITHUB_TOKEN` if not set.               | No       | -       |
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
 
