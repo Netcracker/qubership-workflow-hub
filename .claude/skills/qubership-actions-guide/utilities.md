@@ -178,13 +178,12 @@ permissions:
 | `client-payload` | No | `{}` | Must be a JSON object string with at most 10 top-level properties (GitHub also limits the total size, below 64 KB); available as `github.event.client_payload` |
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
-| `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail; not in releases up to `v3.0.1` |
 
 ### Output
 
 | Output | Description |
 | --- | --- |
-| `status` | HTTP status code — `204` on success; not set in a dry run |
+| `status` | HTTP status code — `204` on success |
 
 ### Receiving workflow pattern
 
