@@ -1,7 +1,7 @@
 {
-  "name": "costom-event",
+  "name": "custom-event",
   "version": "1.0.0",
-  "description": "",
+  "description": "GitHub Action that triggers a repository_dispatch event with a JSON payload",
   "main": "index.js",
   "type": "module",
   "scripts": {
