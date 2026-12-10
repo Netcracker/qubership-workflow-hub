@@ -2,11 +2,11 @@
   "name": "custom-event",
   "version": "1.0.0",
   "description": "GitHub Action that triggers a repository_dispatch event with a JSON payload",
-  "main": "index.js",
+  "main": "src/index.js",
   "type": "module",
   "scripts": {
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --verbose",
-    "build": "esbuild index.js --bundle --platform=node --format=cjs --outfile=dist/index.js --preserve-symlinks"
+    "build": "esbuild src/index.js --bundle --platform=node --format=cjs --outfile=dist/index.js --preserve-symlinks"
   },
   "jest": {
     "testEnvironment": "node"

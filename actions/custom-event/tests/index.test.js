@@ -22,7 +22,7 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
 }));
 
 async function executeAction() {
-  const { default: execution } = await import("../index.js");
+  const { default: execution } = await import("../src/index.js");
   await execution;
 }
 
