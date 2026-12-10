@@ -173,7 +173,7 @@ fails the action.
 
 ```yaml
 - name: Send the event with the run context
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -182,7 +182,8 @@ fails the action.
 
 In the receiving workflow the fields are available as `github.event.client_payload.context.sha` and so on.
 
-The input is not part of `v3.0.1` and earlier releases; use a release published after `v3.0.1`.
+The input is not part of `v3.0.1` and earlier releases, so the example above does not pin a tag: replace
+`<release after v3.0.1>` with the first release that contains `inject-context`.
 
 ### Token requirements
 
