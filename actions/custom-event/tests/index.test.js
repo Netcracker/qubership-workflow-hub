@@ -336,6 +336,94 @@ describe("custom-event", () => {
     expect(mockLog.success).not.toHaveBeenCalled();
   });
 
+  describe("dry run", () => {
+    const expectNothingSent = () => {
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockLog.success).not.toHaveBeenCalled();
+    };
+
+    test.each([undefined, "", "false", "FALSE", " False "])("sends the event when dry-run is %j", async (value) => {
+      if (value !== undefined) inputs["dry-run"] = value;
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockSetOutput).toHaveBeenCalledWith("status", 204);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test.each(["true", "TRUE", "True", " true "])("sends nothing when dry-run is %j", async (value) => {
+      inputs["dry-run"] = value;
+
+      await executeAction();
+
+      expectNothingSent();
+      expect(mockLog.fail).not.toHaveBeenCalled();
+      expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining("Nothing was sent"));
+    });
+
+    test("needs no token and creates no client", async () => {
+      inputs["dry-run"] = "true";
+      inputs["github-token"] = "";
+
+      await executeAction();
+
+      expectNothingSent();
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("does not set the status output, so 204 always means a real response", async () => {
+      inputs["dry-run"] = "true";
+
+      await executeAction();
+
+      expect(mockSetOutput).not.toHaveBeenCalledWith("status", expect.anything());
+    });
+
+    test("reports the event type, the resolved target and the payload size, not the payload", async () => {
+      inputs["dry-run"] = "true";
+      inputs.owner = "other-owner";
+      inputs["client-payload"] = '{"secret":"s3cr3t-value"}';
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Event name: my-event");
+      expect(mockLog.info).toHaveBeenCalledWith("Target repository: other-owner/test-repo");
+      expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining("Client payload size:"));
+      const logged = Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+      expect(logged).not.toContain("s3cr3t-value");
+    });
+
+    test.each(["yes", "ture", "1", "on", "tru e"])("fails on the invalid value %j before anything else", async (value) => {
+      inputs["dry-run"] = value;
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("dry-run must be true or false"));
+      expectNothingSent();
+    });
+
+    test.each([
+      { name: "a payload that is not an object", overrides: { "client-payload": "[]" }, message: "client-payload must be a JSON object" },
+      { name: "an event-type that is too long", overrides: { "event-type": "e".repeat(101) }, message: "event-type is 101 characters long" },
+      { name: "an event-type made of spaces", overrides: { "event-type": "   " }, message: "event-type must not be empty" },
+    ])("still rejects $name", async ({ overrides, message }) => {
+      inputs["dry-run"] = "true";
+      Object.assign(inputs, overrides);
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(message));
+      expectNothingSent();
+    });
+  });
+
   describe("github token", () => {
     test("an explicit github-token input takes priority over GITHUB_TOKEN", async () => {
       process.env.GITHUB_TOKEN = "env-token";

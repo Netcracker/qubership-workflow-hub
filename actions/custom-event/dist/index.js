@@ -24755,24 +24755,36 @@ function describeError(error2) {
   }
   return error2.message;
 }
+function parseBooleanInput(value, name) {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "") return false;
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  throw new Error(`${name} must be true or false`);
+}
 async function run() {
   try {
+    const dryRun = parseBooleanInput(getInput("dry-run"), "dry-run");
     const eventType = getInput("event-type", { required: true });
     const clientPayloadInput = getInput("client-payload") || "{}";
     const clientPayload = parseClientPayload(clientPayloadInput);
     validateEventType(eventType);
     validateClientPayload(clientPayload);
+    const { owner: defaultOwner, repo: defaultRepo } = context2.repo;
+    const owner = getInput("owner") || defaultOwner;
+    const repo = getInput("repo") || defaultRepo;
     action_logger_default.info(`Event name: ${eventType}`);
     action_logger_default.info(`Client payload size: ${import_node_buffer.Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
+    action_logger_default.info(`Target repository: ${owner}/${repo}`);
+    if (dryRun) {
+      action_logger_default.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
+      return;
+    }
     const token = getInput("github-token") || import_node_process.default.env.GITHUB_TOKEN;
     if (!token) {
       throw new Error("GitHub token is required: set the github-token input or the GITHUB_TOKEN environment variable");
     }
     const octokit = getOctokit(token);
-    const { owner: defaultOwner, repo: defaultRepo } = context2.repo;
-    const owner = getInput("owner") || defaultOwner;
-    const repo = getInput("repo") || defaultRepo;
-    action_logger_default.info(`Target repository: ${owner}/${repo}`);
     const { status } = await octokit.rest.repos.createDispatchEvent({
       owner,
       repo,
