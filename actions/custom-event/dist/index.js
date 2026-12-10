@@ -19919,14 +19919,13 @@ var require_lib = __commonJS({
   }
 });
 
-// index.js
+// src/index.js
 var index_exports = {};
 __export(index_exports, {
   default: () => index_default
 });
 module.exports = __toCommonJS(index_exports);
 var import_node_buffer = require("node:buffer");
-var import_node_process = __toESM(require("node:process"), 1);
 
 // node_modules/@actions/core/lib/command.js
 var os = __toESM(require("os"), 1);
@@ -24712,7 +24711,23 @@ ${formatted}${COLORS.reset}`;
 };
 var action_logger_default = new Logger();
 
-// index.js
+// src/errors.js
+var API_ERRORS = {
+  401: "GitHub rejected the token, check github-token",
+  403: "GitHub denied access or limited the request rate, check the token permissions on the target repository",
+  404: "the target repository was not found or is not accessible with this token, check owner, repo and the token",
+  422: "GitHub rejected the request, check event-type and client-payload"
+};
+function describeError(error2) {
+  const status = error2?.status;
+  if (status) {
+    return `${API_ERRORS[status] ?? "GitHub API request failed"} (HTTP ${status})`;
+  }
+  return error2.message;
+}
+
+// src/inputs.js
+var import_node_process = __toESM(require("node:process"), 1);
 function parseClientPayload(input) {
   try {
     return JSON.parse(input);
@@ -24720,6 +24735,22 @@ function parseClientPayload(input) {
     throw new Error("Failed to parse client_payload: the value is not valid JSON");
   }
 }
+function parseBooleanInput(value, name) {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "") return false;
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  throw new Error(`${name} must be true or false`);
+}
+function resolveToken(input) {
+  const token = input || import_node_process.default.env.GITHUB_TOKEN;
+  if (!token) {
+    throw new Error("GitHub token is required: set the github-token input or the GITHUB_TOKEN environment variable");
+  }
+  return token;
+}
+
+// src/validation.js
 var MAX_EVENT_TYPE_LENGTH = 100;
 var MAX_PAYLOAD_PROPERTIES = 10;
 function validateEventType(eventType) {
@@ -24742,26 +24773,8 @@ function validateClientPayload(payload) {
     );
   }
 }
-var API_ERRORS = {
-  401: "GitHub rejected the token, check github-token",
-  403: "GitHub denied access or limited the request rate, check the token permissions on the target repository",
-  404: "the target repository was not found or is not accessible with this token, check owner, repo and the token",
-  422: "GitHub rejected the request, check event-type and client-payload"
-};
-function describeError(error2) {
-  const status = error2?.status;
-  if (status) {
-    return `${API_ERRORS[status] ?? "GitHub API request failed"} (HTTP ${status})`;
-  }
-  return error2.message;
-}
-function parseBooleanInput(value, name) {
-  const normalized = value.trim().toLowerCase();
-  if (normalized === "") return false;
-  if (normalized === "true") return true;
-  if (normalized === "false") return false;
-  throw new Error(`${name} must be true or false`);
-}
+
+// src/index.js
 async function run() {
   try {
     const dryRun = parseBooleanInput(getInput("dry-run"), "dry-run");
@@ -24780,11 +24793,7 @@ async function run() {
       action_logger_default.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
       return;
     }
-    const token = getInput("github-token") || import_node_process.default.env.GITHUB_TOKEN;
-    if (!token) {
-      throw new Error("GitHub token is required: set the github-token input or the GITHUB_TOKEN environment variable");
-    }
-    const octokit = getOctokit(token);
+    const octokit = getOctokit(resolveToken(getInput("github-token")));
     const { status } = await octokit.rest.repos.createDispatchEvent({
       owner,
       repo,
