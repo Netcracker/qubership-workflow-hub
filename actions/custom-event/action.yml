@@ -28,6 +28,10 @@ inputs:
 outputs:
   status:
     description: "HTTP status returned by GitHub for the dispatch request. Not set in a dry run."
+  payload-size:
+    description: "Size in bytes (UTF-8) of the JSON payload that is sent, including the injected context. Also set in a dry run."
+  target:
+    description: "Target repository of the event as owner/repo. Also set in a dry run."
 runs:
   using: "node24"
   main: "dist/index.js"

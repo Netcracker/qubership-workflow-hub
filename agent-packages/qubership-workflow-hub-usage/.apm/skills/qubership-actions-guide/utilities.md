@@ -301,6 +301,8 @@ permissions:
 | Output | Description |
 | --- | --- |
 | `status` | HTTP status code — `204` on success; not set in a dry run |
+| `payload-size` | Size in bytes (UTF-8) of the payload that is sent, including the injected `context`; also set in a dry run and after a failed request; not in releases up to `v3.0.1` |
+| `target` | Target repository as `owner/repo`; also set in a dry run and after a failed request; not in releases up to `v3.0.1` |
 
 ### Receiving workflow pattern
 

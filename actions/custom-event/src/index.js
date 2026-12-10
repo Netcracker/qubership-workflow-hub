@@ -26,14 +26,20 @@ async function run() {
     const repo = core.getInput("repo") || defaultRepo;
 
     log.info(`Event name: ${eventType}`);
-    log.info(`Client payload size: ${Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
+    const payloadSize = Buffer.byteLength(JSON.stringify(clientPayload));
+    log.info(`Client payload size: ${payloadSize} bytes`);
     log.info(`Target repository: ${owner}/${repo}`);
     if (shouldInjectContext) {
       log.info("The run context is added to the payload under the context key");
     }
 
+    // Known before any request, so they are set in a dry run too and stay set if the request fails.
+    // "status" is different: it is only ever a real GitHub response.
+    core.setOutput("payload-size", payloadSize);
+    core.setOutput("target", `${owner}/${repo}`);
+
     if (dryRun) {
-      // No token, no client and no request: the "status" output is only ever a real GitHub response.
+      // No token, no client and no request.
       log.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
       return;
     }

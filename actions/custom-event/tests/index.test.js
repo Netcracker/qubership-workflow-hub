@@ -242,7 +242,7 @@ describe("custom-event", () => {
 
     expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
     expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("Resource not accessible by integration"));
-    expect(mockSetOutput).not.toHaveBeenCalled();
+    expect(mockSetOutput).not.toHaveBeenCalledWith("status", expect.anything());
     expect(mockLog.success).not.toHaveBeenCalled();
   });
 
@@ -346,7 +346,7 @@ describe("custom-event", () => {
     const expectNothingSent = () => {
       expect(mockGetOctokit).not.toHaveBeenCalled();
       expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
-      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalledWith("status", expect.anything());
       expect(mockLog.success).not.toHaveBeenCalled();
     };
 
@@ -472,7 +472,7 @@ describe("custom-event", () => {
       expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("GitHub token is required"));
       expect(mockGetOctokit).not.toHaveBeenCalled();
       expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
-      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalledWith("status", expect.anything());
       expect(mockLog.success).not.toHaveBeenCalled();
     });
   });
@@ -633,7 +633,7 @@ describe("custom-event", () => {
       expect(mockLog.info).toHaveBeenCalledWith(`Client payload size: ${bytes} bytes`);
       expect(mockGetOctokit).not.toHaveBeenCalled();
       expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
-      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalledWith("status", expect.anything());
       expect(mockLog.fail).not.toHaveBeenCalled();
       const logged = Object.values(mockLog)
         .flatMap((fn) => fn.mock.calls.flat())
@@ -641,6 +641,87 @@ describe("custom-event", () => {
       for (const secret of ["s3cr3t", "abc123", "octocat", "98765", "refs/heads/main"]) {
         expect(logged).not.toContain(secret);
       }
+    });
+  });
+
+  describe("payload-size and target outputs", () => {
+    const outputsOf = () => Object.fromEntries(mockSetOutput.mock.calls);
+
+    test("a real run sets both outputs together with the status", async () => {
+      await executeAction();
+
+      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "test-owner/test-repo", status: 204 });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("target uses the owner and repo inputs", async () => {
+      inputs.owner = "other-owner";
+      inputs.repo = "other-repo";
+
+      await executeAction();
+
+      expect(outputsOf().target).toBe("other-owner/other-repo");
+    });
+
+    test("payload-size counts multibyte characters in bytes and matches the log", async () => {
+      inputs["client-payload"] = '{"note":"значение"}';
+
+      await executeAction();
+
+      const bytes = Buffer.byteLength('{"note":"значение"}');
+      expect(bytes).toBeGreaterThan('{"note":"значение"}'.length);
+      expect(outputsOf()["payload-size"]).toBe(bytes);
+      expect(mockLog.info).toHaveBeenCalledWith(`Client payload size: ${bytes} bytes`);
+    });
+
+    test("payload-size includes the injected context", async () => {
+      inputs["inject-context"] = "true";
+
+      await executeAction();
+
+      const sent = mockCreateDispatchEvent.mock.calls[0][0].client_payload;
+      expect(outputsOf()["payload-size"]).toBe(Buffer.byteLength(JSON.stringify(sent)));
+      expect(sent.context).toBeDefined();
+    });
+
+    test("a dry run sets payload-size and target but not status", async () => {
+      inputs["dry-run"] = "true";
+      inputs.owner = "other-owner";
+
+      await executeAction();
+
+      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "other-owner/test-repo" });
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      { name: "invalid JSON", value: "{s3cr3t" },
+      { name: "a payload that is not an object", value: '["s3cr3t-value"]' },
+    ])("sets no output when the input is rejected: $name", async ({ value }) => {
+      inputs["client-payload"] = value;
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockSetOutput).not.toHaveBeenCalled();
+    });
+
+    test("keeps both outputs but not the status when the request fails", async () => {
+      mockCreateDispatchEvent.mockRejectedValue(Object.assign(new Error("denied"), { status: 403 }));
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "test-owner/test-repo" });
+    });
+
+    test("no output holds a value of the payload", async () => {
+      inputs["client-payload"] = '{"key":"s3cr3t-value"}';
+
+      await executeAction();
+
+      expect(JSON.stringify(mockSetOutput.mock.calls)).not.toContain("s3cr3t");
     });
   });
 });
