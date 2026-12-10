@@ -24710,6 +24710,28 @@ ${formatted}${COLORS.reset}`;
 };
 var action_logger_default = new Logger();
 
+// src/context.js
+var import_node_process = __toESM(require("node:process"), 1);
+var CONTEXT_KEY = "context";
+function injectContext(payload) {
+  if (Object.hasOwn(payload, CONTEXT_KEY)) {
+    throw new Error(`client-payload already has a "${CONTEXT_KEY}" property, which inject-context would overwrite`);
+  }
+  const { owner, repo } = context2.repo;
+  return {
+    ...payload,
+    [CONTEXT_KEY]: {
+      sha: context2.sha,
+      ref: context2.ref,
+      // A string, so that the receiver always gets the same type.
+      "run-id": import_node_process.default.env.GITHUB_RUN_ID ?? "",
+      actor: context2.actor,
+      // The sending repository, not the target one.
+      repository: `${owner}/${repo}`
+    }
+  };
+}
+
 // src/errors.js
 var API_ERRORS = {
   401: "GitHub rejected the token, check github-token",
@@ -24726,7 +24748,7 @@ function describeError(error2) {
 }
 
 // src/inputs.js
-var import_node_process = __toESM(require("node:process"), 1);
+var import_node_process2 = __toESM(require("node:process"), 1);
 function parseClientPayload(input) {
   try {
     return JSON.parse(input);
@@ -24742,7 +24764,7 @@ function parseBooleanInput(value, name) {
   throw new Error(`${name} must be true or false`);
 }
 function resolveToken(input) {
-  const token = input || import_node_process.default.env.GITHUB_TOKEN;
+  const token = input || import_node_process2.default.env.GITHUB_TOKEN;
   if (!token) {
     throw new Error("GitHub token is required: set the github-token input or the GITHUB_TOKEN environment variable");
   }
@@ -24761,14 +24783,17 @@ function validateEventType(eventType) {
     throw new Error(`event-type is ${length} characters long, GitHub allows at most ${MAX_EVENT_TYPE_LENGTH}`);
   }
 }
-function validateClientPayload(payload) {
+function validatePayloadIsObject(payload) {
   if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("client-payload must be a JSON object");
   }
+}
+function validatePayloadProperties(payload, { injected = false } = {}) {
   const properties = Object.keys(payload).length;
   if (properties > MAX_PAYLOAD_PROPERTIES) {
+    const counted = injected ? " including the injected context" : "";
     throw new Error(
-      `client-payload has ${properties} top-level properties, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
+      `client-payload has ${properties} top-level properties${counted}, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
     );
   }
 }
@@ -24777,17 +24802,23 @@ function validateClientPayload(payload) {
 async function run() {
   try {
     const dryRun = parseBooleanInput(getInput("dry-run"), "dry-run");
+    const shouldInjectContext = parseBooleanInput(getInput("inject-context"), "inject-context");
     const eventType = getInput("event-type", { required: true });
     const clientPayloadInput = getInput("client-payload") || "{}";
-    const clientPayload = parseClientPayload(clientPayloadInput);
+    const parsedPayload = parseClientPayload(clientPayloadInput);
     validateEventType(eventType);
-    validateClientPayload(clientPayload);
+    validatePayloadIsObject(parsedPayload);
+    const clientPayload = shouldInjectContext ? injectContext(parsedPayload) : parsedPayload;
+    validatePayloadProperties(clientPayload, { injected: shouldInjectContext });
     const { owner: defaultOwner, repo: defaultRepo } = context2.repo;
     const owner = getInput("owner") || defaultOwner;
     const repo = getInput("repo") || defaultRepo;
     action_logger_default.info(`Event name: ${eventType}`);
     action_logger_default.info(`Client payload size: ${import_node_buffer.Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
     action_logger_default.info(`Target repository: ${owner}/${repo}`);
+    if (shouldInjectContext) {
+      action_logger_default.info("The run context is added to the payload under the context key");
+    }
     if (dryRun) {
       action_logger_default.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
       return;

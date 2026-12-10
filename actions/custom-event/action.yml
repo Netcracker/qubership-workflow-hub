@@ -15,6 +15,10 @@ inputs:
     description: "When true, check the inputs and report the target without a token and without sending the event. Accepts true or false. The status output is not set."
     required: false
     default: "false"
+  inject-context:
+    description: "When true, add the sha, ref, run-id, actor and repository of the sending run to the payload under the context key. Fails if the payload already has a context property. Accepts true or false."
+    required: false
+    default: "false"
   owner:
     description: "Owner of the repository"
     required: false

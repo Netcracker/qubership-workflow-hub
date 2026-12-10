@@ -2,19 +2,24 @@ import { Buffer } from "node:buffer";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
 import log from "@qubership/action-logger";
+import { injectContext } from "./context.js";
 import { describeError } from "./errors.js";
 import { parseBooleanInput, parseClientPayload, resolveToken } from "./inputs.js";
-import { validateClientPayload, validateEventType } from "./validation.js";
+import { validateEventType, validatePayloadIsObject, validatePayloadProperties } from "./validation.js";
 
 async function run() {
   try {
     const dryRun = parseBooleanInput(core.getInput("dry-run"), "dry-run");
+    const shouldInjectContext = parseBooleanInput(core.getInput("inject-context"), "inject-context");
     const eventType = core.getInput("event-type", { required: true });
     const clientPayloadInput = core.getInput("client-payload") || "{}";
-    const clientPayload = parseClientPayload(clientPayloadInput);
+    const parsedPayload = parseClientPayload(clientPayloadInput);
 
     validateEventType(eventType);
-    validateClientPayload(clientPayload);
+    validatePayloadIsObject(parsedPayload);
+    // The limit applies to the payload that is sent, so it is checked after the context is added.
+    const clientPayload = shouldInjectContext ? injectContext(parsedPayload) : parsedPayload;
+    validatePayloadProperties(clientPayload, { injected: shouldInjectContext });
 
     const { owner: defaultOwner, repo: defaultRepo } = github.context.repo;
     const owner = core.getInput("owner") || defaultOwner;
@@ -23,6 +28,9 @@ async function run() {
     log.info(`Event name: ${eventType}`);
     log.info(`Client payload size: ${Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
     log.info(`Target repository: ${owner}/${repo}`);
+    if (shouldInjectContext) {
+      log.info("The run context is added to the payload under the context key");
+    }
 
     if (dryRun) {
       // No token, no client and no request: the "status" output is only ever a real GitHub response.

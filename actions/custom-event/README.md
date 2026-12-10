@@ -12,6 +12,8 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Validates the event type and the client payload before dispatch — fails fast on invalid JSON, a payload that
   is not an object, more than 10 top-level properties or an event type longer than 100 characters
 - Supports `dry-run: true` to check the inputs and the target without a token and without sending anything
+- Supports `inject-context: true` to add the sha, ref, run id, actor and repository of the sending run to the
+  payload under one `context` key
 - Outputs the HTTP status code returned by the GitHub API
 
 ---
@@ -26,6 +28,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
 | `dry-run`        | When `true`, check the inputs and report the target without a token and without sending the event. Accepts `true` or `false`.            | No       | `false` |
+| `inject-context` | When `true`, add the run context to the payload under the `context` key. Fails if the payload has a `context` property. `true`/`false`.  | No       | `false` |
 
 ---
 
@@ -141,6 +144,45 @@ The input is not part of `v3.0.1` and earlier releases; use a release published 
     client-payload: '{"version": "1.2.3"}'
     dry-run: true
 ```
+
+### Run context
+
+With `inject-context: true` the action adds one property, `context`, to the payload. It describes the workflow run
+that sends the event, so the receiving workflow can trace the event back to it:
+
+| Field        | Value                                                                    |
+| ------------ | ------------------------------------------------------------------------ |
+| `sha`        | The commit SHA of the sending run (`github.sha`)                         |
+| `ref`        | The branch or tag ref of the sending run (`github.ref`)                  |
+| `run-id`     | The run id as a string (`GITHUB_RUN_ID`)                                 |
+| `actor`      | The user that started the run (`github.actor`)                           |
+| `repository` | The sending repository as `owner/repo`, not the target repository        |
+
+The rules:
+
+- The check for an existing `context` runs only when the option is on. Then any existing `context` property, even
+  `null`, fails the action: it is never overwritten. With `false` or without the input, a `context` property of the
+  payload is sent as it is.
+- The injected property counts toward the limit of 10 top-level properties, which GitHub applies to the payload that
+  is sent. With the option on, 9 properties of your own pass and 10 are rejected; without it, 10 still pass.
+- In a dry run the context is added too, so the logged payload size is the size of what would be sent. Neither the
+  payload nor the context values are written to the log.
+
+`inject-context` accepts `true` or `false` in any letter case, and an empty value means `false`. Any other value
+fails the action.
+
+```yaml
+- name: Send the event with the run context
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+  with:
+    event-type: deploy-staging
+    client-payload: '{"version": "1.2.3"}'
+    inject-context: true
+```
+
+In the receiving workflow the fields are available as `github.event.client_payload.context.sha` and so on.
+
+The input is not part of `v3.0.1` and earlier releases; use a release published after `v3.0.1`.
 
 ### Token requirements
 
