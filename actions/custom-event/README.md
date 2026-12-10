@@ -167,6 +167,7 @@ The outputs are not part of `v3.0.1` and earlier releases; they appear in a rele
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
+    github-token: ${{ secrets.GITHUB_TOKEN }}
 
 - name: Report
   env:

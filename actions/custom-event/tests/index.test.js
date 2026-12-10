@@ -676,14 +676,12 @@ describe("custom-event", () => {
 
     test("payload-size includes the injected context", async () => {
       inputs["inject-context"] = "true";
-      process.env.GITHUB_RUN_ID = "98765";
 
       await executeAction();
 
       const sent = mockCreateDispatchEvent.mock.calls[0][0].client_payload;
       expect(outputsOf()["payload-size"]).toBe(Buffer.byteLength(JSON.stringify(sent)));
       expect(sent.context).toBeDefined();
-      delete process.env.GITHUB_RUN_ID;
     });
 
     test("a dry run sets payload-size and target but not status", async () => {
