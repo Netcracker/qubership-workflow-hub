@@ -11,6 +11,10 @@ inputs:
   github-token:
     description: "GitHub token used to create the dispatch event. Falls back to the GITHUB_TOKEN environment variable when not set."
     required: false
+  dry-run:
+    description: "When true, check the inputs and report the target without a token and without sending the event. Accepts true or false. The status output is not set."
+    required: false
+    default: "false"
   owner:
     description: "Owner of the repository"
     required: false
@@ -19,7 +23,7 @@ inputs:
     required: false
 outputs:
   status:
-    description: "Status of the dispatch request"
+    description: "HTTP status returned by GitHub for the dispatch request. Not set in a dry run."
 runs:
   using: "node24"
   main: "dist/index.js"

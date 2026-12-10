@@ -60,8 +60,19 @@ function describeError(error) {
   return error.message;
 }
 
+// Strict on purpose: a mistyped value must never be read as false, because that would turn a dry run
+// into a real dispatch. An empty value selects the default (false).
+function parseBooleanInput(value, name) {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "") return false;
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  throw new Error(`${name} must be true or false`);
+}
+
 async function run() {
   try {
+    const dryRun = parseBooleanInput(core.getInput("dry-run"), "dry-run");
     const eventType = core.getInput("event-type", { required: true });
     const clientPayloadInput = core.getInput("client-payload") || "{}";
     const clientPayload = parseClientPayload(clientPayloadInput);
@@ -69,8 +80,19 @@ async function run() {
     validateEventType(eventType);
     validateClientPayload(clientPayload);
 
+    const { owner: defaultOwner, repo: defaultRepo } = github.context.repo;
+    const owner = core.getInput("owner") || defaultOwner;
+    const repo = core.getInput("repo") || defaultRepo;
+
     log.info(`Event name: ${eventType}`);
     log.info(`Client payload size: ${Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
+    log.info(`Target repository: ${owner}/${repo}`);
+
+    if (dryRun) {
+      // No token, no client and no request: the "status" output is only ever a real GitHub response.
+      log.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
+      return;
+    }
 
     const token = core.getInput("github-token") || process.env.GITHUB_TOKEN;
     if (!token) {
@@ -78,10 +100,6 @@ async function run() {
     }
 
     const octokit = github.getOctokit(token);
-    const { owner: defaultOwner, repo: defaultRepo } = github.context.repo;
-    const owner = core.getInput('owner') || defaultOwner;
-    const repo = core.getInput('repo') || defaultRepo;
-    log.info(`Target repository: ${owner}/${repo}`);
 
     const { status } = await octokit.rest.repos.createDispatchEvent({
       owner,

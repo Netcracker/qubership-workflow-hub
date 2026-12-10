@@ -11,6 +11,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Supports cross-repository event dispatch via `owner` and `repo` inputs
 - Validates the event type and the client payload before dispatch — fails fast on invalid JSON, a payload that
   is not an object, more than 10 top-level properties or an event type longer than 100 characters
+- Supports `dry-run: true` to check the inputs and the target without a token and without sending anything
 - Outputs the HTTP status code returned by the GitHub API
 
 ---
@@ -24,14 +25,15 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | `github-token`   | GitHub token. Needs write access to repository contents (see Token requirements). Falls back to `GITHUB_TOKEN` if not set.               | No       | -       |
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
+| `dry-run`        | When `true`, check the inputs and report the target without a token and without sending the event. Accepts `true` or `false`.            | No       | `false` |
 
 ---
 
 ## 📌 Outputs
 
-| Name     | Description                                                                      |
-| -------- | -------------------------------------------------------------------------------- |
-| `status` | HTTP status code returned by the GitHub API dispatch request (`204` on success). |
+| Name     | Description                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------ |
+| `status` | HTTP status code returned by the GitHub API dispatch request (`204` on success). Not set in a dry run.       |
 
 ---
 
@@ -117,6 +119,28 @@ GitHub allows at most 10 top-level properties in `client_payload` and requires t
 64 KB (the workflow events reference gives 65 535 characters). See the
 [REST API reference](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event).
 The action checks the number of properties and does not check the size.
+
+### Dry run
+
+With `dry-run: true` the action reads and checks its inputs, works out the target repository and logs the event
+type, the target and the payload size. It does not need a token, does not create an API client and does not make any
+request, so no event is sent. The `status` output is not set in a dry run: it is only ever the status of a real
+GitHub response, so `204` always means that the event was sent.
+
+`dry-run` accepts `true` or `false` in any letter case, and an empty value means `false`. Any other value fails
+the action, so a typo never turns a dry run into a real dispatch. A dry run cannot detect problems that only GitHub
+can report, such as missing access to the target repository or a receiving workflow that does not exist.
+
+The input is not part of `v3.0.1` and earlier releases; use a release published after `v3.0.1`.
+
+```yaml
+- name: Check the event without sending it
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+  with:
+    event-type: deploy-staging
+    client-payload: '{"version": "1.2.3"}'
+    dry-run: true
+```
 
 ### Token requirements
 
