@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import process from "node:process";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
@@ -15,7 +16,12 @@ jest.unstable_mockModule("@actions/core", () => ({
 }));
 jest.unstable_mockModule("@actions/github", () => ({
   getOctokit: mockGetOctokit,
-  context: { repo: { owner: "test-owner", repo: "test-repo" } },
+  context: {
+    repo: { owner: "test-owner", repo: "test-repo" },
+    sha: "abc123",
+    ref: "refs/heads/main",
+    actor: "octocat",
+  },
 }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({
   default: mockLog,
@@ -468,6 +474,173 @@ describe("custom-event", () => {
       expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
       expect(mockSetOutput).not.toHaveBeenCalled();
       expect(mockLog.success).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("inject-context", () => {
+    const originalRunId = process.env.GITHUB_RUN_ID;
+    const expectedContext = {
+      sha: "abc123",
+      ref: "refs/heads/main",
+      "run-id": "98765",
+      actor: "octocat",
+      repository: "test-owner/test-repo",
+    };
+    const payloadWith = (count) =>
+      JSON.stringify(Object.fromEntries(Array.from({ length: count }, (_, i) => [`key${i}`, "s3cr3t-value"])));
+    const expectRejectedBeforeApi = (message) => {
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      process.env.GITHUB_RUN_ID = "98765";
+    });
+
+    afterEach(() => {
+      if (originalRunId === undefined) {
+        delete process.env.GITHUB_RUN_ID;
+      } else {
+        process.env.GITHUB_RUN_ID = originalRunId;
+      }
+    });
+
+    test.each([undefined, "", "false", "FALSE", " False "])(
+      "sends the payload unchanged when inject-context is %j",
+      async (value) => {
+        if (value !== undefined) inputs["inject-context"] = value;
+        inputs["client-payload"] = '{"key":"value","context":{"own":1}}';
+
+        await executeAction();
+
+        expect(mockCreateDispatchEvent).toHaveBeenCalledWith(
+          expect.objectContaining({ client_payload: { key: "value", context: { own: 1 } } })
+        );
+        expect(mockLog.fail).not.toHaveBeenCalled();
+      }
+    );
+
+    test.each(["true", "TRUE", " True "])("adds the run context when inject-context is %j", async (value) => {
+      inputs["inject-context"] = value;
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockCreateDispatchEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ client_payload: { key: "value", context: expectedContext } })
+      );
+      expect(typeof mockCreateDispatchEvent.mock.calls[0][0].client_payload.context["run-id"]).toBe("string");
+      expect(mockSetOutput).toHaveBeenCalledWith("status", 204);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("adds the context to an empty payload", async () => {
+      inputs["inject-context"] = "true";
+      inputs["client-payload"] = "";
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ client_payload: { context: expectedContext } })
+      );
+    });
+
+    test("reports the sending repository, not the target one", async () => {
+      inputs["inject-context"] = "true";
+      inputs.owner = "other-owner";
+      inputs.repo = "other-repo";
+
+      await executeAction();
+
+      const sent = mockCreateDispatchEvent.mock.calls[0][0];
+      expect(sent.owner).toBe("other-owner");
+      expect(sent.repo).toBe("other-repo");
+      expect(sent.client_payload.context.repository).toBe("test-owner/test-repo");
+    });
+
+    test.each(["yes", "ture", "1", "on", "tru e"])("fails on the invalid value %j before anything else", async (value) => {
+      inputs["inject-context"] = value;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("inject-context must be true or false");
+    });
+
+    test.each([
+      { name: "an object", value: '{"s3cr3t-key":1,"context":{"own":"s3cr3t-value"}}' },
+      { name: "null", value: '{"context":null}' },
+    ])("fails without overwriting when the payload already has context as $name", async ({ value }) => {
+      inputs["inject-context"] = "true";
+      inputs["client-payload"] = value;
+
+      await executeAction();
+
+      expectRejectedBeforeApi('client-payload already has a "context" property');
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("s3cr3t"));
+    });
+
+    test("checks that the payload is an object before adding the context", async () => {
+      inputs["inject-context"] = "true";
+      inputs["client-payload"] = '["s3cr3t-value"]';
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload must be a JSON object");
+    });
+
+    test("accepts 9 user properties, because the context makes the tenth", async () => {
+      inputs["inject-context"] = "true";
+      inputs["client-payload"] = payloadWith(9);
+
+      await executeAction();
+
+      const sent = mockCreateDispatchEvent.mock.calls[0][0].client_payload;
+      expect(Object.keys(sent)).toHaveLength(10);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("rejects 10 user properties and names the injected context", async () => {
+      inputs["inject-context"] = "true";
+      inputs["client-payload"] = payloadWith(10);
+
+      await executeAction();
+
+      expectRejectedBeforeApi("11 top-level properties including the injected context");
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("s3cr3t-value"));
+    });
+
+    test("still accepts 10 user properties without the option", async () => {
+      inputs["client-payload"] = payloadWith(10);
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("a dry run adds the context, reports the final size and sends nothing", async () => {
+      inputs["inject-context"] = "true";
+      inputs["dry-run"] = "true";
+      inputs["client-payload"] = '{"note":"s3cr3t-значение"}';
+
+      await executeAction();
+
+      const finalPayload = { note: "s3cr3t-значение", context: expectedContext };
+      const bytes = Buffer.byteLength(JSON.stringify(finalPayload));
+      expect(mockLog.info).toHaveBeenCalledWith(`Client payload size: ${bytes} bytes`);
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+      expect(mockLog.fail).not.toHaveBeenCalled();
+      const logged = Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+      for (const secret of ["s3cr3t", "abc123", "octocat", "98765", "refs/heads/main"]) {
+        expect(logged).not.toContain(secret);
+      }
     });
   });
 });

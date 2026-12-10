@@ -16,14 +16,19 @@ export function validateEventType(eventType) {
   }
 }
 
-export function validateClientPayload(payload) {
+export function validatePayloadIsObject(payload) {
   if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
     throw new Error("client-payload must be a JSON object");
   }
+}
+
+// Checked on the payload that is sent, so an injected "context" counts as one of the properties.
+export function validatePayloadProperties(payload, { injected = false } = {}) {
   const properties = Object.keys(payload).length;
   if (properties > MAX_PAYLOAD_PROPERTIES) {
+    const counted = injected ? " including the injected context" : "";
     throw new Error(
-      `client-payload has ${properties} top-level properties, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
+      `client-payload has ${properties} top-level properties${counted}, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
     );
   }
 }

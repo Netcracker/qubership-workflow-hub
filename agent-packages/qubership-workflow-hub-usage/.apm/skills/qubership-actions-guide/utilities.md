@@ -294,6 +294,7 @@ permissions:
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
 | `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail; not in releases up to `v3.0.1` |
+| `inject-context` | No | `false` | `true` adds `context` (`sha`, `ref`, `run-id` as a string, `actor`, `repository` of the sender) to the payload; fails if the payload already has `context`; counts toward the 10-property limit; `true` or `false` only; not in releases up to `v3.0.1` |
 
 ### Output
 
