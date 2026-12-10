@@ -14,7 +14,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Supports `dry-run: true` to check the inputs and the target without a token and without sending anything
 - Supports `inject-context: true` to add the sha, ref, run id, actor and repository of the sending run to the
   payload under one `context` key
-- Outputs the HTTP status code returned by the GitHub API
+- Outputs the HTTP status code returned by the GitHub API, the size of the payload and the target repository
 
 ---
 
@@ -34,9 +34,11 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 
 ## 📌 Outputs
 
-| Name     | Description                                                                                                  |
-| -------- | ------------------------------------------------------------------------------------------------------------ |
-| `status` | HTTP status code returned by the GitHub API dispatch request (`204` on success). Not set in a dry run.       |
+| Name           | Description                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `status`       | HTTP status code returned by the GitHub API dispatch request (`204` on success). Not set in a dry run.           |
+| `payload-size` | Size in bytes (UTF-8) of the JSON payload that is sent, including the injected `context`. Also set in a dry run. |
+| `target`       | Target repository as `owner/repo`, after the defaults of `owner` and `repo` are applied. Also set in a dry run.  |
 
 ---
 
@@ -143,6 +145,34 @@ The input is not part of `v3.0.1` and earlier releases; use a release published 
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
     dry-run: true
+```
+
+### Payload size and target outputs
+
+`payload-size` and `target` describe what the action is about to send. They are known before any request is made,
+so they are set in a real run and in a dry run, and they stay set when the request then fails. Do not read them as
+a sign of success: `status` is the only output that comes from a GitHub response, and it is not set in a dry run or
+after a failed request. If the inputs fail validation, no output is set.
+
+`payload-size` is the size of the JSON as the action serialises it, in bytes, the same number the log shows. It
+includes the injected `context`. GitHub measures the request body, so the number is an estimate of the payload and
+not a check of the size limit, which the action does not enforce. No output contains the payload or its values.
+
+The outputs are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
+
+```yaml
+- name: Send the event
+  id: dispatch
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  with:
+    event-type: deploy-staging
+    client-payload: '{"version": "1.2.3"}'
+
+- name: Report
+  env:
+    TARGET: ${{ steps.dispatch.outputs.target }}
+    SIZE: ${{ steps.dispatch.outputs.payload-size }}
+  run: echo "Sent ${SIZE} bytes to ${TARGET}"
 ```
 
 ### Run context

@@ -24814,11 +24814,14 @@ async function run() {
     const owner = getInput("owner") || defaultOwner;
     const repo = getInput("repo") || defaultRepo;
     action_logger_default.info(`Event name: ${eventType}`);
-    action_logger_default.info(`Client payload size: ${import_node_buffer.Buffer.byteLength(JSON.stringify(clientPayload))} bytes`);
+    const payloadSize = import_node_buffer.Buffer.byteLength(JSON.stringify(clientPayload));
+    action_logger_default.info(`Client payload size: ${payloadSize} bytes`);
     action_logger_default.info(`Target repository: ${owner}/${repo}`);
     if (shouldInjectContext) {
       action_logger_default.info("The run context is added to the payload under the context key");
     }
+    setOutput("payload-size", payloadSize);
+    setOutput("target", `${owner}/${repo}`);
     if (dryRun) {
       action_logger_default.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
       return;
