@@ -59,7 +59,7 @@ jobs:
     outputs:
       restricted: ${{ steps.check.outputs.restricted }}
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -157,7 +157,7 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10  # v6.0.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
 
@@ -236,7 +236,7 @@ jobs:
       contents: write
     steps:
       - name: Dispatch downstream workflow
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a  # v3.0.1
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
         with:
           event-type: run-integration-tests
           client-payload: '{"ref": "${{ github.sha }}"}'
@@ -250,7 +250,7 @@ jobs:
       actions: read
     steps:
       - name: Wait for integration tests
-        uses: netcracker/qubership-workflow-hub/actions/wait-for-workflow@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+        uses: netcracker/qubership-workflow-hub/actions/wait-for-workflow@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
         with:
           workflow: integration-tests.yml
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -289,25 +289,25 @@ permissions:
 | Input | Required | Default | Notes |
 | --- | --- | --- | --- |
 | `event-type` | Yes | — | Becomes `github.event.event_type` in the receiving workflow; 1 to 100 characters |
-| `github-token` | No | — | Falls back to the `GITHUB_TOKEN` env var if not set; fails before any API call if neither is set. Releases up to `v3.0.1` require the input, so pass it explicitly there |
+| `github-token` | No | — | Falls back to the `GITHUB_TOKEN` env var if not set; fails before any API call if neither is set |
 | `client-payload` | No | — | Must be a JSON object string with at most 10 top-level properties (GitHub also limits the total size, below 64 KB); available as `github.event.client_payload`; empty sends `{}`; cannot be combined with `payload-file` |
-| `payload-file` | No | — | Path of a JSON file inside the workspace (at most 64 KiB) whose object is the payload; keep a committed file in `.qubership/` (for example `.qubership/deploy-event.json`), there is no default path; links and `..` out of the workspace fail; cannot be combined with `client-payload`; not in releases up to `v3.0.1` |
-| `payload-vars` | No | — | Names of environment variables (comma, space or new line separated) added to the payload as string properties; an unset variable or a name already in the payload fails; never list secrets; not in releases up to `v3.0.1` |
+| `payload-file` | No | — | Path of a JSON file inside the workspace (at most 64 KiB) whose object is the payload; keep a committed file in `.qubership/` (for example `.qubership/deploy-event.json`), there is no default path; links and `..` out of the workspace fail; cannot be combined with `client-payload` |
+| `payload-vars` | No | — | Names of environment variables (comma, space or new line separated) added to the payload as string properties; an unset variable or a name already in the payload fails; never list secrets |
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
-| `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail; not in releases up to `v3.0.1` |
-| `inject-context` | No | `false` | `true` adds `context` (`sha`, `ref`, `run-id` as a string, `actor`, `repository` of the sender) to the payload; fails if the payload already has `context`; counts toward the 10-property limit; `true` or `false` only; not in releases up to `v3.0.1` |
-| `retries` | No | `0` | Repeats after no response, `429`, `500`, `502`, `503`, `504` or a `403` with `retry-after` or no requests left; waits as GitHub asks (`retry-after`, `x-ratelimit-reset`, 60 s for a bare `429`), at most 60 s; integer `0`-`5`; not after `401`, `404`, `422`; a repeat can deliver the event twice, so the receiver must tolerate a duplicate; not in releases up to `v3.0.1` |
-| `retry-delay` | No | `2` | Base pause in seconds, doubled per repeat, at most 60; integer `1`-`60`; honours a longer `retry-after`; not in releases up to `v3.0.1` |
+| `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail |
+| `inject-context` | No | `false` | `true` adds `context` (`sha`, `ref`, `run-id` as a string, `actor`, `repository` of the sender) to the payload; fails if the payload already has `context`; counts toward the 10-property limit; `true` or `false` only |
+| `retries` | No | `0` | Repeats after no response, `429`, `500`, `502`, `503`, `504` or a `403` with `retry-after` or no requests left; waits as GitHub asks (`retry-after`, `x-ratelimit-reset`, 60 s for a bare `429`), at most 60 s; integer `0`-`5`; not after `401`, `404`, `422`; a repeat can deliver the event twice, so the receiver must tolerate a duplicate |
+| `retry-delay` | No | `2` | Base pause in seconds, doubled per repeat, at most 60; integer `1`-`60`; honours a longer `retry-after` |
 
 ### Output
 
 | Output | Description |
 | --- | --- |
 | `status` | HTTP status code — `204` on success; not set in a dry run |
-| `payload-size` | Size in bytes (UTF-8) of the payload that is sent, including the injected `context`; also set in a dry run and after a failed request; not in releases up to `v3.0.1` |
-| `target` | Target repository as `owner/repo`; also set in a dry run and after a failed request; not in releases up to `v3.0.1` |
-| `attempts` | Number of requests that were sent, set after the last attempt even when it failed; not set in a dry run; not in releases up to `v3.0.1` |
+| `payload-size` | Size in bytes (UTF-8) of the payload that is sent, including the injected `context`; also set in a dry run and after a failed request |
+| `target` | Target repository as `owner/repo`; also set in a dry run and after a failed request |
+| `attempts` | Number of requests that were sent, set after the last attempt even when it failed; not set in a dry run |
 
 ### Receiving workflow pattern
 
@@ -332,7 +332,7 @@ jobs:
 ### Same-repo dispatch
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/custom-event@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a  # v3.0.1
+- uses: netcracker/qubership-workflow-hub/actions/custom-event@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3", "environment": "staging"}'
@@ -342,7 +342,7 @@ jobs:
 ### Cross-repo dispatch
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/custom-event@cdfcd0a8abd7ba80d7a04a4e9debfb4e24995f1a  # v3.0.1
+- uses: netcracker/qubership-workflow-hub/actions/custom-event@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -393,7 +393,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: netcracker/qubership-workflow-hub/actions/store-input-params@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+      - uses: netcracker/qubership-workflow-hub/actions/store-input-params@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
         with:
           input: ${{ toJSON(inputs) }}
 ```
@@ -405,7 +405,7 @@ Download in a downstream job:
     needs: store-params
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: input_params
       - name: Read params

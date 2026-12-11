@@ -186,7 +186,8 @@ The APM skill package for this repo lives at:
 agent-packages/qubership-workflow-hub-usage/.apm/skills/
 ```
 
-These are **not** the same as `.claude/skills/` — the three APM skills do not exist in `.claude/skills/`.
+These are the source of the three APM skills. `apm install` deploys copies of them into `.claude/skills/`
+(see `apm.lock.yaml`). Edit the package and regenerate the copies; never edit the copies by hand.
 
 ### Three-layer model
 

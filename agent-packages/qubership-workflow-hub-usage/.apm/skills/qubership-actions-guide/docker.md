@@ -129,6 +129,7 @@ tags: ${{ steps.metadata-release.outputs.result || steps.metadata-push.outputs.r
 - `ref` — the ref to render tags from; for release use `refs/tags/v${{ inputs.release }}`, for push use `${{ github.ref }}`
 - `default-template` — tag template (see *Tag strategy* above)
 - `extra-tags` — additional tags from `workflow_dispatch` input
+- `configuration-path` — optional path to a config file (default `./.github/metadata-action-config.yml`). To keep the tags per ref in one place, use the `rules` format in that file instead of templates in the workflow. Do not use the deprecated `branches-template`, `distribution-tag`, `default-tag` input and `dist-tag` output in new workflows; see the action README
 
 **`docker-action`:**
 

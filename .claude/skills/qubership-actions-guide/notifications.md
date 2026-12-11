@@ -50,7 +50,7 @@ Composite actions cannot read `secrets.*` or `vars.*` directly. Pass them via th
 block on the step; the fallback chain picks them up automatically.
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/email-action@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+- uses: netcracker/qubership-workflow-hub/actions/email-action@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
   env:
     EMAIL_SMTP_HOST: ${{ vars.EMAIL_SMTP_HOST }}
     EMAIL_SMTP_PORT: ${{ vars.EMAIL_SMTP_PORT }}
@@ -67,7 +67,7 @@ block on the step; the fallback chain picks them up automatically.
 ## HTML body pattern
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/email-action@cabbb90e9471163cfac84bd50ff0296b2803b44c  # v2.3.0
+- uses: netcracker/qubership-workflow-hub/actions/email-action@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
   env:
     EMAIL_SMTP_HOST: ${{ vars.EMAIL_SMTP_HOST }}
     EMAIL_FROM:      ${{ vars.EMAIL_FROM }}

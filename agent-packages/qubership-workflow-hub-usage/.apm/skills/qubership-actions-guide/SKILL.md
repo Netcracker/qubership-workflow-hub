@@ -19,7 +19,7 @@ the relevant supporting document:
 | Git tag, GitHub Release, release assets | `release.md` |
 | PR automation (assigners, commit messages) | `pr.md` |
 | CLA / DCO signing | `cla.md` |
-| Maven build, SNAPSHOT deploy, release | `maven.md` |
+| Maven build, SNAPSHOT deploy, release (single module or monorepo) | `maven.md` |
 | npm, Python publish | catalog below — no guide file needed |
 | Cleanup (container images, Maven packages) | `cleanup.md` |
 | Sync/copy files across paths and open a PR with the changes | `utilities.md` |
@@ -67,6 +67,7 @@ Ask only what is missing after inferring from context:
 | --- | --- |
 | `maven-release` | Maven artifact release with version bumping and GPG signing |
 | `maven-snapshot-deploy` | Build and deploy Maven SNAPSHOT to Central or GitHub Packages |
+| `maven-monorepo-release` | Release Maven components of a monorepo with independent versioning per component (no Maven Release Plugin) |
 | `poetry-publisher` | Build, test & publish Python package via Poetry to PyPI |
 
 ### Helm charts
@@ -125,7 +126,7 @@ Deprecated (do not use): `apm-packages-update` (use Renovate to update APM packa
 
 ## Pin table
 
-Use these exact SHAs in `uses:` lines. For SHA pinning rules see `qubership-workflow-conventions` → *Pinning*.
+Use the SHAs of third-party actions from the table below in `uses:` lines; resolve the SHA of `netcracker/qubership-workflow-hub` as described in its section. For SHA pinning rules see `qubership-workflow-conventions` → *Pinning*.
 Update this table manually when intentionally upgrading to a new release.
 
 ### netcracker/qubership-workflow-hub
@@ -134,7 +135,7 @@ Always resolve the latest release SHA dynamically:
 
 ```text
 1. WebFetch → https://api.github.com/repos/netcracker/qubership-workflow-hub/releases/latest
-   → extract .tag_name (e.g. v2.3.0)
+   → extract .tag_name (e.g. v3.1.0)
 2. WebFetch → https://api.github.com/repos/netcracker/qubership-workflow-hub/git/ref/tags/<tag_name>
    → extract .object.sha and .object.type
    - if .object.type == "commit" → use .object.sha directly
@@ -142,7 +143,7 @@ Always resolve the latest release SHA dynamically:
 3. Use that commit SHA in uses: lines. Never use .target_commitish — it is a branch name, not a SHA.
 ```
 
-If the GitHub API is unavailable, fall back to the last known SHA: `cabbb90e9471163cfac84bd50ff0296b2803b44c` (v2.3.0).
+If the GitHub API is unavailable, fall back to the last known SHA: `bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c` (v3.1.0).
 
 ```yaml
 uses: netcracker/qubership-workflow-hub/actions/docker-action@<resolved-sha>  # <resolved-tag>
@@ -152,12 +153,12 @@ uses: netcracker/qubership-workflow-hub/actions/docker-action@<resolved-sha>  # 
 
 | Repo | Latest tag | SHA |
 | --- | --- | --- |
-| `netcracker/release-drafter` | `v1.0.0` | `86f4276a3894b5af70480e826c32fe3648ac6a70` |
-| `actions/checkout` | `v6.0.3` | `df4cb1c069e1874edd31b4311f1884172cec0e10` |
-| `actions/upload-artifact` | `v7.0.1` | `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a` |
-| `actions/download-artifact` | `v8.0.1` | `3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c` |
-| `actions/setup-python` | `v6.2.0` | `a309ff8b426b58ec0e2a45f0f869d46889d02405` |
-| `actions/create-github-app-token` | `v3.2.0` | `bcd2ba49218906704ab6c1aa796996da409d3eb1` |
+| `netcracker/release-drafter` | `v1.0.1` | `130c08399304912ffe90e9604e4328f2fdcd7619` |
+| `actions/checkout` | `v7.0.1` | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/upload-artifact` | `v7.0.2` | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| `actions/download-artifact` | `v8.0.2` | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
+| `actions/setup-python` | `v7.1.0` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
+| `actions/create-github-app-token` | `v3.4.0` | `f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc` |
 
 When the catalog purpose line is not enough to write the `with:` block — fetch the action README. Never write inputs from memory.
 
