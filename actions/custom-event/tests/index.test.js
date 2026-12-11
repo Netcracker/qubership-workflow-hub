@@ -311,7 +311,7 @@ describe("custom-event", () => {
       { status: 500, hint: "GitHub API request failed" },
     ])("reports a fixed message instead of the API text for HTTP $status", async ({ status, hint }) => {
       mockCreateDispatchEvent.mockRejectedValue(
-        Object.assign(new Error("Server text with s3cr3t-value\nsecond line"), { status })
+        Object.assign(new Error("Server text with s3cr3t-value\nsecond line"), { status, response: { headers: {} } })
       );
 
       await executeAction();
@@ -1202,6 +1202,96 @@ describe("custom-event", () => {
         .flatMap((fn) => fn.mock.calls.flat())
         .join("\n");
       expect(logged).not.toContain("s3cr3t");
+    });
+
+    const networkError = () => Object.assign(new Error("connect ETIMEDOUT 140.82.112.5:443"), { status: 500 });
+
+    test("tells a network failure (status 500, no response) from an HTTP 500", async () => {
+      inputs.retries = "2";
+      mockCreateDispatchEvent
+        .mockRejectedValueOnce(networkError())
+        .mockRejectedValueOnce(apiError(500))
+        .mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Attempt 1 of 3 failed (no response), retrying in 2 s");
+      expect(mockLog.info).toHaveBeenCalledWith("Attempt 2 of 3 failed (HTTP 500), retrying in 4 s");
+    });
+
+    test("reports a final network failure as no response, not as an HTTP 500", async () => {
+      mockCreateDispatchEvent.mockRejectedValue(networkError());
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("no response from GitHub"));
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("HTTP 500"));
+    });
+
+    describe("rate limit without retry-after", () => {
+      const NOW_SECONDS = 1_700_000_000;
+      let nowSpy;
+
+      beforeEach(() => {
+        nowSpy = jest.spyOn(Date, "now").mockReturnValue(NOW_SECONDS * 1000);
+      });
+
+      afterEach(() => {
+        nowSpy.mockRestore();
+      });
+
+      test("waits at least a minute after a 429 that carries no header", async () => {
+        inputs.retries = "1";
+        mockCreateDispatchEvent.mockRejectedValueOnce(apiError(429, {})).mockResolvedValueOnce({ status: 204 });
+
+        await executeAction();
+
+        expect(pauses()).toEqual([60]);
+        expect(outputsOf()).toMatchObject({ status: 204, attempts: 2 });
+      });
+
+      test.each([403, 429])("waits until x-ratelimit-reset after a %s with no requests left", async (status) => {
+        inputs.retries = "1";
+        const headers = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW_SECONDS + 12) };
+        mockCreateDispatchEvent.mockRejectedValueOnce(apiError(status, headers)).mockResolvedValueOnce({ status: 204 });
+
+        await executeAction();
+
+        expect(pauses()).toEqual([12]);
+        expect(outputsOf()).toMatchObject({ status: 204, attempts: 2 });
+      });
+
+      test("uses the base pause when the reset is sooner than it", async () => {
+        inputs.retries = "1";
+        inputs["retry-delay"] = "20";
+        const headers = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW_SECONDS + 3) };
+        mockCreateDispatchEvent.mockRejectedValueOnce(apiError(403, headers)).mockResolvedValueOnce({ status: 204 });
+
+        await executeAction();
+
+        expect(pauses()).toEqual([20]);
+      });
+
+      test("stops repeating when the reset is more than 60 seconds away", async () => {
+        inputs.retries = "3";
+        const headers = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW_SECONDS + 600) };
+        mockCreateDispatchEvent.mockRejectedValue(apiError(403, headers));
+
+        await executeAction();
+
+        expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+        expect(mockSleep).not.toHaveBeenCalled();
+      });
+
+      test("does not repeat a 403 that still has requests left", async () => {
+        inputs.retries = "3";
+        mockCreateDispatchEvent.mockRejectedValue(apiError(403, { "x-ratelimit-remaining": "42" }));
+
+        await executeAction();
+
+        expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+        expect(mockSleep).not.toHaveBeenCalled();
+      });
     });
 
     test("reports a network error as no response", async () => {

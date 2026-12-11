@@ -25,7 +25,7 @@ inputs:
     required: false
     default: "false"
   retries:
-    description: "How many times to repeat the request after a temporary failure (network error, HTTP 429, 500, 502, 503, 504, or 403 with retry-after). An integer from 0 to 5. 0 means a single attempt. A repeat can deliver the event twice."
+    description: "How many times to repeat the request after a temporary failure (no response, HTTP 429, 500, 502, 503, 504, or 403 that says when to come back). An integer from 0 to 5. 0 means a single attempt. A repeat can deliver the event twice."
     required: false
     default: "0"
   retry-delay:

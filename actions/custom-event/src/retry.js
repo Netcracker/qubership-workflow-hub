@@ -1,38 +1,52 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { isNoResponse } from "./errors.js";
 
 export const MAX_RETRIES = 5;
 export const MAX_RETRY_DELAY = 60;
 
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 
-// Only the status and a header are read. The text of a response can quote the payload, so it never is.
-function retryAfterSeconds(error) {
-  const value = error?.response?.headers?.["retry-after"];
-  if (value === undefined || value === null) return null;
-  const text = String(value).trim();
-  return /^\d+$/.test(text) ? Number(text) : null;
+// Only the status and the headers are read. The text of a response can quote the payload, so it never is.
+function header(error, name) {
+  const value = error?.response?.headers?.[name];
+  return value === undefined || value === null ? null : String(value).trim();
+}
+
+// How long GitHub asks to wait, in seconds, or null when the failure is not a rate limit.
+// The order is the one of the GitHub documentation for exceeding a rate limit:
+// retry-after, then x-ratelimit-reset when x-ratelimit-remaining is 0, then at least a minute for a 429
+// that carries neither header.
+function rateLimitWait(error) {
+  const retryAfter = header(error, "retry-after");
+  if (retryAfter !== null && /^\d+$/.test(retryAfter)) return Number(retryAfter);
+  const remaining = header(error, "x-ratelimit-remaining");
+  const reset = header(error, "x-ratelimit-reset");
+  if (remaining === "0" && reset !== null && /^\d+$/.test(reset)) {
+    return Math.max(1, Number(reset) - Math.floor(Date.now() / 1000));
+  }
+  if (remaining === "0") return MAX_RETRY_DELAY;
+  return error?.status === 429 ? MAX_RETRY_DELAY : null;
 }
 
 // A failure is worth repeating when it can pass by itself: no response at all, a server error,
-// a rate limit, or a 403 that says when to come back (a secondary rate limit).
+// or a rate limit (a 429, or a 403 that says when to come back).
 export function isRetryable(error) {
-  const status = error?.status;
-  if (status === undefined || status === null) return true;
-  if (RETRY_STATUSES.has(status)) return true;
-  return status === 403 && retryAfterSeconds(error) !== null;
+  if (isNoResponse(error)) return true;
+  if (RETRY_STATUSES.has(error.status)) return true;
+  return error.status === 403 && rateLimitWait(error) !== null;
 }
 
 // The pause before repeat number "repeat" (1, 2, ...): delay * 2^(repeat - 1), at most MAX_RETRY_DELAY,
 // or the longer wait that GitHub asked for. Returns null when GitHub asks for more than the maximum.
 export function pauseSeconds(repeat, delaySeconds, error) {
   const backoff = Math.min(MAX_RETRY_DELAY, delaySeconds * 2 ** (repeat - 1));
-  const asked = retryAfterSeconds(error);
+  const asked = rateLimitWait(error);
   if (asked === null) return backoff;
   if (asked > MAX_RETRY_DELAY) return null;
   return Math.max(backoff, asked);
 }
 
-const describeFailure = (error) => (error?.status ? `HTTP ${error.status}` : "no response");
+const describeFailure = (error) => (isNoResponse(error) ? "no response" : `HTTP ${error.status}`);
 
 // Calls send() and repeats it after a retryable failure, at most "retries" times.
 // progress.attempts counts the requests that were sent, also when the last one fails.

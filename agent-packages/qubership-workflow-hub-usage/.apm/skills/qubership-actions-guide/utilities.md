@@ -297,7 +297,7 @@ permissions:
 | `repo` | No | current repo | Target repository name |
 | `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail; not in releases up to `v3.0.1` |
 | `inject-context` | No | `false` | `true` adds `context` (`sha`, `ref`, `run-id` as a string, `actor`, `repository` of the sender) to the payload; fails if the payload already has `context`; counts toward the 10-property limit; `true` or `false` only; not in releases up to `v3.0.1` |
-| `retries` | No | `0` | Repeats after a network error, `429`, `500`, `502`, `503`, `504` or a `403` with `retry-after`; integer `0`-`5`; not after `401`, `404`, `422`; a repeat can deliver the event twice, so the receiver must tolerate a duplicate; not in releases up to `v3.0.1` |
+| `retries` | No | `0` | Repeats after no response, `429`, `500`, `502`, `503`, `504` or a `403` with `retry-after` or no requests left; waits as GitHub asks (`retry-after`, `x-ratelimit-reset`, 60 s for a bare `429`), at most 60 s; integer `0`-`5`; not after `401`, `404`, `422`; a repeat can deliver the event twice, so the receiver must tolerate a duplicate; not in releases up to `v3.0.1` |
 | `retry-delay` | No | `2` | Base pause in seconds, doubled per repeat, at most 60; integer `1`-`60`; honours a longer `retry-after`; not in releases up to `v3.0.1` |
 
 ### Output

@@ -190,12 +190,15 @@ The inputs are not part of `v3.0.1` and earlier releases; they appear in a relea
 By default the request is sent once. With `retries` from `1` to `5` the action repeats it after a failure that
 can pass by itself, and waits between the attempts:
 
-- **Repeated:** no response at all (a network error), HTTP `500`, `502`, `503`, `504`, HTTP `429`, and HTTP `403`
-  that carries a `retry-after` header (a secondary rate limit).
+- **Repeated:** no response at all (a network error; the log says "no response", not HTTP 500), HTTP `500`, `502`,
+  `503`, `504`, HTTP `429`, and HTTP `403` that says when to come back (a `retry-after` header, or no requests left
+  in `x-ratelimit-remaining`).
 - **Not repeated:** `401`, `404`, `422` and a plain `403`. Repeating cannot help there, so the action fails at once.
-- **Pause:** `retry-delay * 2^(n-1)` seconds before repeat number `n`, at most 60 seconds. When GitHub sends
-  `retry-after` and it is longer, that wait is used. If it asks for more than 60 seconds, the action stops repeating
-  and fails.
+- **Pause:** `retry-delay * 2^(n-1)` seconds before repeat number `n`, at most 60 seconds. When GitHub says how long
+  to wait and it is longer, that wait is used: `retry-after`, or the time until `x-ratelimit-reset` when no requests
+  are left. A `429` with neither header waits 60 seconds, as the
+  [GitHub documentation](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
+  advises. If GitHub asks for more than 60 seconds, the action stops repeating and fails.
 - **Bound:** at most 5 repeats of at most 60 seconds each, so the pauses add up to at most 5 minutes. A job with a
   short `timeout-minutes` must allow for it.
 - **Log:** each repeat shows the attempt, the HTTP status (or "no response") and the pause. The text of a response
@@ -207,8 +210,8 @@ can pass by itself, and waits between the attempts:
   nothing but still checks both inputs.
 
 > **Warning:** a dispatch is not idempotent. After a `5xx` or a lost connection the event may already have been
-> created, so a repeat can deliver it twice. Retries make delivery at-least-once: the receiving workflow must
-> tolerate a duplicate event.
+> created, and the action cannot tell. A repeat can therefore deliver the event twice, so the receiving workflow must
+> tolerate a duplicate event. The action does not promise how many times an event is delivered.
 
 The inputs and the output are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
 
