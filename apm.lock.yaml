@@ -1,5 +1,5 @@
 lockfile_version: '1'
-generated_at: '2026-12-11T11:41:24.939423+00:00'
+generated_at: '2026-12-11T11:45:43.432128+00:00'
 apm_version: 0.20.0
 dependencies:
 - repo_url: Netcracker/qubership-ai-packages
@@ -44,7 +44,7 @@ dependencies:
   deployed_file_hashes:
     .claude/rules/qubership-workflow-hub-usage.md: sha256:2a972c3b785eebeb533d44ea91ede95c40b9121ee4db18dff10900e592938803
     .claude/skills/qubership-actions-guide/SKILL.md: sha256:eb91f59cad3a3be1111d5408ebe4688bdf94eb12a65833395fd4fee4381a4e73
-    .claude/skills/qubership-actions-guide/cla.md: sha256:faabd14ff027959556be12a23278988c05c7e713454844519a9425086378e2c8
+    .claude/skills/qubership-actions-guide/cla.md: sha256:913e1a73fa6332d638c206f510b9bbc618c3f76a4fbab7498269d0d105963e32
     .claude/skills/qubership-actions-guide/cleanup.md: sha256:4429d347df8ef1f86ec74ad21cb6870339dcda018826dd78dda31b8c9e64c264
     .claude/skills/qubership-actions-guide/docker.md: sha256:fa17581b61f3d0df4f92fb76730f4e3443f76cde27444c69c0fafc4c24092e23
     .claude/skills/qubership-actions-guide/helm.md: sha256:2ea93804c4b487ead21619bd17858d9576f71e1def26531548f4ff1d22a00824

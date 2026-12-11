@@ -34,7 +34,10 @@ on:
 
 **Trigger must be `pull_request_target`** — CLA requires write permissions on fork PRs, which `pull_request` does not provide. Security here is a combination of three factors: (1) `pull_request_target` runs in the base repo context without checking out PR head code, (2) the action does not execute untrusted code from the PR, (3) signature recording only happens when the comment matches the signing phrase. Do not add `actions/checkout` with the PR head ref in this workflow.
 
-**Actions event policy (public repositories).** GitHub adds a default Actions event policy that blocks workflows triggered by `pull_request_target` in public repositories that have no policy of their own; GitHub plans to enforce it from 2026-12-02. A blocked CLA run ends with `startup_failure` and the pull request gets no CLA check. Tell the user to add an explicit event policy under **Settings → Actions → Policies** that targets the CLA workflow file and allows `pull_request_target` and `issue_comment`. **Restrict events** is an allowlist, so list every event the workflow uses. Details: [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target).
+**Actions event policy (public repositories).** GitHub adds a default Actions event policy that blocks workflows triggered by `pull_request_target` in public repositories that have no policy of their own; GitHub plans to enforce it from 2026-12-02. A blocked CLA run ends with `startup_failure` and the pull request gets no CLA check.
+Tell the user to add an explicit event policy under **Settings → Actions → Policies** that targets the CLA workflow file
+and allows `pull_request_target` and `issue_comment`.
+**Restrict events** is an allowlist, so list every event the workflow uses. Details: [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target).
 
 ---
 
