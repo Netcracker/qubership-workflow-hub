@@ -290,7 +290,9 @@ permissions:
 | --- | --- | --- | --- |
 | `event-type` | Yes | — | Becomes `github.event.event_type` in the receiving workflow; 1 to 100 characters |
 | `github-token` | No | — | Falls back to the `GITHUB_TOKEN` env var if not set; fails before any API call if neither is set. Releases up to `v3.0.1` require the input, so pass it explicitly there |
-| `client-payload` | No | `{}` | Must be a JSON object string with at most 10 top-level properties (GitHub also limits the total size, below 64 KB); available as `github.event.client_payload` |
+| `client-payload` | No | — | Must be a JSON object string with at most 10 top-level properties (GitHub also limits the total size, below 64 KB); available as `github.event.client_payload`; empty sends `{}`; cannot be combined with `payload-file` |
+| `payload-file` | No | — | Path of a JSON file inside the workspace (at most 64 KiB) whose object is the payload; links and `..` out of the workspace fail; cannot be combined with `client-payload`; not in releases up to `v3.0.1` |
+| `payload-vars` | No | — | Names of environment variables (comma, space or new line separated) added to the payload as string properties; an unset variable or a name already in the payload fails; never list secrets; not in releases up to `v3.0.1` |
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
 | `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail; not in releases up to `v3.0.1` |

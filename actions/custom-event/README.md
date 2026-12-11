@@ -12,6 +12,8 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Validates the event type and the client payload before dispatch — fails fast on invalid JSON, a payload that
   is not an object, more than 10 top-level properties or an event type longer than 100 characters
 - Supports `dry-run: true` to check the inputs and the target without a token and without sending anything
+- Builds the payload from `client-payload`, from a JSON file (`payload-file`) and from environment variables
+  (`payload-vars`)
 - Supports `inject-context: true` to add the sha, ref, run id, actor and repository of the sending run to the
   payload under one `context` key
 - Outputs the HTTP status code returned by the GitHub API, the size of the payload and the target repository
@@ -20,15 +22,17 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 
 ## 📌 Inputs
 
-| Name             | Description                                                                                                                              | Required | Default |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| `event-type`     | The type of the custom event, 1 to 100 characters. Used as the `event_type` field in the dispatch request.                               | Yes      | -       |
-| `client-payload` | JSON object, at most 10 top-level properties. Received as `github.event.client_payload` in the target workflow.                          | No       | `{}`    |
-| `github-token`   | GitHub token. Needs write access to repository contents (see Token requirements). Falls back to `GITHUB_TOKEN` if not set.               | No       | -       |
-| `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                         | No       | -       |
-| `repo`           | Name of the target repository. Defaults to the current repository name.                                                                  | No       | -       |
-| `dry-run`        | When `true`, check the inputs and report the target without a token and without sending the event. Accepts `true` or `false`.            | No       | `false` |
-| `inject-context` | When `true`, add the run context to the payload under the `context` key. Fails if the payload has a `context` property. `true`/`false`.  | No       | `false` |
+| Name             | Description                                                                                                                                                                        | Required | Default |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| `event-type`     | The type of the custom event, 1 to 100 characters. Used as the `event_type` field in the dispatch request.                                                                         | Yes      | -       |
+| `client-payload` | JSON object, at most 10 top-level properties. Received as `github.event.client_payload` in the target workflow. An empty value sends `{}`. Cannot be combined with `payload-file`. | No       | -       |
+| `payload-file`   | Path of a JSON file inside the workspace, at most 64 KiB. Its object is sent as the payload. Cannot be combined with `client-payload`.                                             | No       | -       |
+| `payload-vars`   | Names of environment variables, separated by commas, spaces or new lines, added to the payload as top-level properties (string values). Never list secrets.                        | No       | -       |
+| `github-token`   | GitHub token. Needs write access to repository contents (see Token requirements). Falls back to `GITHUB_TOKEN` if not set.                                                         | No       | -       |
+| `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                                                                   | No       | -       |
+| `repo`           | Name of the target repository. Defaults to the current repository name.                                                                                                            | No       | -       |
+| `dry-run`        | When `true`, check the inputs and report the target without a token and without sending the event. Accepts `true` or `false`.                                                      | No       | `false` |
+| `inject-context` | When `true`, add the run context to the payload under the `context` key. Fails if the payload has a `context` property. `true`/`false`.                                            | No       | `false` |
 
 ---
 
@@ -124,6 +128,52 @@ GitHub allows at most 10 top-level properties in `client_payload` and requires t
 64 KB (the workflow events reference gives 65 535 characters). See the
 [REST API reference](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event).
 The action checks the number of properties and does not check the size.
+
+### Payload from a file and from variables
+
+`payload-file` is the path of a JSON file, relative to the workspace, whose object becomes the payload. This is
+convenient when an earlier step writes the payload, so it does not have to be quoted inside the YAML:
+
+- The file must contain a JSON object and be at most 64 KiB. The limit only keeps the action from reading a huge
+  file; it is not a check of the size limit of GitHub.
+- The path, with links resolved, must stay inside the workspace. A path with `..`, an absolute path outside the
+  workspace and a link that leaves it fail the action.
+- A missing file, a directory, invalid JSON and a value that is not an object fail the action with a fixed message.
+  The messages never quote the content of the file.
+- `payload-file` and `client-payload` cannot be set together; set only one of them. When neither is set, the
+  payload is `{}`.
+
+`payload-vars` lists the names of environment variables, separated by commas, spaces or new lines. Each one is added
+to the payload as a top-level property with the value of the variable as a string:
+
+- A name must match `[A-Za-z_][A-Za-z0-9_]*`. A variable that is not set fails the action; an empty value is allowed.
+- A name that is already a property of the payload fails the action; nothing is overwritten.
+- The values are never logged.
+
+The payload is built in a fixed order: `client-payload` or `payload-file`, then `payload-vars`, then the `context`
+of `inject-context`. The limit of 10 top-level properties and the `payload-size` output apply to the final payload,
+and the error message says which source made the limit overflow. A dry run reads the file and the variables too,
+so it reports the real size and fails on the same errors.
+
+> **Warning:** the payload is delivered to the receiving workflow and is visible in its event. Do not list a
+> variable that holds a secret in `payload-vars`, even when the workflow exposes the secret as a variable.
+
+The inputs are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
+
+```yaml
+- name: Write the payload
+  run: echo '{"version": "1.2.3"}' > payload.json
+
+- name: Send the event
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  env:
+    ENVIRONMENT: staging
+  with:
+    event-type: deploy-staging
+    payload-file: payload.json
+    payload-vars: ENVIRONMENT
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+```
 
 ### Dry run
 

@@ -22,11 +22,14 @@ export function validatePayloadIsObject(payload) {
   }
 }
 
-// Checked on the payload that is sent, so an injected "context" counts as one of the properties.
-export function validatePayloadProperties(payload, { injected = false } = {}) {
+// Checked on the payload that is sent, so the properties added by payload-vars and the injected "context" count.
+export function validatePayloadProperties(payload, { addedByVars = false, injected = false } = {}) {
   const properties = Object.keys(payload).length;
   if (properties > MAX_PAYLOAD_PROPERTIES) {
-    const counted = injected ? " including the injected context" : "";
+    const parts = [];
+    if (addedByVars) parts.push("the properties added by payload-vars");
+    if (injected) parts.push("the injected context");
+    const counted = parts.length > 0 ? ` including ${parts.join(" and ")}` : "";
     throw new Error(
       `client-payload has ${properties} top-level properties${counted}, GitHub allows at most ${MAX_PAYLOAD_PROPERTIES}`
     );
