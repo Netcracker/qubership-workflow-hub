@@ -24763,6 +24763,15 @@ function parseBooleanInput(value, name) {
   if (normalized === "false") return false;
   throw new Error(`${name} must be true or false`);
 }
+function parseIntegerInput(value, name, { min, max, fallback }) {
+  const text = value.trim();
+  if (text === "") return fallback;
+  const number = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+  if (!(number >= min && number <= max)) {
+    throw new Error(`${name} must be an integer from ${min} to ${max}`);
+  }
+  return number;
+}
 function resolveToken(input) {
   const token = input || import_node_process2.default.env.GITHUB_TOKEN;
   if (!token) {
@@ -24883,6 +24892,50 @@ function addPayloadVars(payload, names, env = import_node_process3.default.env) 
   return { ...payload, ...Object.fromEntries(added) };
 }
 
+// src/retry.js
+var import_promises = require("node:timers/promises");
+var MAX_RETRIES = 5;
+var MAX_RETRY_DELAY = 60;
+var RETRY_STATUSES = /* @__PURE__ */ new Set([429, 500, 502, 503, 504]);
+function retryAfterSeconds(error2) {
+  const value = error2?.response?.headers?.["retry-after"];
+  if (value === void 0 || value === null) return null;
+  const text = String(value).trim();
+  return /^\d+$/.test(text) ? Number(text) : null;
+}
+function isRetryable(error2) {
+  const status = error2?.status;
+  if (status === void 0 || status === null) return true;
+  if (RETRY_STATUSES.has(status)) return true;
+  return status === 403 && retryAfterSeconds(error2) !== null;
+}
+function pauseSeconds(repeat, delaySeconds, error2) {
+  const backoff = Math.min(MAX_RETRY_DELAY, delaySeconds * 2 ** (repeat - 1));
+  const asked = retryAfterSeconds(error2);
+  if (asked === null) return backoff;
+  if (asked > MAX_RETRY_DELAY) return null;
+  return Math.max(backoff, asked);
+}
+var describeFailure = (error2) => error2?.status ? `HTTP ${error2.status}` : "no response";
+async function sendWithRetry(send, { retries, delaySeconds, log, progress, wait = import_promises.setTimeout }) {
+  for (let attempt = 1; ; attempt += 1) {
+    progress.attempts = attempt;
+    try {
+      return await send();
+    } catch (error2) {
+      const pause = attempt <= retries && isRetryable(error2) ? pauseSeconds(attempt, delaySeconds, error2) : null;
+      if (pause === null) {
+        if (retries > 0) {
+          log.info(`Giving up after ${attempt} attempt${attempt === 1 ? "" : "s"}`);
+        }
+        throw error2;
+      }
+      log.info(`Attempt ${attempt} of ${retries + 1} failed (${describeFailure(error2)}), retrying in ${pause} s`);
+      await wait(pause * 1e3);
+    }
+  }
+}
+
 // src/validation.js
 var MAX_EVENT_TYPE_LENGTH = 100;
 var MAX_PAYLOAD_PROPERTIES = 10;
@@ -24918,6 +24971,12 @@ async function run() {
   try {
     const dryRun = parseBooleanInput(getInput("dry-run"), "dry-run");
     const shouldInjectContext = parseBooleanInput(getInput("inject-context"), "inject-context");
+    const retries = parseIntegerInput(getInput("retries"), "retries", { min: 0, max: MAX_RETRIES, fallback: 0 });
+    const retryDelay = parseIntegerInput(getInput("retry-delay"), "retry-delay", {
+      min: 1,
+      max: MAX_RETRY_DELAY,
+      fallback: 2
+    });
     const clientPayloadInput = getInput("client-payload");
     const payloadFile = getInput("payload-file");
     if (clientPayloadInput && payloadFile) {
@@ -24948,14 +25007,22 @@ async function run() {
       return;
     }
     const octokit = getOctokit(resolveToken(getInput("github-token")));
-    const { status } = await octokit.rest.repos.createDispatchEvent({
-      owner,
-      repo,
-      event_type: eventType,
-      client_payload: clientPayload
-    });
-    action_logger_default.success(`\u2705 Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
-    setOutput("status", status);
+    const progress = { attempts: 0 };
+    try {
+      const { status } = await sendWithRetry(
+        () => octokit.rest.repos.createDispatchEvent({
+          owner,
+          repo,
+          event_type: eventType,
+          client_payload: clientPayload
+        }),
+        { retries, delaySeconds: retryDelay, log: action_logger_default, progress }
+      );
+      action_logger_default.success(`\u2705 Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
+      setOutput("status", status);
+    } finally {
+      setOutput("attempts", progress.attempts);
+    }
   } catch (error2) {
     action_logger_default.fail(`\u2757 Action failed with error: ${describeError(error2)}`);
   }

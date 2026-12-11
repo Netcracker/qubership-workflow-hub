@@ -27,6 +27,8 @@ jest.unstable_mockModule("@actions/github", () => ({
     actor: "octocat",
   },
 }));
+const mockSleep = jest.fn();
+jest.unstable_mockModule("node:timers/promises", () => ({ setTimeout: mockSleep }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({
   default: mockLog,
 }));
@@ -66,6 +68,7 @@ describe("custom-event", () => {
       rest: { repos: { createDispatchEvent: mockCreateDispatchEvent } },
     });
     mockCreateDispatchEvent.mockResolvedValue({ status: 204 });
+    mockSleep.mockResolvedValue(undefined);
   });
 
   test("dispatches once with the configured token and payload and publishes the status", async () => {
@@ -654,7 +657,7 @@ describe("custom-event", () => {
     test("a real run sets both outputs together with the status", async () => {
       await executeAction();
 
-      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "test-owner/test-repo", status: 204 });
+      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "test-owner/test-repo", status: 204, attempts: 1 });
       expect(mockLog.fail).not.toHaveBeenCalled();
     });
 
@@ -717,7 +720,7 @@ describe("custom-event", () => {
       await executeAction();
 
       expect(mockLog.fail).toHaveBeenCalledTimes(1);
-      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "test-owner/test-repo" });
+      expect(outputsOf()).toEqual({ "payload-size": Buffer.byteLength('{"key":"value"}'), target: "test-owner/test-repo", attempts: 1 });
     });
 
     test("no output holds a value of the payload", async () => {
@@ -1073,6 +1076,189 @@ describe("custom-event", () => {
       await executeAction();
 
       expectRejectedBeforeApi("payload-file was not found or is not readable");
+    });
+  });
+
+  describe("retry", () => {
+    const apiError = (status, headers) => Object.assign(new Error("s3cr3t-response-text"), { status, response: { headers } });
+    const outputsOf = () => Object.fromEntries(mockSetOutput.mock.calls);
+    const pauses = () => mockSleep.mock.calls.map(([ms]) => ms / 1000);
+    const expectRejectedBeforeApi = (message) => {
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+    };
+
+    test("makes a single attempt by default, also after a retryable failure", async () => {
+      mockCreateDispatchEvent.mockRejectedValue(apiError(503));
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockSleep).not.toHaveBeenCalled();
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("(HTTP 503)"));
+      expect(outputsOf().attempts).toBe(1);
+    });
+
+    test.each([
+      { name: "a network error", error: new Error("fetch failed") },
+      { name: "HTTP 500", error: apiError(500) },
+      { name: "HTTP 502", error: apiError(502) },
+      { name: "HTTP 503", error: apiError(503) },
+      { name: "HTTP 504", error: apiError(504) },
+      { name: "HTTP 429", error: apiError(429) },
+      { name: "HTTP 403 with retry-after", error: apiError(403, { "retry-after": "3" }) },
+    ])("repeats after $name and reports the success", async ({ error }) => {
+      inputs.retries = "2";
+      mockCreateDispatchEvent.mockRejectedValueOnce(error).mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(2);
+      expect(mockSleep).toHaveBeenCalledTimes(1);
+      expect(outputsOf()).toMatchObject({ status: 204, attempts: 2 });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+      expect(mockLog.success).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      { name: "HTTP 401", error: apiError(401) },
+      { name: "HTTP 404", error: apiError(404) },
+      { name: "HTTP 422", error: apiError(422) },
+      { name: "a plain HTTP 403", error: apiError(403, {}) },
+    ])("does not repeat after $name", async ({ error }) => {
+      inputs.retries = "3";
+      mockCreateDispatchEvent.mockRejectedValue(error);
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockSleep).not.toHaveBeenCalled();
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(outputsOf()).toMatchObject({ attempts: 1 });
+      expect(outputsOf().status).toBeUndefined();
+    });
+
+    test("doubles the pause and caps it at 60 seconds", async () => {
+      inputs.retries = "5";
+      inputs["retry-delay"] = "10";
+      mockCreateDispatchEvent.mockRejectedValue(apiError(503));
+
+      await executeAction();
+
+      expect(pauses()).toEqual([10, 20, 40, 60, 60]);
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(6);
+      expect(outputsOf()).toMatchObject({ attempts: 6 });
+      expect(outputsOf().status).toBeUndefined();
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("(HTTP 503)"));
+      expect(mockLog.info).toHaveBeenCalledWith("Giving up after 6 attempts");
+    });
+
+    test("uses the default pause of 2 seconds", async () => {
+      inputs.retries = "2";
+      mockCreateDispatchEvent.mockRejectedValue(apiError(500));
+
+      await executeAction();
+
+      expect(pauses()).toEqual([2, 4]);
+    });
+
+    test("honours a longer retry-after and ignores a shorter one", async () => {
+      inputs.retries = "2";
+      inputs["retry-delay"] = "5";
+      mockCreateDispatchEvent
+        .mockRejectedValueOnce(apiError(429, { "retry-after": "30" }))
+        .mockRejectedValueOnce(apiError(429, { "retry-after": "1" }))
+        .mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(pauses()).toEqual([30, 10]);
+      expect(outputsOf()).toMatchObject({ status: 204, attempts: 3 });
+    });
+
+    test("stops repeating when retry-after is longer than 60 seconds", async () => {
+      inputs.retries = "3";
+      mockCreateDispatchEvent.mockRejectedValue(apiError(429, { "retry-after": "61" }));
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockSleep).not.toHaveBeenCalled();
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("(HTTP 429)"));
+    });
+
+    test("logs the attempt, the status and the pause, never the response text or the payload", async () => {
+      inputs.retries = "1";
+      inputs["client-payload"] = '{"note":"s3cr3t-value"}';
+      mockCreateDispatchEvent.mockRejectedValueOnce(apiError(502)).mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Attempt 1 of 2 failed (HTTP 502), retrying in 2 s");
+      const logged = Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+      expect(logged).not.toContain("s3cr3t");
+    });
+
+    test("reports a network error as no response", async () => {
+      inputs.retries = "1";
+      mockCreateDispatchEvent.mockRejectedValueOnce(new Error("fetch failed")).mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(mockLog.info).toHaveBeenCalledWith("Attempt 1 of 2 failed (no response), retrying in 2 s");
+    });
+
+    test.each([
+      { name: "retries", value: "6" },
+      { name: "retries", value: "-1" },
+      { name: "retries", value: "1.5" },
+      { name: "retries", value: "two" },
+      { name: "retry-delay", value: "0" },
+      { name: "retry-delay", value: "61" },
+      { name: "retry-delay", value: "x" },
+    ])("fails on $name $value before anything else", async ({ name, value }) => {
+      inputs[name] = value;
+
+      await executeAction();
+
+      expectRejectedBeforeApi(`${name} must be an integer from`);
+    });
+
+    test("a dry run sends and repeats nothing and does not set attempts", async () => {
+      inputs["dry-run"] = "true";
+      inputs.retries = "3";
+
+      await executeAction();
+
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSleep).not.toHaveBeenCalled();
+      expect(outputsOf().attempts).toBeUndefined();
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("a dry run still checks the retry inputs", async () => {
+      inputs["dry-run"] = "true";
+      inputs.retries = "9";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("retries must be an integer from 0 to 5");
+    });
+
+    test("does not set attempts when the token is missing", async () => {
+      inputs["github-token"] = "";
+      inputs.retries = "2";
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("GitHub token is required"));
+      expect(outputsOf().attempts).toBeUndefined();
     });
   });
 });

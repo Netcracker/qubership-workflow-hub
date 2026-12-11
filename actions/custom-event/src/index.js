@@ -4,15 +4,22 @@ import * as github from "@actions/github";
 import log from "@qubership/action-logger";
 import { injectContext } from "./context.js";
 import { describeError } from "./errors.js";
-import { parseBooleanInput, parseClientPayload, resolveToken } from "./inputs.js";
+import { parseBooleanInput, parseClientPayload, parseIntegerInput, resolveToken } from "./inputs.js";
 import { addPayloadVars, loadPayloadFile, parseVarNames } from "./payload.js";
+import { MAX_RETRIES, MAX_RETRY_DELAY, sendWithRetry } from "./retry.js";
 import { validateEventType, validatePayloadIsObject, validatePayloadProperties } from "./validation.js";
 
 async function run() {
   try {
     const dryRun = parseBooleanInput(core.getInput("dry-run"), "dry-run");
     const shouldInjectContext = parseBooleanInput(core.getInput("inject-context"), "inject-context");
-    // Right after the boolean inputs, so that no other problem hides the conflict of the two payload sources.
+    const retries = parseIntegerInput(core.getInput("retries"), "retries", { min: 0, max: MAX_RETRIES, fallback: 0 });
+    const retryDelay = parseIntegerInput(core.getInput("retry-delay"), "retry-delay", {
+      min: 1,
+      max: MAX_RETRY_DELAY,
+      fallback: 2,
+    });
+    // Right after the boolean and number inputs, so that no other problem hides the conflict of the two payload sources.
     const clientPayloadInput = core.getInput("client-payload");
     const payloadFile = core.getInput("payload-file");
     if (clientPayloadInput && payloadFile) {
@@ -55,15 +62,25 @@ async function run() {
 
     const octokit = github.getOctokit(resolveToken(core.getInput("github-token")));
 
-    const { status } = await octokit.rest.repos.createDispatchEvent({
-      owner,
-      repo,
-      event_type: eventType,
-      client_payload: clientPayload,
-    });
+    const progress = { attempts: 0 };
+    try {
+      const { status } = await sendWithRetry(
+        () =>
+          octokit.rest.repos.createDispatchEvent({
+            owner,
+            repo,
+            event_type: eventType,
+            client_payload: clientPayload,
+          }),
+        { retries, delaySeconds: retryDelay, log, progress }
+      );
 
-    log.success(`✅ Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
-    core.setOutput("status", status);
+      log.success(`✅ Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
+      core.setOutput("status", status);
+    } finally {
+      // Set after the last attempt, whether it succeeded or failed.
+      core.setOutput("attempts", progress.attempts);
+    }
   } catch (error) {
     log.fail(`❗ Action failed with error: ${describeError(error)}`);
   }
