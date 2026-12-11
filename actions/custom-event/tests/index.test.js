@@ -899,6 +899,17 @@ describe("custom-event", () => {
       expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
     });
 
+    test.each(["dry-run", "inject-context"])("reports an invalid %s before the conflict of the sources", async (name) => {
+      writeFile("payload.json", '{"a":1}');
+      inputs["payload-file"] = "payload.json";
+      inputs["client-payload"] = '{"b":2}';
+      inputs[name] = "ture";
+
+      await executeAction();
+
+      expectRejectedBeforeApi(`${name} must be true or false`);
+    });
+
     test("rejects an absolute path even when it points inside the workspace", async () => {
       inputs["payload-file"] = writeFile("payload.json", '{"a":1}');
 

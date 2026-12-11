@@ -94,7 +94,8 @@ export function loadPayloadFile(input, env = process.env) {
         throw new Error(MESSAGE_OUTSIDE);
       }
     } else if (!isOpenFileInside(resolved, opened, realWorkspace)) {
-      // No procfs: the open file must be the one the real path points to, and that path must be inside.
+      // No procfs (not Linux): the open file must be the one the real path points to, and that path must be inside.
+      // This is a best-effort guard there: it catches a mistake or a link, not a process that swaps paths in the job.
       throw new Error(MESSAGE_OUTSIDE);
     }
     if (opened.size > BigInt(MAX_FILE_BYTES)) {
