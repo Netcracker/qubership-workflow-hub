@@ -15,10 +15,10 @@ async function run() {
     const eventType = core.getInput("event-type", { required: true });
     const clientPayloadInput = core.getInput("client-payload");
     const payloadFile = core.getInput("payload-file");
-    const varNames = parseVarNames(core.getInput("payload-vars"));
     if (clientPayloadInput && payloadFile) {
       throw new Error("client-payload and payload-file cannot be used together, set only one of them");
     }
+    const varNames = parseVarNames(core.getInput("payload-vars"));
     const parsedPayload = payloadFile ? loadPayloadFile(payloadFile) : parseClientPayload(clientPayloadInput || "{}");
 
     validateEventType(eventType);

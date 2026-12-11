@@ -870,7 +870,7 @@ describe("custom-event", () => {
 
       await executeAction();
 
-      expectRejectedBeforeApi("payload-file must be a path inside the workspace");
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
     });
 
     test("rejects an absolute path outside the workspace", async () => {
@@ -880,7 +880,41 @@ describe("custom-event", () => {
 
       await executeAction();
 
-      expectRejectedBeforeApi("payload-file must be a path inside the workspace");
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test.each([
+      { name: "a .. segment that stays inside", value: "data/../payload.json" },
+      { name: "a backslash .. segment", value: "data\\..\\payload.json" },
+      { name: "a drive path", value: "C:payload.json" },
+      { name: "a NUL byte", value: "payload.json\0.txt" },
+    ])("rejects the raw path with $name", async ({ value }) => {
+      writeFile("payload.json", '{"a":1}');
+      fs.mkdirSync(path.join(workspace, "data"), { recursive: true });
+      inputs["payload-file"] = value;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test("rejects an absolute path even when it points inside the workspace", async () => {
+      inputs["payload-file"] = writeFile("payload.json", '{"a":1}');
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test("reports the conflict of the sources before it parses payload-vars", async () => {
+      writeFile("payload.json", '{"a":1}');
+      inputs["payload-file"] = "payload.json";
+      inputs["client-payload"] = '{"b":2}';
+      inputs["payload-vars"] = "1BAD";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload and payload-file cannot be used together");
     });
 
     test("rejects a link that leaves the workspace", async () => {
@@ -890,7 +924,7 @@ describe("custom-event", () => {
 
       await executeAction();
 
-      expectRejectedBeforeApi("payload-file must be a path inside the workspace");
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
     });
 
     test("payload-vars adds the variables as strings, split by commas, spaces and new lines", async () => {

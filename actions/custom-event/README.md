@@ -139,8 +139,10 @@ default would always be active and could not be told from an explicit choice bet
 
 - The file must contain a JSON object and be at most 64 KiB. The limit only keeps the action from reading a huge
   file; it is not a check of the size limit of GitHub.
-- The path, with links resolved, must stay inside the workspace. A path with `..`, an absolute path outside the
-  workspace and a link that leaves it fail the action.
+- The path must be relative. A path is rejected as written, before it is normalized, if it is absolute (also a drive
+  path), has a `..` segment (with `/` or `\`) or contains a NUL byte. After that, the path with links resolved must
+  still stay inside the workspace, and the checks apply to the file that is actually opened, so a link that leaves
+  the workspace fails the action.
 - A missing file, a directory, invalid JSON and a value that is not an object fail the action with a fixed message.
   The messages never quote the content of the file.
 - `payload-file` and `client-payload` cannot be set together; set only one of them. When neither is set, the
