@@ -1,9 +1,7 @@
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-
-const { describeGitHubError } = require('../src/github');
+import { describeGitHubError } from '../src/github.js';
 
 test('explains read-only token for fork pull requests', () => {
   const error = Object.assign(new Error('403 Resource not accessible'), { status: 403 });

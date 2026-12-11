@@ -1,4 +1,4 @@
-'use strict';
+import process from 'node:process';
 
 class GitHubError extends Error {
   constructor(message, status) {
@@ -31,7 +31,7 @@ class GitHubClient {
     };
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
 
-    const response = await fetch(`${this.apiUrl}${path}`, {
+    const response = await globalThis.fetch(`${this.apiUrl}${path}`, {
       method,
       headers,
       body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -118,4 +118,4 @@ function describeGitHubError(err) {
   return err && err.message ? err.message : String(err);
 }
 
-module.exports = { GitHubClient, GitHubError, describeGitHubError };
+export { GitHubClient, GitHubError, describeGitHubError };

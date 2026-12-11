@@ -1,6 +1,9 @@
-'use strict';
-
-const { parseMarkdown, normalizeTitle, stripHtmlComments, normalizeNewlines } = require('./parse');
+import {
+  parseMarkdown,
+  normalizeTitle,
+  stripHtmlComments,
+  normalizeNewlines,
+} from './parse.js';
 
 function plural(count, one, many) {
   return count === 1 ? one : many;
@@ -341,9 +344,4 @@ function verifyTemplate({ config, templateBody }) {
   return { missing, extra };
 }
 
-module.exports = {
-  findSections,
-  normalizeForComparison,
-  lint,
-  verifyTemplate,
-};
+export { findSections, normalizeForComparison, lint, verifyTemplate };

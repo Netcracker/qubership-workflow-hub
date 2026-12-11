@@ -1,12 +1,11 @@
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import http from 'node:http';
+import process from 'node:process';
+import { spawn, spawnSync } from 'node:child_process';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const path = require('node:path');
-const http = require('node:http');
-const { spawn, spawnSync } = require('node:child_process');
-
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.join(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'src', 'cli.js');
 const FIXTURES = 'test/fixtures';
 

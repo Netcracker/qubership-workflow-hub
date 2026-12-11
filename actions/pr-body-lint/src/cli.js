@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-'use strict';
 
-const fs = require('node:fs');
-const { parseArgv } = require('./args');
-const { loadConfig, ConfigError } = require('./config');
-const { lint, verifyTemplate } = require('./rules');
-const { buildReport, truncateForComment, plural, MARKER } = require('./report');
-const { GitHubClient, describeGitHubError } = require('./github');
-const { escapeWorkflowData, escapeWorkflowProperty } = require('./workflow');
+import fs from 'node:fs';
+import process from 'node:process';
+import console from 'node:console';
+import { parseArgv } from './args.js';
+import { loadConfig, ConfigError } from './config.js';
+import { lint, verifyTemplate } from './rules.js';
+import { buildReport, truncateForComment, plural, MARKER } from './report.js';
+import { GitHubClient, describeGitHubError } from './github.js';
+import { escapeWorkflowData, escapeWorkflowProperty } from './workflow.js';
 
 const EXIT_OK = 0;
 const EXIT_VIOLATIONS = 1;

@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD041 -->
 ## Summary
 
 Adds a deterministic linter that validates pull request descriptions against the repository template before merge.

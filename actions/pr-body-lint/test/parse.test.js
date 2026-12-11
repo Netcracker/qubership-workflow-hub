@@ -1,9 +1,7 @@
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-
-const { parseMarkdown, normalizeTitle, countWords, toProse } = require('../src/parse');
+import { parseMarkdown, normalizeTitle, countWords, toProse } from '../src/parse.js';
 
 test('splits markdown into sections and keeps content', () => {
   const parsed = parseMarkdown(

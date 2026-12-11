@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD041 -->
 <!--
   Pull request description template.
 

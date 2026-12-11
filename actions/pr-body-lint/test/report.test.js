@@ -1,9 +1,7 @@
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-
-const { buildReport, truncateForComment, MARKER, plural } = require('../src/report');
+import { buildReport, truncateForComment, MARKER, plural } from '../src/report.js';
 
 test('report starts with a marker for sticky comment updates', () => {
   const report = buildReport({

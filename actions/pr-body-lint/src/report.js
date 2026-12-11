@@ -1,5 +1,3 @@
-'use strict';
-
 const MARKER = '<!-- prlint:report -->';
 const MAX_COMMENT_LENGTH = 65000;
 
@@ -24,7 +22,7 @@ function escapeHtml(value) {
  */
 function sanitizeInline(value) {
   return String(value == null ? '' : value)
-    .replace(/[\\`*_\[\]()<>~!]/g, ' ')
+    .replace(/[\\`*_[\]()<>~!]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -97,11 +95,4 @@ function truncateForComment(markdown) {
   return `${cut}\n\n…report truncated. See the full list in the Actions step log.`;
 }
 
-module.exports = {
-  MARKER,
-  buildReport,
-  truncateForComment,
-  escapeCell,
-  sanitizeInline,
-  plural,
-};
+export { MARKER, buildReport, truncateForComment, escapeCell, sanitizeInline, plural };

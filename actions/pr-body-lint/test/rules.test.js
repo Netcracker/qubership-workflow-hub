@@ -1,10 +1,8 @@
-'use strict';
+import test from 'node:test';
+import assert from 'node:assert/strict';
 
-const test = require('node:test');
-const assert = require('node:assert/strict');
-
-const { normalizeConfig } = require('../src/config');
-const { lint, verifyTemplate, normalizeForComparison } = require('../src/rules');
+import { normalizeConfig } from '../src/config.js';
+import { lint, verifyTemplate, normalizeForComparison } from '../src/rules.js';
 
 function makeConfig(raw = {}) {
   return normalizeConfig({

@@ -7,8 +7,7 @@ of the template.
 
 It runs as a GitHub Action, has no dependencies and does not execute code from
 the pull request (the one caveat is the workflow file on `pull_request`, see
-[Security](#security-and-forks)). Alternatives and design rationale are in
-[DESIGN.md](DESIGN.md).
+[Security](#security-and-forks)).
 
 ## Why
 

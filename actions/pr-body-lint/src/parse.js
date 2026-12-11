@@ -1,5 +1,3 @@
-'use strict';
-
 /**
  * Minimal, dependency-free markdown structure parser.
  *
@@ -222,7 +220,7 @@ function parseMarkdown(body) {
   };
 }
 
-module.exports = {
+export {
   parseMarkdown,
   normalizeTitle,
   normalizeNewlines,

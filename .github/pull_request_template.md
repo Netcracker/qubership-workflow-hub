@@ -32,6 +32,7 @@ Provide details on how the change was implemented, including any technical consi
 
 <!-- prlint: id=tests -->
 Describe how the changes were verified, including:
+
 - Tests added or updated (e.g., unit, integration, end-to-end)
 - Manual testing steps or results
 - Screenshots, logs, or other evidence (if applicable)
@@ -40,6 +41,7 @@ Describe how the changes were verified, including:
 
 <!-- prlint: id=additional-notes -->
 Include any extra information, such as:
+
 - Dependencies introduced
 - Future work or follow-up tasks
 - Reviewer instructions or context

@@ -1,5 +1,3 @@
-'use strict';
-
 function camelCase(name) {
   return name.replace(/-([a-z0-9])/g, (_, char) => char.toUpperCase());
 }
@@ -37,4 +35,4 @@ function parseArgv(argv) {
   return options;
 }
 
-module.exports = { parseArgv };
+export { parseArgv };

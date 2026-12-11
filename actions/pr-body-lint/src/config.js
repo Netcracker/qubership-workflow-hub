@@ -1,6 +1,4 @@
-'use strict';
-
-const fs = require('node:fs');
+import fs from 'node:fs';
 
 class ConfigError extends Error {
   constructor(message, details = []) {
@@ -249,9 +247,4 @@ function loadConfig(filePath) {
   return normalizeConfig(raw);
 }
 
-module.exports = {
-  ConfigError,
-  compilePattern,
-  normalizeConfig,
-  loadConfig,
-};
+export { ConfigError, compilePattern, normalizeConfig, loadConfig };

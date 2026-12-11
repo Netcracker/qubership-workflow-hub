@@ -1,5 +1,3 @@
-'use strict';
-
 /** Workflow command escaping, see GitHub Actions docs. */
 function escapeWorkflowData(value) {
   return String(value == null ? '' : value)
@@ -12,4 +10,4 @@ function escapeWorkflowProperty(value) {
   return escapeWorkflowData(value).replace(/:/g, '%3A').replace(/,/g, '%2C');
 }
 
-module.exports = { escapeWorkflowData, escapeWorkflowProperty };
+export { escapeWorkflowData, escapeWorkflowProperty };
