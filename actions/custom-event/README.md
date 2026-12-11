@@ -132,7 +132,10 @@ The action checks the number of properties and does not check the size.
 ### Payload from a file and from variables
 
 `payload-file` is the path of a JSON file, relative to the workspace, whose object becomes the payload. This is
-convenient when an earlier step writes the payload, so it does not have to be quoted inside the YAML:
+convenient when the payload is kept in the repository or written by an earlier step, so it does not have to be quoted
+inside the YAML. As for the other configuration files of the Qubership actions, keep a committed payload file in the
+`.qubership/` directory, for example `.qubership/deploy-event.json`. The input has no default path: an input with a
+default would always be active and could not be told from an explicit choice between `client-payload` and the file.
 
 - The file must contain a JSON object and be at most 64 KiB. The limit only keeps the action from reading a huge
   file; it is not a check of the size limit of GitHub.
@@ -161,16 +164,14 @@ so it reports the real size and fails on the same errors.
 The inputs are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
 
 ```yaml
-- name: Write the payload
-  run: echo '{"version": "1.2.3"}' > payload.json
-
+# .qubership/deploy-event.json holds {"version": "1.2.3"}
 - name: Send the event
   uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
   env:
     ENVIRONMENT: staging
   with:
     event-type: deploy-staging
-    payload-file: payload.json
+    payload-file: .qubership/deploy-event.json
     payload-vars: ENVIRONMENT
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
