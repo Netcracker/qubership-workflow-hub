@@ -302,6 +302,7 @@ fails the action.
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
+    github-token: ${{ secrets.GITHUB_TOKEN }}
     inject-context: true
 ```
 
