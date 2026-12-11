@@ -12,12 +12,13 @@ async function run() {
   try {
     const dryRun = parseBooleanInput(core.getInput("dry-run"), "dry-run");
     const shouldInjectContext = parseBooleanInput(core.getInput("inject-context"), "inject-context");
-    const eventType = core.getInput("event-type", { required: true });
+    // Right after the boolean inputs, so that no other problem hides the conflict of the two payload sources.
     const clientPayloadInput = core.getInput("client-payload");
     const payloadFile = core.getInput("payload-file");
     if (clientPayloadInput && payloadFile) {
       throw new Error("client-payload and payload-file cannot be used together, set only one of them");
     }
+    const eventType = core.getInput("event-type", { required: true });
     const varNames = parseVarNames(core.getInput("payload-vars"));
     const parsedPayload = payloadFile ? loadPayloadFile(payloadFile) : parseClientPayload(clientPayloadInput || "{}");
 

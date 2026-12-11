@@ -24918,12 +24918,12 @@ async function run() {
   try {
     const dryRun = parseBooleanInput(getInput("dry-run"), "dry-run");
     const shouldInjectContext = parseBooleanInput(getInput("inject-context"), "inject-context");
-    const eventType = getInput("event-type", { required: true });
     const clientPayloadInput = getInput("client-payload");
     const payloadFile = getInput("payload-file");
     if (clientPayloadInput && payloadFile) {
       throw new Error("client-payload and payload-file cannot be used together, set only one of them");
     }
+    const eventType = getInput("event-type", { required: true });
     const varNames = parseVarNames(getInput("payload-vars"));
     const parsedPayload = payloadFile ? loadPayloadFile(payloadFile) : parseClientPayload(clientPayloadInput || "{}");
     validateEventType(eventType);

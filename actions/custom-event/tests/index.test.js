@@ -907,11 +907,12 @@ describe("custom-event", () => {
       expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
     });
 
-    test("reports the conflict of the sources before it parses payload-vars", async () => {
+    test("reports the conflict of the sources before a missing event-type and an invalid payload-vars", async () => {
       writeFile("payload.json", '{"a":1}');
       inputs["payload-file"] = "payload.json";
       inputs["client-payload"] = '{"b":2}';
       inputs["payload-vars"] = "1BAD";
+      inputs["event-type"] = "";
 
       await executeAction();
 
