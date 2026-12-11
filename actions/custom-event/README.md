@@ -14,6 +14,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Supports `dry-run: true` to check the inputs and the target without a token and without sending anything
 - Builds the payload from `client-payload`, from a JSON file (`payload-file`) and from environment variables
   (`payload-vars`)
+- Repeats the request after a temporary failure when `retries` is set, with a growing pause
 - Supports `inject-context: true` to add the sha, ref, run id, actor and repository of the sending run to the
   payload under one `context` key
 - Outputs the HTTP status code returned by the GitHub API, the size of the payload and the target repository
@@ -33,6 +34,8 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                                                            | No       | -       |
 | `dry-run`        | When `true`, check the inputs and report the target without a token and without sending the event. Accepts `true` or `false`.                                                      | No       | `false` |
 | `inject-context` | When `true`, add the run context to the payload under the `context` key. Fails if the payload has a `context` property. `true`/`false`.                                            | No       | `false` |
+| `retries`        | How many times to repeat the request after a temporary failure, an integer from 0 to 5. `0` is a single attempt. A repeat can deliver the event twice.                             | No       | `0`     |
+| `retry-delay`    | Base pause in seconds before the first repeat, doubled for every next one, at most 60. An integer from 1 to 60.                                                                    | No       | `2`     |
 
 ---
 
@@ -43,6 +46,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | `status`       | HTTP status code returned by the GitHub API dispatch request (`204` on success). Not set in a dry run.           |
 | `payload-size` | Size in bytes (UTF-8) of the JSON payload that is sent, including the injected `context`. Also set in a dry run. |
 | `target`       | Target repository as `owner/repo`, after the defaults of `owner` and `repo` are applied. Also set in a dry run.  |
+| `attempts`     | Number of requests that were sent, set after the last attempt, also when it failed. Not set in a dry run.        |
 
 ---
 
@@ -178,6 +182,48 @@ The inputs are not part of `v3.0.1` and earlier releases; they appear in a relea
     event-type: deploy-staging
     payload-file: .qubership/deploy-event.json
     payload-vars: ENVIRONMENT
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+### Retry
+
+By default the request is sent once. With `retries` from `1` to `5` the action repeats it after a failure that
+can pass by itself, and waits between the attempts:
+
+- **Repeated:** no response at all (a network error; the log says "no response", not HTTP 500), HTTP `500`, `502`,
+  `503`, `504`, HTTP `429`, and HTTP `403` that says when to come back (a `retry-after` header, or no requests left
+  in `x-ratelimit-remaining`).
+- **Not repeated:** `401`, `404`, `422` and a plain `403`. Repeating cannot help there, so the action fails at once.
+- **Pause:** `retry-delay * 2^(n-1)` seconds before repeat number `n`, at most 60 seconds. When GitHub says how long
+  to wait and it is longer, that wait is used: `retry-after`, or the time until `x-ratelimit-reset` when no requests
+  are left. When a response carries both, the longer wait is used. A `429` with neither header waits 60 seconds, as the
+  [GitHub documentation](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
+  advises. If GitHub asks for more than 60 seconds, the action stops repeating and fails.
+- **Bound:** at most 5 repeats of at most 60 seconds each, so the pauses add up to at most 5 minutes. A job with a
+  short `timeout-minutes` must allow for it.
+- **Log:** each repeat shows the attempt, the HTTP status (or "no response") and the pause. The text of a response
+  and the payload are never logged.
+- `retries` and `retry-delay` accept only integers in their range, and an empty value selects the default; any other
+  value fails the action before the request.
+- The `attempts` output is the number of requests that were sent. It is set after the last attempt, whether it
+  succeeded or failed, and it is not set in a dry run. `status` keeps its meaning. A dry run sends and repeats
+  nothing but still checks both inputs.
+
+> **Warning:** a dispatch is not idempotent. After a `5xx` or a lost connection the event may already have been
+> created, and the action cannot tell. A repeat can therefore deliver the event twice, so the receiving workflow must
+> tolerate a duplicate event. The action does not promise how many times an event is delivered.
+
+The inputs and the output are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
+
+```yaml
+- name: Send the event with retries
+  id: dispatch
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  with:
+    event-type: deploy-staging
+    client-payload: '{"version": "1.2.3"}'
+    retries: 3
+    retry-delay: 5
     github-token: ${{ secrets.GITHUB_TOKEN }}
 ```
 
