@@ -30,10 +30,12 @@ jobs:
       # Base revision, never the PR merge commit: config, template and the
       # action code come from trusted code. The PR body is read from the
       # event payload, so nothing from the head is needed.
+      # The branch name, not base.sha: for a long-open PR the payload's
+      # base.sha can still point at an old main tip that predates the config.
       - name: Checkout base revision
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ github.event.pull_request.base.ref || github.sha }}
           persist-credentials: false
 
       - name: Validate PR description
