@@ -142,9 +142,10 @@ default would always be active and could not be told from an explicit choice bet
 - The path must be relative. A path is rejected as written, before it is normalized, if it is absolute (also a drive
   path), has a `..` segment (with `/` or `\`) or contains a NUL byte. After that, the path with links resolved must
   still stay inside the workspace, and the checks apply to the file that is actually opened, so a link that leaves
-  the workspace fails the action. On Linux, which the GitHub-hosted runners use, the location is taken from the open
-  file itself, so nothing can be swapped between the check and the read. On other systems the check is best-effort:
-  it catches a mistake or a link, but not a process of the same job that changes the files while the action runs.
+  the workspace fails the action. Where `/proc/self/fd` is available (normally Linux, which the GitHub-hosted runners use), the
+  location is taken from the open file itself, so nothing can be swapped between the check and the read. Where it is
+  not available (other systems, or a Linux without `/proc`) the check is best-effort: it catches a mistake or a link,
+  but not a process of the same job that changes the files while the action runs.
 - A missing file, a directory, invalid JSON and a value that is not an object fail the action with a fixed message.
   The messages never quote the content of the file.
 - `payload-file` and `client-payload` cannot be set together; set only one of them. When neither is set, the
