@@ -1,0 +1,68 @@
+{
+  "$schema": "../../lint.schema.json",
+  "version": 1,
+  "template": "test/fixtures/template.md",
+  "title_matching": "exact",
+  "sections": [
+    {
+      "id": "summary",
+      "titles": ["Summary"],
+      "required": true,
+      "min_words": 10,
+      "min_chars": 40
+    },
+    {
+      "id": "type",
+      "titles": ["Type of change"],
+      "required": true,
+      "checkbox": {
+        "required": true,
+        "min_items": 2,
+        "min_checked": 1,
+        "max_checked": 1
+      }
+    },
+    {
+      "id": "issue",
+      "titles": ["Related issue"],
+      "required": true,
+      "pattern": "(?i)\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s+#\\d+",
+      "pattern_message": "Add an issue reference, for example \"Closes #123\"."
+    },
+    {
+      "id": "tests",
+      "titles": ["How was it tested?"],
+      "required": true,
+      "min_words": 3
+    },
+    {
+      "id": "checklist",
+      "titles": ["Checklist"],
+      "required": true,
+      "checkbox": {
+        "required": true,
+        "min_items": 3,
+        "all_checked": true
+      }
+    }
+  ],
+  "document": {
+    "min_words": 25,
+    "max_words": 1200,
+    "must_differ_from_template": true,
+    "require_issue_ref": false,
+    "forbid_patterns": [
+      {
+        "pattern": "\\{\\{[^}]+\\}\\}",
+        "message": "The description still contains unfilled placeholders {{...}}."
+      },
+      {
+        "pattern": "(?m)^\\s*(TODO|TBD|FIXME)\\b",
+        "message": "The description still contains TODO/TBD/FIXME."
+      }
+    ]
+  },
+  "report": {
+    "include_passed": true
+  }
+}

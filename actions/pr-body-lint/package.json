@@ -1,0 +1,15 @@
+{
+  "name": "pr-body-lint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deterministic linter for pull request descriptions against a strict markdown template",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "verify-template": "node src/cli.js --verify-template",
+    "lint:body": "node src/cli.js --body-file"
+  }
+}

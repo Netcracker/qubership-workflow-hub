@@ -1,0 +1,175 @@
+name: TEST pr-body-lint
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'actions/pr-body-lint/**'
+      - '.github/workflows/test-pr-body-lint.yml'
+  pull_request:
+    paths:
+      - 'actions/pr-body-lint/**'
+      - '.github/workflows/test-pr-body-lint.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      # No dependencies and no build step: the action executes src/cli.js
+      # directly, so there is no dist bundle to rebuild or verify.
+      - name: Run unit tests
+        working-directory: actions/pr-body-lint
+        run: npm test
+
+  test-action:
+    name: Action behavior
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+
+      # comment: false keeps the test free of GitHub API writes; skip-bots is
+      # disabled so the outcome does not depend on who opened the test PR.
+      - name: Clean body must pass
+        id: clean
+        uses: $/actions/pr-body-lint
+        with:
+          config: actions/pr-body-lint/test/fixtures/config.json
+          template: actions/pr-body-lint/test/fixtures/template.md
+          comment: 'false'
+          skip-bots: 'false'
+          body: |
+            ## Summary
+
+            Adds a deterministic linter that validates pull request descriptions against the repository template before merge.
+
+            ## Type of change
+
+            - [x] New feature
+            - [ ] Bug fix
+            - [ ] Refactoring, docs or chore
+
+            ## Related issue
+
+            Closes #123
+
+            ## How was it tested?
+
+            Unit tests and a dry run on three real pull requests.
+
+            ## Checklist
+
+            - [x] I read CONTRIBUTING.md
+            - [x] Tests are added or updated
+            - [x] No secrets, debug output or commented-out code
+
+      - name: Violating body must fail
+        id: violations
+        continue-on-error: true
+        uses: $/actions/pr-body-lint
+        with:
+          config: actions/pr-body-lint/test/fixtures/config.json
+          template: actions/pr-body-lint/test/fixtures/template.md
+          comment: 'false'
+          skip-bots: 'false'
+          body: |
+            ## Summary
+
+            Fix.
+
+      - name: Violating body with fail-on-violation=false must pass
+        id: non-blocking
+        uses: $/actions/pr-body-lint
+        with:
+          config: actions/pr-body-lint/test/fixtures/config.json
+          template: actions/pr-body-lint/test/fixtures/template.md
+          comment: 'false'
+          skip-bots: 'false'
+          fail-on-violation: 'false'
+          body: |
+            ## Summary
+
+            Fix.
+
+      - name: Template matching the config must verify
+        id: verify-template
+        uses: $/actions/pr-body-lint
+        with:
+          mode: verify-template
+          config: actions/pr-body-lint/test/fixtures/config.json
+          template: actions/pr-body-lint/test/fixtures/template.md
+
+      - name: Drifted template must fail verification
+        id: verify-drift
+        continue-on-error: true
+        uses: $/actions/pr-body-lint
+        with:
+          mode: verify-template
+          config: actions/pr-body-lint/test/fixtures/config.json
+          template: actions/pr-body-lint/test/fixtures/bad-pr.md
+
+      - name: Verify outcomes and outputs
+        env:
+          CLEAN_OUTCOME: ${{ steps.clean.outcome }}
+          CLEAN_RESULT: ${{ steps.clean.outputs.result }}
+          CLEAN_VIOLATIONS: ${{ steps.clean.outputs.violations }}
+          VIOLATIONS_OUTCOME: ${{ steps.violations.outcome }}
+          VIOLATIONS_RESULT: ${{ steps.violations.outputs.result }}
+          VIOLATIONS_COUNT: ${{ steps.violations.outputs.violations }}
+          NON_BLOCKING_OUTCOME: ${{ steps.non-blocking.outcome }}
+          NON_BLOCKING_RESULT: ${{ steps.non-blocking.outputs.result }}
+          VERIFY_OUTCOME: ${{ steps.verify-template.outcome }}
+          DRIFT_OUTCOME: ${{ steps.verify-drift.outcome }}
+        shell: bash
+        run: |
+          FAILED=0
+          expect() {
+            if [[ "$3" != "$2" ]]; then
+              echo "::error::$1: expected '$2', got '$3'"
+              FAILED=1
+            fi
+          }
+
+          expect "clean body outcome" success "$CLEAN_OUTCOME"
+          expect "clean body result" pass "$CLEAN_RESULT"
+          expect "clean body violations" 0 "$CLEAN_VIOLATIONS"
+          expect "violating body outcome" failure "$VIOLATIONS_OUTCOME"
+          expect "violating body result" fail "$VIOLATIONS_RESULT"
+          if [[ ! "$VIOLATIONS_COUNT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::violating body violations: expected a positive number, got '$VIOLATIONS_COUNT'"
+            FAILED=1
+          fi
+
+          expect "non-blocking outcome" success "$NON_BLOCKING_OUTCOME"
+          expect "non-blocking result" fail "$NON_BLOCKING_RESULT"
+          expect "verify-template outcome" success "$VERIFY_OUTCOME"
+          expect "drifted template outcome" failure "$DRIFT_OUTCOME"
+
+          exit $FAILED
