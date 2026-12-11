@@ -1,4 +1,8 @@
 import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import process from "node:process";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
@@ -722,6 +726,353 @@ describe("custom-event", () => {
       await executeAction();
 
       expect(JSON.stringify(mockSetOutput.mock.calls)).not.toContain("s3cr3t");
+    });
+  });
+
+  describe("payload-file and payload-vars", () => {
+    const savedEnv = {};
+    const touched = ["GITHUB_WORKSPACE", "GITHUB_RUN_ID", "VAR_A", "VAR_B", "VAR_EMPTY", "VAR_SECRET", "key0"];
+    let workspace;
+    let outside;
+
+    const writeFile = (name, content) => {
+      const file = path.join(workspace, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+      return file;
+    };
+    const sentPayload = () => mockCreateDispatchEvent.mock.calls[0][0].client_payload;
+    const expectRejectedBeforeApi = (message) => {
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+    };
+    const allLogged = () =>
+      Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+
+    beforeEach(() => {
+      for (const name of touched) savedEnv[name] = process.env[name];
+      workspace = fs.mkdtempSync(path.join(os.tmpdir(), "custom-event-ws-"));
+      outside = fs.mkdtempSync(path.join(os.tmpdir(), "custom-event-out-"));
+      process.env.GITHUB_WORKSPACE = workspace;
+      inputs["client-payload"] = "";
+    });
+
+    afterEach(() => {
+      for (const name of touched) {
+        if (savedEnv[name] === undefined) delete process.env[name];
+        else process.env[name] = savedEnv[name];
+      }
+      fs.rmSync(workspace, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    });
+
+    test("an unset client-payload and payload-file still send an empty object", async () => {
+      await executeAction();
+
+      expect(sentPayload()).toEqual({});
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("sends the object of payload-file", async () => {
+      writeFile("data/payload.json", '{"version":"1.2.3","environment":"staging"}');
+      inputs["payload-file"] = "data/payload.json";
+
+      await executeAction();
+
+      expect(sentPayload()).toEqual({ version: "1.2.3", environment: "staging" });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("fails when client-payload and payload-file are both set", async () => {
+      writeFile("payload.json", '{"a":1}');
+      inputs["payload-file"] = "payload.json";
+      inputs["client-payload"] = '{"b":2}';
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload and payload-file cannot be used together");
+    });
+
+    test("fails when the file is missing", async () => {
+      inputs["payload-file"] = "missing.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file was not found or is not readable");
+    });
+
+    test("fails on a directory", async () => {
+      fs.mkdirSync(path.join(workspace, "dir"));
+      inputs["payload-file"] = "dir";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a regular file");
+    });
+
+    test("fails on invalid JSON without quoting the content", async () => {
+      writeFile("payload.json", "{s3cr3t-value");
+      inputs["payload-file"] = "payload.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file does not contain valid JSON");
+      expect(allLogged()).not.toContain("s3cr3t");
+    });
+
+    test("fails on an empty file", async () => {
+      writeFile("payload.json", "");
+      inputs["payload-file"] = "payload.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file does not contain valid JSON");
+    });
+
+    test("fails when the file does not hold an object", async () => {
+      writeFile("payload.json", '["s3cr3t-value"]');
+      inputs["payload-file"] = "payload.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload must be a JSON object");
+      expect(allLogged()).not.toContain("s3cr3t");
+    });
+
+    const fileOfSize = (size) => '{"k":"' + "a".repeat(size - 8) + '"}';
+
+    test("accepts a file of exactly 64 KiB", async () => {
+      writeFile("exact.json", fileOfSize(64 * 1024));
+      inputs["payload-file"] = "exact.json";
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("rejects a file larger than 64 KiB", async () => {
+      writeFile("big.json", fileOfSize(64 * 1024 + 1));
+      inputs["payload-file"] = "big.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file is larger than 64 KiB");
+    });
+
+    test("rejects a path that leaves the workspace with ..", async () => {
+      fs.writeFileSync(path.join(outside, "secret.json"), '{"a":1}');
+      inputs["payload-file"] = path.join("..", path.basename(outside), "secret.json");
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test("rejects an absolute path outside the workspace", async () => {
+      const file = path.join(outside, "secret.json");
+      fs.writeFileSync(file, '{"a":1}');
+      inputs["payload-file"] = file;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test.each([
+      { name: "a .. segment that stays inside", value: "data/../payload.json" },
+      { name: "a backslash .. segment", value: "data\\..\\payload.json" },
+      { name: "a drive path", value: "C:payload.json" },
+      { name: "a NUL byte", value: "payload.json\0.txt" },
+    ])("rejects the raw path with $name", async ({ value }) => {
+      writeFile("payload.json", '{"a":1}');
+      fs.mkdirSync(path.join(workspace, "data"), { recursive: true });
+      inputs["payload-file"] = value;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test.each(["dry-run", "inject-context"])("reports an invalid %s before the conflict of the sources", async (name) => {
+      writeFile("payload.json", '{"a":1}');
+      inputs["payload-file"] = "payload.json";
+      inputs["client-payload"] = '{"b":2}';
+      inputs[name] = "ture";
+
+      await executeAction();
+
+      expectRejectedBeforeApi(`${name} must be true or false`);
+    });
+
+    test("rejects an absolute path even when it points inside the workspace", async () => {
+      inputs["payload-file"] = writeFile("payload.json", '{"a":1}');
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test("reports the conflict of the sources before a missing event-type and an invalid payload-vars", async () => {
+      writeFile("payload.json", '{"a":1}');
+      inputs["payload-file"] = "payload.json";
+      inputs["client-payload"] = '{"b":2}';
+      inputs["payload-vars"] = "1BAD";
+      inputs["event-type"] = "";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("client-payload and payload-file cannot be used together");
+    });
+
+    test("accepts names that only start with two dots", async () => {
+      writeFile("..data/..payload.json", '{"a":1}');
+      inputs["payload-file"] = "..data/..payload.json";
+
+      await executeAction();
+
+      expect(sentPayload()).toEqual({ a: 1 });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    const fifoTest = process.platform === "win32" ? test.skip : test;
+    fifoTest("rejects a named pipe without waiting for a writer", async () => {
+      execFileSync("mkfifo", [path.join(workspace, "pipe.json")]);
+      inputs["payload-file"] = "pipe.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a regular file");
+    });
+
+    test("rejects a link that leaves the workspace", async () => {
+      fs.writeFileSync(path.join(outside, "secret.json"), '{"a":1}');
+      fs.symlinkSync(outside, path.join(workspace, "link"), "junction");
+      inputs["payload-file"] = "link/secret.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a relative path inside the workspace");
+    });
+
+    test("payload-vars adds the variables as strings, split by commas, spaces and new lines", async () => {
+      process.env.VAR_A = "1.2.3";
+      process.env.VAR_B = "42";
+      process.env.VAR_EMPTY = "";
+      inputs["client-payload"] = '{"key":"value"}';
+      inputs["payload-vars"] = "VAR_A, VAR_B\nVAR_EMPTY VAR_A";
+
+      await executeAction();
+
+      expect(sentPayload()).toEqual({ key: "value", VAR_A: "1.2.3", VAR_B: "42", VAR_EMPTY: "" });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("payload-vars works together with payload-file", async () => {
+      writeFile("payload.json", '{"a":1}');
+      process.env.VAR_A = "x";
+      inputs["payload-file"] = "payload.json";
+      inputs["payload-vars"] = "VAR_A";
+
+      await executeAction();
+
+      expect(sentPayload()).toEqual({ a: 1, VAR_A: "x" });
+    });
+
+    test.each(["1BAD", "has-dash", "a.b", "VAR_A;rm"])("rejects the invalid variable name %j", async (name) => {
+      inputs["payload-vars"] = name;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-vars has an invalid variable name");
+    });
+
+    test("fails on a variable that is not set, naming it but never a value", async () => {
+      process.env.VAR_A = "s3cr3t-value";
+      delete process.env.VAR_B;
+      inputs["payload-vars"] = "VAR_A VAR_B";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("the variable VAR_B listed in payload-vars is not set");
+      expect(allLogged()).not.toContain("s3cr3t");
+    });
+
+    test("fails when a variable name is already a property and does not overwrite it", async () => {
+      process.env.VAR_A = "from-env";
+      inputs["client-payload"] = '{"VAR_A":"from-payload"}';
+      inputs["payload-vars"] = "VAR_A";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("the variable VAR_A listed in payload-vars is already a property of the payload");
+    });
+
+    test("builds the payload in the order payload, variables, context", async () => {
+      process.env.VAR_A = "x";
+      process.env.GITHUB_RUN_ID = "98765";
+      inputs["client-payload"] = '{"first":1}';
+      inputs["payload-vars"] = "VAR_A";
+      inputs["inject-context"] = "true";
+
+      await executeAction();
+
+      expect(Object.keys(sentPayload())).toEqual(["first", "VAR_A", "context"]);
+    });
+
+    test("checks the limit on the final payload and names payload-vars", async () => {
+      process.env.VAR_A = "x";
+      process.env.VAR_B = "y";
+      inputs["client-payload"] = JSON.stringify(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`key${i}`, 1])));
+      inputs["payload-vars"] = "VAR_A VAR_B";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("11 top-level properties including the properties added by payload-vars");
+    });
+
+    test("names both payload-vars and the context when together they overflow the limit", async () => {
+      process.env.VAR_A = "x";
+      process.env.GITHUB_RUN_ID = "98765";
+      inputs["client-payload"] = JSON.stringify(Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`key${i}`, 1])));
+      inputs["payload-vars"] = "VAR_A";
+      inputs["inject-context"] = "true";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("including the properties added by payload-vars and the injected context");
+    });
+
+    test("a dry run reads the file and the variables, reports the real size and logs no values", async () => {
+      writeFile("payload.json", '{"note":"s3cr3t-значение"}');
+      process.env.VAR_SECRET = "s3cr3t-from-env";
+      inputs["payload-file"] = "payload.json";
+      inputs["payload-vars"] = "VAR_SECRET";
+      inputs["dry-run"] = "true";
+
+      await executeAction();
+
+      const bytes = Buffer.byteLength(JSON.stringify({ note: "s3cr3t-значение", VAR_SECRET: "s3cr3t-from-env" }));
+      expect(mockLog.info).toHaveBeenCalledWith(`Client payload size: ${bytes} bytes`);
+      expect(mockSetOutput).toHaveBeenCalledWith("payload-size", bytes);
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockLog.fail).not.toHaveBeenCalled();
+      expect(allLogged()).not.toContain("s3cr3t");
+    });
+
+    test("a dry run fails on the same errors", async () => {
+      inputs["payload-file"] = "missing.json";
+      inputs["dry-run"] = "true";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file was not found or is not readable");
     });
   });
 });

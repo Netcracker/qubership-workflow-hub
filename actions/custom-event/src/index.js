@@ -5,21 +5,30 @@ import log from "@qubership/action-logger";
 import { injectContext } from "./context.js";
 import { describeError } from "./errors.js";
 import { parseBooleanInput, parseClientPayload, resolveToken } from "./inputs.js";
+import { addPayloadVars, loadPayloadFile, parseVarNames } from "./payload.js";
 import { validateEventType, validatePayloadIsObject, validatePayloadProperties } from "./validation.js";
 
 async function run() {
   try {
     const dryRun = parseBooleanInput(core.getInput("dry-run"), "dry-run");
     const shouldInjectContext = parseBooleanInput(core.getInput("inject-context"), "inject-context");
+    // Right after the boolean inputs, so that no other problem hides the conflict of the two payload sources.
+    const clientPayloadInput = core.getInput("client-payload");
+    const payloadFile = core.getInput("payload-file");
+    if (clientPayloadInput && payloadFile) {
+      throw new Error("client-payload and payload-file cannot be used together, set only one of them");
+    }
     const eventType = core.getInput("event-type", { required: true });
-    const clientPayloadInput = core.getInput("client-payload") || "{}";
-    const parsedPayload = parseClientPayload(clientPayloadInput);
+    const varNames = parseVarNames(core.getInput("payload-vars"));
+    const parsedPayload = payloadFile ? loadPayloadFile(payloadFile) : parseClientPayload(clientPayloadInput || "{}");
 
     validateEventType(eventType);
     validatePayloadIsObject(parsedPayload);
-    // The limit applies to the payload that is sent, so it is checked after the context is added.
-    const clientPayload = shouldInjectContext ? injectContext(parsedPayload) : parsedPayload;
-    validatePayloadProperties(clientPayload, { injected: shouldInjectContext });
+    // The sources are added in a fixed order: the payload or the file, then the variables, then the context.
+    // The limit applies to the payload that is sent, so it is checked on the final payload.
+    const withVars = varNames.length > 0 ? addPayloadVars(parsedPayload, varNames) : parsedPayload;
+    const clientPayload = shouldInjectContext ? injectContext(withVars) : withVars;
+    validatePayloadProperties(clientPayload, { addedByVars: varNames.length > 0, injected: shouldInjectContext });
 
     const { owner: defaultOwner, repo: defaultRepo } = github.context.repo;
     const owner = core.getInput("owner") || defaultOwner;

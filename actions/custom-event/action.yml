@@ -5,9 +5,14 @@ inputs:
     description: "The type of the custom event, from 1 to 100 characters"
     required: true
   client-payload:
-    description: "JSON object to send with the event, with at most 10 top-level properties"
+    description: "JSON object to send with the event, with at most 10 top-level properties. Cannot be combined with payload-file. An empty value sends {}."
     required: false
-    default: "{}"
+  payload-file:
+    description: "Path of a JSON file inside the workspace whose object is sent as the payload, at most 64 KiB. Cannot be combined with client-payload."
+    required: false
+  payload-vars:
+    description: "Names of environment variables, separated by commas, spaces or new lines, added to the payload as top-level properties with their values as strings. Never list secrets."
+    required: false
   github-token:
     description: "GitHub token used to create the dispatch event. Falls back to the GITHUB_TOKEN environment variable when not set."
     required: false
