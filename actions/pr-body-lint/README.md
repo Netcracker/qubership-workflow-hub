@@ -33,21 +33,17 @@ to push a commit to fix the description.
 
 ## Quick start
 
-1. Copy four files into your repository:
+1. Copy three files from this repository into yours:
 
    - `.github/pull_request_template.md` — the strict template;
    - `.github/pr-lint.config.json` — the rules;
-   - `.github/workflows/pr-lint-body.yml` — the lint workflow;
-   - `.github/workflows/pr-lint-verify.yml` — the template consistency check.
+   - `.github/workflows/pr-lint-body.yml` — the lint workflow.
+
+   [`examples/pr-lint-comment.yml`](examples/pr-lint-comment.yml) is optional:
+   it posts the report on fork PRs (see [Security](#security-and-forks)).
 
 2. Add `Lint description` to the required status checks
    (Settings → Rules → Rulesets → Require status checks to pass).
-
-   Keep `Verify template` non-required: that workflow is path-filtered, and a
-   required check that does not run on a PR stays pending forever. It is meant
-   as a consistency signal for template/config changes. If it must block
-   merges, add a companion job that always runs and reports the same check
-   name.
 
 3. Protect `.github/workflows/` with CODEOWNERS: on the `pull_request` trigger
    GitHub takes the workflow file from the PR merge commit, and editing it is
@@ -62,7 +58,7 @@ violations without blocking merges.
 pull_request: opened, edited, synchronize, reopened, ready_for_review
         │
         ▼
-checkout base SHA ──► config + template (trusted version)
+checkout base branch ──► config + template (trusted version)
         │
         ▼
 event payload (body) ──► parser ──► rules ──► report
@@ -162,19 +158,20 @@ considered unfilled.
 ## Template consistency check
 
 The most common failure of strict templates is drift: the template and the
-rules no longer match. `.github/workflows/pr-lint-verify.yml` checks this when
-either file changes and on pushes to `main`/`master`.
+rules no longer match. `mode: verify-template` reports sections the config
+requires but the template lacks, and template headings the config does not
+cover. In this repository `.github/workflows/test-pr-body-lint.yml` exercises
+this mode in the action's end-to-end tests, against the fixtures in
+`actions/pr-body-lint/test/fixtures/`.
 
-On a pull request the workflow checks out the proposed template and config into
-`pr-head/` as data, while the action itself still runs from the base revision.
-Nothing from `pr-head/` is executed, so a PR cannot weaken its own validator,
-and a mismatch fails before merge. The workflow assumes the default template
-path; if the config points elsewhere, adjust the `template` input.
+If you add a verify-template workflow to your repository, keep it non-required
+when it is path-filtered: a required check that does not run on a PR stays
+pending forever.
 
-Locally:
+Locally, from the repository root:
 
 ```bash
-node src/cli.js --verify-template
+node actions/pr-body-lint/src/cli.js --verify-template --config .github/pr-lint.config.json
 ```
 
 As an action step:
@@ -187,18 +184,20 @@ As an action step:
 
 ## Local usage
 
+Run from the repository root:
+
 ```bash
 # check a file with a PR description
-node src/cli.js --body-file pr.md --config .github/pr-lint.config.json
+node actions/pr-body-lint/src/cli.js --body-file pr.md --config .github/pr-lint.config.json
 
 # read the body from stdin
-cat pr.md | node src/cli.js --body-file - --config .github/pr-lint.config.json
+cat pr.md | node actions/pr-body-lint/src/cli.js --body-file - --config .github/pr-lint.config.json
 
 # machine-readable output for scripts
-node src/cli.js --body-file pr.md --json --no-comment
+node actions/pr-body-lint/src/cli.js --body-file pr.md --json --no-comment --config .github/pr-lint.config.json
 
 # verify the template against the rules
-node src/cli.js --verify-template --json
+node actions/pr-body-lint/src/cli.js --verify-template --json --config .github/pr-lint.config.json
 ```
 
 Exit codes: `0` — success, `1` — violations, `2` — config or usage error.
@@ -276,31 +275,37 @@ that checkout a fork cannot execute its code through it.
 ## Repository layout
 
 ```text
-action.yml                         GitHub Action metadata
-src/cli.js                         entry point, modes, GitHub API
-src/parse.js                       markdown parser
-src/rules.js                       rule engine
-src/config.js                      config validation
-src/report.js                      markdown report
-src/github.js                      comments, labels
-src/args.js, src/workflow.js       helpers
-lint.schema.json                   JSON Schema for the config
-.github/pull_request_template.md   strict template
-.github/pr-lint.config.json        rules
-.github/workflows/pr-lint-body.yml      lint workflow
-.github/workflows/pr-lint-verify.yml  template consistency workflow
-examples/pr-lint-comment.yml       fork report via workflow_run
-test/                              node:test, fixtures
+actions/pr-body-lint/
+  action.yml                         GitHub Action metadata
+  src/cli.js                         entry point, modes, GitHub API
+  src/parse.js                       markdown parser
+  src/rules.js                       rule engine
+  src/config.js                      config validation
+  src/report.js                      markdown report
+  src/github.js                      comments, labels
+  src/args.js, src/workflow.js       helpers
+  lint.schema.json                   JSON Schema for the config
+  examples/pr-lint-comment.yml       fork report via workflow_run
+  test/                              node:test, fixtures
+
+# This repository's own configuration (the action lints this repository)
+.github/pull_request_template.md     strict template
+.github/pr-lint.config.json          rules
+.github/workflows/pr-lint-body.yml   lint workflow
+.github/workflows/test-pr-body-lint.yml  unit tests, action behavior, summary report
 ```
 
 ## Development
 
+Run from the action directory:
+
 ```bash
+cd actions/pr-body-lint
 npm test
 ```
 
-There are no dependencies; locally you need Node.js 20+. The action itself runs
-on Node.js 24: it is available on GitHub-hosted runners, and self-hosted
+There are no dependencies; locally you need Node.js 20.11+. The action itself
+runs on Node.js 24: it is available on GitHub-hosted runners, and self-hosted
 runners need `actions/runner` 2.327.1 or newer.
 
 ## License
