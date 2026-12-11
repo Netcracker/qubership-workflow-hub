@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildReport, truncateForComment, MARKER, plural } from '../src/report.js';
+import { buildReport, truncateForComment, MARKER, plural, escapeCell } from '../src/report.js';
 
 test('report starts with a marker for sticky comment updates', () => {
   const report = buildReport({
@@ -24,6 +24,10 @@ test('report renders errors as a table and escapes pipes', () => {
   assert.match(report, /Bad \\\| very/);
   assert.match(report, /- \[x\] Summary — 3 words/);
   assert.match(report, /<code>rules\.json<\/code>/);
+});
+
+test('escapes backslashes before pipes so a cell cannot break the table', () => {
+  assert.equal(escapeCell('a\\|b'), 'a\\\\\\|b');
 });
 
 test('report lists warnings separately', () => {

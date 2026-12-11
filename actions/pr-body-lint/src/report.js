@@ -3,6 +3,7 @@ const MAX_COMMENT_LENGTH = 65000;
 
 function escapeCell(value) {
   return String(value == null ? '' : value)
+    .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|')
     .replace(/\r?\n/g, ' ')
     .trim();
