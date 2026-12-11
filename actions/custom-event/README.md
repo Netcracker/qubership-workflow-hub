@@ -90,7 +90,7 @@ write repository contents on the target repository (see [Token requirements](#to
 
 ```yaml
 - name: Trigger event in another repo
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -170,12 +170,10 @@ so it reports the real size and fails on the same errors.
 > **Warning:** the payload is delivered to the receiving workflow and is visible in its event. Do not list a
 > variable that holds a secret in `payload-vars`, even when the workflow exposes the secret as a variable.
 
-The inputs are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
-
 ```yaml
 # .qubership/deploy-event.json holds {"version": "1.2.3"}
 - name: Send the event
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
   env:
     ENVIRONMENT: staging
   with:
@@ -213,12 +211,10 @@ can pass by itself, and waits between the attempts:
 > created, and the action cannot tell. A repeat can therefore deliver the event twice, so the receiving workflow must
 > tolerate a duplicate event. The action does not promise how many times an event is delivered.
 
-The inputs and the output are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
-
 ```yaml
 - name: Send the event with retries
   id: dispatch
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -238,11 +234,9 @@ GitHub response, so `204` always means that the event was sent.
 the action, so a typo never turns a dry run into a real dispatch. A dry run cannot detect problems that only GitHub
 can report, such as missing access to the target repository or a receiving workflow that does not exist.
 
-The input is not part of `v3.0.1` and earlier releases; use a release published after `v3.0.1`.
-
 ```yaml
 - name: Check the event without sending it
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -260,12 +254,10 @@ after a failed request. If the inputs fail validation, no output is set.
 includes the injected `context`. GitHub measures the request body, so the number is an estimate of the payload and
 not a check of the size limit, which the action does not enforce. No output contains the payload or its values.
 
-The outputs are not part of `v3.0.1` and earlier releases; they appear in a release published after it.
-
 ```yaml
 - name: Send the event
   id: dispatch
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -306,7 +298,7 @@ fails the action.
 
 ```yaml
 - name: Send the event with the run context
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.0.1>
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -315,19 +307,12 @@ fails the action.
 
 In the receiving workflow the fields are available as `github.event.client_payload.context.sha` and so on.
 
-The input is not part of `v3.0.1` and earlier releases, so the example above does not pin a tag: replace
-`<release after v3.0.1>` with the first release that contains `inject-context`.
-
 ### Token requirements
 
 The token is taken from the `github-token` input. When the input is not set, the action uses the
 `GITHUB_TOKEN` environment variable. The runner does not set that variable by itself, so pass it with
 `env: GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}`. If neither is available, the action fails before any API
 call.
-
-This fallback is not part of `v3.0.1` and earlier releases: there `github-token` is a required input, so pass it
-explicitly, as the examples in this README do. The fallback is available in the releases published after
-`v3.0.1`.
 
 Creating a dispatch event needs write access to the repository contents of the target repository:
 
@@ -361,7 +346,7 @@ jobs:
       contents: write
     steps:
       - name: Trigger custom event
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
         with:
           event-type: deploy-staging
           client-payload: '{"version": "1.2.3", "environment": "staging"}'
@@ -372,7 +357,7 @@ To dispatch to a different repository:
 
 ```yaml
       - name: Trigger event in another repo
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.0.1
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
         with:
           event-type: deploy-staging
           client-payload: '{"version": "1.2.3"}'
@@ -389,4 +374,4 @@ To dispatch to a different repository:
   characters long — otherwise the action fails immediately, before any API call.
 - For cross-repository dispatch, ensure the token can write repository contents on the target repository.
 - The default `GITHUB_TOKEN` is sufficient for same-repository dispatch when the job grants `contents: write`.
-- Always pin to `@v3.0.1` or a specific SHA — never `@main` in production.
+- Always pin to `@v3.1.0` or a specific SHA — never `@main` in production.

@@ -6,6 +6,7 @@
 | --- | --- |
 | Full Maven release (version bump + tag + publish) | Fetch `maven-release-v2.yaml` from `Netcracker/.github/workflow-templates` and adapt |
 | Deploy SNAPSHOT on push | Fetch `maven-snapshot-deploy.yaml` and adapt |
+| Release one component of a monorepo | Fetch `maven-monorepo-component-release.yaml` and adapt; the repository setup is in `docs/monorepo-setup-guide.md` of `qubership-workflow-hub` |
 | Maven build + Docker image (CI) | Fetch `dev-mvn-docker-build.yml` and adapt |
 
 ---
@@ -18,6 +19,7 @@ Trigger is inferred per `workflow-patterns.md` → *Trigger rules* — do not as
 | Question | What it controls |
 | --- | --- |
 | Release or SNAPSHOT deploy? | Determines which action and pipeline to use |
+| One module or a monorepo with independently versioned components? | Monorepo → `maven-monorepo-release`, not `maven-release` |
 | Target registry: Maven Central or GitHub Packages? | Maps to `profile` / `target-store` / `server-id` inputs and which credentials are needed |
 | Java version? | Maps to `java-version`. Default: `21` — apply without asking unless user specifies otherwise |
 | Is the default branch protected? | Release only — determines whether GitHub App token is needed for `maven-release` |
@@ -25,7 +27,7 @@ Trigger is inferred per `workflow-patterns.md` → *Trigger rules* — do not as
 
 ---
 
-## Two actions
+## Three actions
 
 ### `maven-release` — full release via Maven Release Plugin
 
@@ -54,6 +56,22 @@ Deploys current SNAPSHOT version or runs any Maven command. Does not bump versio
 - Profile activation: if `target-store` value matches a `<profile><id>` in `pom.xml`, activates `-P<target-store>` automatically.
 - For GitHub Packages: pass `maven-token: ${{ github.token }}` — no `maven-username` needed, action falls back to `github.actor`.
 - `upload-artifact: 'true'` — uploads `**/target` dirs as GitHub Actions artifact, enabling Docker build in a downstream job.
+
+### `maven-monorepo-release` — independent release of one component of a monorepo
+
+Releases one component, the `parent` or the `bom` of a monorepo with its own version. It does not use the Maven Release Plugin, which does not work in monorepos.
+
+**Critical behaviour:**
+
+- `component` (the component folder name, `parent` or `bom`) and `token` are required.
+- `version-type` is `major`, `minor`, `patch` (default) or an explicit semver such as `1.2.3`.
+- `dry-run` default is `'true'` (string): the action only builds the current version and publishes, commits and pushes nothing. Pass `dry-run: 'false'` (exact string) to release.
+- The component-scoped annotated tag `<component>-<version>` is created **inside the action** — do not add a separate `tag-action` step.
+- `publish-target` is `github` (default, uses `token`) or `central` (needs `gpg-private-key`, `maven-username`, `maven-password`).
+- `update-parent-version: 'true'` updates the parent reference in child modules after a `parent` release.
+- The inputs `ref` and `skip-parent-check` are deprecated and have no effect; check out the branch to release with `actions/checkout`.
+
+**Outputs:** `release-version`, `component-released`, `artifacts`.
 
 ---
 

@@ -86,6 +86,7 @@ gh api repos/Netcracker/.github/contents/workflow-templates --jq '.[].name'
 | Release Docker images + GitHub release | `docker-release.yaml` | workflow_dispatch | check-tag → `docker-config-resolver` (`.qubership/docker.cfg`) → create-tag → docker-action (matrix) → release-drafter |
 | Release Maven artifact (Central or GH Packages) | `maven-release-v2.yaml` | workflow_dispatch | dry-run-build → deploy (maven-release) → docker-build (optional) → github-release; needs GPG secrets + GH App token for protected branch |
 | Deploy Maven SNAPSHOT | `maven-snapshot-deploy.yaml` | workflow_dispatch | maven-snapshot-deploy action; no tag/release created |
+| Release one Maven component of a monorepo | `maven-monorepo-component-release.yaml` | workflow_dispatch | maven-monorepo-release action; inputs `component`, `version-type`, `publish-target`, `dry-run` (default `true`); see `docs/monorepo-setup-guide.md` |
 | Release npm package | `npm-release.yaml` | workflow_dispatch | npm publish to npmjs or GitHub Packages |
 | Publish npm package (lightweight) | `npm-publish.yaml` | workflow_dispatch | lightweight npm publish, no release drafter |
 | Release Python package via Poetry | `python-release.yaml` | workflow_dispatch | poetry-publisher → PyPI; dry-run support |
@@ -126,12 +127,19 @@ gh api repos/Netcracker/.github/contents/workflow-templates --jq '.[].name'
 | Auto-assign issues to project board | `auto-assign-project-to-issue.yml` |
 | CLA assistant | `cla.yaml` |
 
+### Notifications
+
+| Task | Template |
+| --- | --- |
+| Send an e-mail from a workflow (SMTP settings from repository variables and a secret) | `send-email.yaml` |
+
 ### Build and maintenance
 
 | Task | Template |
 | --- | --- |
 | Build Go project | `go-build.yaml` |
 | Cleanup old container versions in GHCR | `cleanup-old-docker-container.yaml` |
+| Cleanup old workflow runs | `cleanup-old-workflow-runs.yaml` |
 | Bump test workflow versions | `bump-test-workflows-version.yaml` |
 
 ## What to adapt vs. keep
