@@ -1224,8 +1224,11 @@ describe("custom-event", () => {
 
       await executeAction();
 
-      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("no response from GitHub"));
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        "❗ Action failed with error: no response from GitHub, check the network and try again"
+      );
       expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("HTTP 500"));
+      expect(mockLog.fail).not.toHaveBeenCalledWith(expect.stringContaining("ETIMEDOUT"));
     });
 
     describe("rate limit without retry-after", () => {
@@ -1259,6 +1262,38 @@ describe("custom-event", () => {
 
         expect(pauses()).toEqual([12]);
         expect(outputsOf()).toMatchObject({ status: 204, attempts: 2 });
+      });
+
+      test.each([
+        { name: "the reset is later", retryAfter: "5", reset: NOW_SECONDS + 30, pause: 30 },
+        { name: "retry-after is later", retryAfter: "45", reset: NOW_SECONDS + 10, pause: 45 },
+      ])("takes the longer wait when both headers are present and $name", async ({ retryAfter, reset, pause }) => {
+        inputs.retries = "1";
+        const headers = {
+          "retry-after": retryAfter,
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": String(reset),
+        };
+        mockCreateDispatchEvent.mockRejectedValueOnce(apiError(429, headers)).mockResolvedValueOnce({ status: 204 });
+
+        await executeAction();
+
+        expect(pauses()).toEqual([pause]);
+      });
+
+      test("stops repeating when the reset is too far even if retry-after is short", async () => {
+        inputs.retries = "2";
+        const headers = {
+          "retry-after": "5",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": String(NOW_SECONDS + 600),
+        };
+        mockCreateDispatchEvent.mockRejectedValue(apiError(429, headers));
+
+        await executeAction();
+
+        expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(1);
+        expect(mockSleep).not.toHaveBeenCalled();
       });
 
       test("uses the base pause when the reset is sooner than it", async () => {

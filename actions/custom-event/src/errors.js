@@ -17,7 +17,8 @@ export function isNoResponse(error) {
 export function describeError(error) {
   const status = error?.status;
   if (status === 500 && isNoResponse(error)) {
-    return `no response from GitHub, check the network and try again: ${error.message}`;
+    // Fixed text, like the other API errors: the message of the failure is never reported.
+    return "no response from GitHub, check the network and try again";
   }
   if (status) {
     return `${API_ERRORS[status] ?? "GitHub API request failed"} (HTTP ${status})`;

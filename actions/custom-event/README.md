@@ -196,7 +196,7 @@ can pass by itself, and waits between the attempts:
 - **Not repeated:** `401`, `404`, `422` and a plain `403`. Repeating cannot help there, so the action fails at once.
 - **Pause:** `retry-delay * 2^(n-1)` seconds before repeat number `n`, at most 60 seconds. When GitHub says how long
   to wait and it is longer, that wait is used: `retry-after`, or the time until `x-ratelimit-reset` when no requests
-  are left. A `429` with neither header waits 60 seconds, as the
+  are left. When a response carries both, the longer wait is used. A `429` with neither header waits 60 seconds, as the
   [GitHub documentation](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit)
   advises. If GitHub asks for more than 60 seconds, the action stops repeating and fails.
 - **Bound:** at most 5 repeats of at most 60 seconds each, so the pauses add up to at most 5 minutes. A job with a

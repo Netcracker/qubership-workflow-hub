@@ -13,19 +13,23 @@ function header(error, name) {
 }
 
 // How long GitHub asks to wait, in seconds, or null when the failure is not a rate limit.
-// The order is the one of the GitHub documentation for exceeding a rate limit:
-// retry-after, then x-ratelimit-reset when x-ratelimit-remaining is 0, then at least a minute for a 429
-// that carries neither header.
+// The headers of the GitHub documentation for exceeding a rate limit are all taken into account and the longest
+// wait wins, because a response can carry both: retry-after, and the time until x-ratelimit-reset when
+// x-ratelimit-remaining is 0. A 429 that carries neither header waits at least a minute.
 function rateLimitWait(error) {
+  const waits = [];
   const retryAfter = header(error, "retry-after");
-  if (retryAfter !== null && /^\d+$/.test(retryAfter)) return Number(retryAfter);
-  const remaining = header(error, "x-ratelimit-remaining");
-  const reset = header(error, "x-ratelimit-reset");
-  if (remaining === "0" && reset !== null && /^\d+$/.test(reset)) {
-    return Math.max(1, Number(reset) - Math.floor(Date.now() / 1000));
+  if (retryAfter !== null && /^\d+$/.test(retryAfter)) waits.push(Number(retryAfter));
+  if (header(error, "x-ratelimit-remaining") === "0") {
+    const reset = header(error, "x-ratelimit-reset");
+    if (reset !== null && /^\d+$/.test(reset)) {
+      waits.push(Math.max(1, Number(reset) - Math.floor(Date.now() / 1000)));
+    } else {
+      waits.push(MAX_RETRY_DELAY);
+    }
   }
-  if (remaining === "0") return MAX_RETRY_DELAY;
-  return error?.status === 429 ? MAX_RETRY_DELAY : null;
+  if (waits.length === 0) return error?.status === 429 ? MAX_RETRY_DELAY : null;
+  return Math.max(...waits);
 }
 
 // A failure is worth repeating when it can pass by itself: no response at all, a server error,

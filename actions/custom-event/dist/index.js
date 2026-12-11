@@ -24746,7 +24746,7 @@ function isNoResponse(error2) {
 function describeError(error2) {
   const status = error2?.status;
   if (status === 500 && isNoResponse(error2)) {
-    return `no response from GitHub, check the network and try again: ${error2.message}`;
+    return "no response from GitHub, check the network and try again";
   }
   if (status) {
     return `${API_ERRORS[status] ?? "GitHub API request failed"} (HTTP ${status})`;
@@ -24909,15 +24909,19 @@ function header(error2, name) {
   return value === void 0 || value === null ? null : String(value).trim();
 }
 function rateLimitWait(error2) {
+  const waits = [];
   const retryAfter = header(error2, "retry-after");
-  if (retryAfter !== null && /^\d+$/.test(retryAfter)) return Number(retryAfter);
-  const remaining = header(error2, "x-ratelimit-remaining");
-  const reset = header(error2, "x-ratelimit-reset");
-  if (remaining === "0" && reset !== null && /^\d+$/.test(reset)) {
-    return Math.max(1, Number(reset) - Math.floor(Date.now() / 1e3));
+  if (retryAfter !== null && /^\d+$/.test(retryAfter)) waits.push(Number(retryAfter));
+  if (header(error2, "x-ratelimit-remaining") === "0") {
+    const reset = header(error2, "x-ratelimit-reset");
+    if (reset !== null && /^\d+$/.test(reset)) {
+      waits.push(Math.max(1, Number(reset) - Math.floor(Date.now() / 1e3)));
+    } else {
+      waits.push(MAX_RETRY_DELAY);
+    }
   }
-  if (remaining === "0") return MAX_RETRY_DELAY;
-  return error2?.status === 429 ? MAX_RETRY_DELAY : null;
+  if (waits.length === 0) return error2?.status === 429 ? MAX_RETRY_DELAY : null;
+  return Math.max(...waits);
 }
 function isRetryable(error2) {
   if (isNoResponse(error2)) return true;
