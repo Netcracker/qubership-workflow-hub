@@ -1,0 +1,99 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://example.com/pr-body-lint.schema.json",
+  "title": "PR body lint config",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["sections"],
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "template": { "type": "string" },
+    "title_matching": { "enum": ["exact", "loose"], "default": "exact" },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id"],
+        "anyOf": [{ "required": ["titles"] }, { "required": ["title"] }],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "titles": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "title": { "type": "string" },
+          "required": { "type": "boolean", "default": true },
+          "allow_empty": { "type": "boolean", "default": false },
+          "allow_duplicates": { "type": "boolean", "default": false },
+          "min_words": { "type": "integer", "minimum": 0 },
+          "min_chars": { "type": "integer", "minimum": 0 },
+          "max_words": { "type": "integer", "minimum": 0 },
+          "pattern": { "type": "string" },
+          "pattern_message": { "type": "string" },
+          "forbid_patterns": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "required": ["pattern"],
+                  "properties": {
+                    "pattern": { "type": "string" },
+                    "flags": { "type": "string" },
+                    "message": { "type": "string" }
+                  }
+                }
+              ]
+            }
+          },
+          "checkbox": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "required": { "type": "boolean" },
+              "min_items": { "type": "integer", "minimum": 0 },
+              "min_checked": { "type": "integer", "minimum": 0 },
+              "max_checked": { "type": "integer", "minimum": 0 },
+              "all_checked": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_words": { "type": "integer", "minimum": 0 },
+        "max_words": { "type": "integer", "minimum": 0 },
+        "must_differ_from_template": { "type": "boolean" },
+        "require_issue_ref": { "type": "boolean" },
+        "issue_ref_pattern": { "type": "string" },
+        "forbid_patterns": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              {
+                "type": "object",
+                "required": ["pattern"],
+                "properties": {
+                  "pattern": { "type": "string" },
+                  "flags": { "type": "string" },
+                  "message": { "type": "string" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_passed": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

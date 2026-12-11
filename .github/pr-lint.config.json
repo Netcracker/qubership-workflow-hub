@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "template": ".github/pull_request_template.md",
+  "title_matching": "exact",
+  "sections": [
+    {
+      "id": "summary",
+      "titles": ["Summary"],
+      "required": true,
+      "min_words": 8,
+      "forbid_patterns": [
+        {
+          "pattern": "Provide a concise description of what this pull request does",
+          "message": "Replace the Summary placeholder with a description of the change."
+        }
+      ]
+    },
+    {
+      "id": "issue",
+      "titles": ["Issue"],
+      "required": true,
+      "forbid_patterns": [
+        {
+          "pattern": "Link to the issue\\(s\\) this PR addresses",
+          "message": "Add an issue reference (for example \"Closes #123\") or explain why there is no issue."
+        }
+      ]
+    },
+    {
+      "id": "breaking-change",
+      "titles": ["Breaking Change?"],
+      "required": true,
+      "checkbox": {
+        "required": true,
+        "min_items": 2,
+        "min_checked": 1,
+        "max_checked": 1
+      }
+    },
+    {
+      "id": "scope",
+      "titles": ["Scope / Project"],
+      "required": true,
+      "forbid_patterns": [
+        {
+          "pattern": "Specify the component, module, or project area affected",
+          "message": "Name the affected component, module or project area."
+        }
+      ]
+    },
+    {
+      "id": "implementation-notes",
+      "titles": ["Implementation Notes"],
+      "required": false,
+      "allow_empty": true,
+      "forbid_patterns": [
+        {
+          "pattern": "Provide details on how the change was implemented",
+          "message": "Replace the Implementation Notes placeholder or write \"N/A\"."
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "titles": ["Tests / Evidence"],
+      "required": true,
+      "min_words": 3,
+      "forbid_patterns": [
+        {
+          "pattern": "Describe how the changes were verified",
+          "message": "Describe the tests or evidence for this change."
+        }
+      ]
+    },
+    {
+      "id": "additional-notes",
+      "titles": ["Additional Notes"],
+      "required": false,
+      "allow_empty": true,
+      "forbid_patterns": [
+        {
+          "pattern": "Include any extra information, such as",
+          "message": "Replace the Additional Notes placeholder, write \"N/A\", or remove the section."
+        }
+      ]
+    }
+  ],
+  "document": {
+    "min_words": 30,
+    "must_differ_from_template": true,
+    "forbid_patterns": [
+      {
+        "pattern": "\\{\\{[^}]+\\}\\}",
+        "message": "The description still contains unfilled placeholders {{...}}."
+      },
+      {
+        "pattern": "(?m)^\\s*(TODO|TBD|FIXME)\\b",
+        "message": "The description still contains TODO/TBD/FIXME."
+      }
+    ]
+  },
+  "report": {
+    "include_passed": true
+  }
+}
