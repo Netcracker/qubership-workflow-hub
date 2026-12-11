@@ -11,7 +11,9 @@ const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // because the payload must stay out of the logs.
 function isInside(base, target) {
   const relative = path.relative(base, target);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  // A name that only starts with two dots, such as "..data.json", is a normal name inside the base.
+  const leaves = relative === ".." || relative.startsWith(`..${path.sep}`);
+  return !leaves && !path.isAbsolute(relative);
 }
 
 // The raw text is checked before it is normalized, because normalizing hides what was written:
@@ -31,6 +33,25 @@ function checkPathFormat(input) {
 
 const MESSAGE_OUTSIDE = "payload-file must be a relative path inside the workspace";
 const MESSAGE_UNREADABLE = "payload-file was not found or is not readable";
+
+// The real path of an open file, where the platform can tell it from the descriptor (Linux).
+function realPathOfOpenFile(fd) {
+  try {
+    return fs.realpathSync(`/proc/self/fd/${fd}`);
+  } catch {
+    return null;
+  }
+}
+
+function isOpenFileInside(resolved, opened, realWorkspace) {
+  try {
+    const real = fs.realpathSync(resolved);
+    const realStat = fs.statSync(real, { bigint: true });
+    return isInside(realWorkspace, real) && opened.dev === realStat.dev && opened.ino === realStat.ino;
+  } catch {
+    return false;
+  }
+}
 
 // Reads at most MAX_FILE_BYTES + 1 bytes from the open file, so a huge file is never loaded.
 function readLimited(fd) {
@@ -53,31 +74,28 @@ export function loadPayloadFile(input, env = process.env) {
   }
 
   // All checks below apply to the file that is actually open, not to a path that can change under them.
+  // O_NONBLOCK keeps the open from waiting on a named pipe or a device; those are rejected below as not regular.
+  const realWorkspace = fs.realpathSync(workspace);
   let fd;
   try {
-    fd = fs.openSync(resolved, fs.constants.O_RDONLY);
+    fd = fs.openSync(resolved, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
   } catch {
     throw new Error(MESSAGE_UNREADABLE);
   }
   try {
     const opened = fs.fstatSync(fd, { bigint: true });
-    let real;
-    let realStat;
-    try {
-      real = fs.realpathSync(resolved);
-      realStat = fs.statSync(real, { bigint: true });
-    } catch {
-      throw new Error(MESSAGE_UNREADABLE);
-    }
-    // The real path, with links followed, must stay inside the real workspace, and it must be the open file.
-    if (!isInside(fs.realpathSync(workspace), real)) {
-      throw new Error(MESSAGE_OUTSIDE);
-    }
-    if (opened.dev !== realStat.dev || opened.ino !== realStat.ino) {
-      throw new Error(MESSAGE_OUTSIDE);
-    }
     if (!opened.isFile()) {
       throw new Error("payload-file must be a regular file");
+    }
+    const real = realPathOfOpenFile(fd);
+    if (real !== null) {
+      // The path comes from the open descriptor itself, so nothing can be swapped between the check and the read.
+      if (!isInside(realWorkspace, real)) {
+        throw new Error(MESSAGE_OUTSIDE);
+      }
+    } else if (!isOpenFileInside(resolved, opened, realWorkspace)) {
+      // No procfs: the open file must be the one the real path points to, and that path must be inside.
+      throw new Error(MESSAGE_OUTSIDE);
     }
     if (opened.size > BigInt(MAX_FILE_BYTES)) {
       throw new Error(`payload-file is larger than ${MAX_FILE_BYTES / 1024} KiB`);

@@ -24780,7 +24780,8 @@ var MAX_FILE_BYTES = 64 * 1024;
 var VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 function isInside(base, target) {
   const relative = import_node_path.default.relative(base, target);
-  return relative === "" || !relative.startsWith("..") && !import_node_path.default.isAbsolute(relative);
+  const leaves = relative === ".." || relative.startsWith(`..${import_node_path.default.sep}`);
+  return !leaves && !import_node_path.default.isAbsolute(relative);
 }
 function checkPathFormat(input) {
   const invalid = input.includes("\0") || import_node_path.default.posix.isAbsolute(input) || import_node_path.default.win32.isAbsolute(input) || /^[A-Za-z]:/.test(input) || input.split(/[\\/]/).includes("..");
@@ -24790,6 +24791,22 @@ function checkPathFormat(input) {
 }
 var MESSAGE_OUTSIDE = "payload-file must be a relative path inside the workspace";
 var MESSAGE_UNREADABLE = "payload-file was not found or is not readable";
+function realPathOfOpenFile(fd) {
+  try {
+    return import_node_fs.default.realpathSync(`/proc/self/fd/${fd}`);
+  } catch {
+    return null;
+  }
+}
+function isOpenFileInside(resolved, opened, realWorkspace) {
+  try {
+    const real = import_node_fs.default.realpathSync(resolved);
+    const realStat = import_node_fs.default.statSync(real, { bigint: true });
+    return isInside(realWorkspace, real) && opened.dev === realStat.dev && opened.ino === realStat.ino;
+  } catch {
+    return false;
+  }
+}
 function readLimited(fd) {
   const buffer = import_node_buffer.Buffer.alloc(MAX_FILE_BYTES + 1);
   let total = 0;
@@ -24807,30 +24824,25 @@ function loadPayloadFile(input, env = import_node_process3.default.env) {
   if (!isInside(workspace, resolved)) {
     throw new Error(MESSAGE_OUTSIDE);
   }
+  const realWorkspace = import_node_fs.default.realpathSync(workspace);
   let fd;
   try {
-    fd = import_node_fs.default.openSync(resolved, import_node_fs.default.constants.O_RDONLY);
+    fd = import_node_fs.default.openSync(resolved, import_node_fs.default.constants.O_RDONLY | (import_node_fs.default.constants.O_NONBLOCK ?? 0));
   } catch {
     throw new Error(MESSAGE_UNREADABLE);
   }
   try {
     const opened = import_node_fs.default.fstatSync(fd, { bigint: true });
-    let real;
-    let realStat;
-    try {
-      real = import_node_fs.default.realpathSync(resolved);
-      realStat = import_node_fs.default.statSync(real, { bigint: true });
-    } catch {
-      throw new Error(MESSAGE_UNREADABLE);
-    }
-    if (!isInside(import_node_fs.default.realpathSync(workspace), real)) {
-      throw new Error(MESSAGE_OUTSIDE);
-    }
-    if (opened.dev !== realStat.dev || opened.ino !== realStat.ino) {
-      throw new Error(MESSAGE_OUTSIDE);
-    }
     if (!opened.isFile()) {
       throw new Error("payload-file must be a regular file");
+    }
+    const real = realPathOfOpenFile(fd);
+    if (real !== null) {
+      if (!isInside(realWorkspace, real)) {
+        throw new Error(MESSAGE_OUTSIDE);
+      }
+    } else if (!isOpenFileInside(resolved, opened, realWorkspace)) {
+      throw new Error(MESSAGE_OUTSIDE);
     }
     if (opened.size > BigInt(MAX_FILE_BYTES)) {
       throw new Error(`payload-file is larger than ${MAX_FILE_BYTES / 1024} KiB`);

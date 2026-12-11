@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -915,6 +916,26 @@ describe("custom-event", () => {
       await executeAction();
 
       expectRejectedBeforeApi("client-payload and payload-file cannot be used together");
+    });
+
+    test("accepts names that only start with two dots", async () => {
+      writeFile("..data/..payload.json", '{"a":1}');
+      inputs["payload-file"] = "..data/..payload.json";
+
+      await executeAction();
+
+      expect(sentPayload()).toEqual({ a: 1 });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    const fifoTest = process.platform === "win32" ? test.skip : test;
+    fifoTest("rejects a named pipe without waiting for a writer", async () => {
+      execFileSync("mkfifo", [path.join(workspace, "pipe.json")]);
+      inputs["payload-file"] = "pipe.json";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("payload-file must be a regular file");
     });
 
     test("rejects a link that leaves the workspace", async () => {
