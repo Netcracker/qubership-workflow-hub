@@ -118,6 +118,60 @@ This PAT should have repo scope and is only required if you have configured to s
 
 ![personal-access-token](https://github.com/cla-assistant/github-action/blob/master/images/personal-access-token.gif?raw=true)
 
+## Actions event policy for `pull_request_target`
+
+GitHub adds a default Actions event policy that blocks workflows triggered by `pull_request_target`
+in public repositories that have no applicable event policy of their own. It does not apply to private
+or internal repositories. GitHub enforces it from December 2, 2026 for repositories that were using the default policy
+before general availability. See
+[Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target).
+
+The CLA workflow needs `pull_request_target`: the `pull_request` event gives fork pull requests a read-only
+token and no secrets, so the action cannot write the status or the signature. If the default policy blocks
+the event, the CLA run fails to start (the run ends with `startup_failure`) and the pull request gets no CLA check.
+
+To keep the CLA workflow running, add an explicit event policy that allows `pull_request_target`:
+
+1. Open **Settings**, then **Actions**, then **Policies** in the repository or organization
+   (repository administrators and organization owners can do this).
+1. Create a new policy and give it a name, for example `cla-allow-pull-request-target`.
+1. Choose the enforcement status. Use **Evaluate** first, where your plan supports it, and check **Policy insights**.
+1. Target the CLA workflow file, for example `.github/workflows/cla.yml`, so that the policy covers only this workflow.
+1. Under **Restrict events**, allow the events the workflow uses: `pull_request_target` and `issue_comment`.
+
+> [!WARNING]
+> **Restrict events** is an allowlist. Every event that is not allowed is blocked for the targeted workflows.
+> List all events the targeted workflows use, not only `pull_request_target`.
+
+The same policy through the REST API (repository level, `conditions` accepts only `workflow_path`):
+
+```json
+{
+  "name": "cla-allow-pull-request-target",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": { "include": [".github/workflows/cla.yml"], "exclude": [] }
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": { "allowed_events": ["pull_request_target", "issue_comment"] }
+    }
+  ]
+}
+```
+
+Send it with `POST /repos/{owner}/{repo}/actions/policies` or, for an organization,
+`POST /orgs/{org}/actions/policies` (add one of `repository_name`, `repository_id` or `repository_property`
+to `conditions`). See
+[REST API endpoints for GitHub Actions policies](https://docs.github.com/en/rest/actions/policies).
+
+Security rules stay the same: do not check out the pull request head in the CLA workflow and do not run
+code from the pull request.
+
+After the policy is in place, a failed CLA run can be restarted by commenting `recheck`
+on the pull request, by pushing a new commit, or with **Re-run all jobs** on the failed run.
+
 ## Environmental Variables
 
 | Name                  | Requirement | Description |
