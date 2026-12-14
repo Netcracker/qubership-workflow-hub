@@ -34285,10 +34285,12 @@ async function run() {
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const defaultConfigurationPath = ".github/pr-assigner-config.yml";
   const configurationPath = getInput("configuration-path") || defaultConfigurationPath;
-  let count = parseCount(getInput("shuffle") || "1");
-  if (count === null) {
+  const shuffleInput = getInput("shuffle");
+  const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
+  if (inputCount === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
   }
+  let count = inputCount ?? 1;
   let selfAssign = getInput("self-assign")?.toLowerCase() !== "false";
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
@@ -34296,7 +34298,7 @@ async function run() {
     const config = new loader_default().load(configurationPath);
     if (!config) return;
     assignees = config.assignees ?? assignees;
-    count = config.count ?? count;
+    count = inputCount ?? config.count ?? count;
     selfAssign = config.selfAssign ?? selfAssign;
     sourceUsed = `configuration file: ${configurationPath}`;
   } else {

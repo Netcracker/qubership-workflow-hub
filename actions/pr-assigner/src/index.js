@@ -67,10 +67,12 @@ async function run() {
     const defaultConfigurationPath = ".github/pr-assigner-config.yml";
     const configurationPath = core.getInput("configuration-path") || defaultConfigurationPath;
 
-    let count = parseCount(core.getInput("shuffle") || "1");
-    if (count === null) {
+    const shuffleInput = core.getInput("shuffle");
+    const inputCount = shuffleInput === "" ? undefined : parseCount(shuffleInput);
+    if (inputCount === null) {
         return log.fail(`❗️ Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
     }
+    let count = inputCount ?? 1;
     let selfAssign = core.getInput("self-assign")?.toLowerCase() !== "false";
 
     let assignees = [];
@@ -80,7 +82,7 @@ async function run() {
         const config = new ConfigLoader().load(configurationPath);
         if (!config) return;
         assignees = config.assignees ?? assignees;
-        count = config.count ?? count;
+        count = inputCount ?? config.count ?? count;
         selfAssign = config.selfAssign ?? selfAssign;
         sourceUsed = `configuration file: ${configurationPath}`;
 

@@ -124,6 +124,39 @@ describe("PR assignment", () => {
     expect(log.fail).not.toHaveBeenCalled();
   });
 
+  describe("precedence of shuffle and count", () => {
+    const users = ["alice", "bob", "carol", "dave"];
+
+    test.each([["1", 3, 1], ["4", 2, 4]])("input %p wins over config count %p", async (shuffle, configCount, expected) => {
+      inputs.shuffle = shuffle;
+      load.mockReturnValue({ assignees: users, count: configCount });
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(expected);
+    });
+
+    test("config count is used when the input is empty", async () => {
+      inputs.shuffle = "";
+      load.mockReturnValue({ assignees: users, count: 3 });
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(3);
+    });
+
+    test("defaults to 1 when neither the input nor the config sets it", async () => {
+      inputs.shuffle = "";
+      load.mockReturnValue({ assignees: users });
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
+    });
+
+    test("input applies to CODEOWNERS too", async () => {
+      inputs.shuffle = "2";
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue("* @alice @bob @carol");
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(2);
+    });
+  });
+
   test("preserves existing assignees", async () => {
     getAssignees.mockReturnValue("bob");
     await executeAction();
