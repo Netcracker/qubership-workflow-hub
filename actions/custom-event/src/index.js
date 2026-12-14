@@ -7,6 +7,7 @@ import { describeError } from "./errors.js";
 import { parseBooleanInput, parseClientPayload, parseIntegerInput, resolveToken } from "./inputs.js";
 import { addPayloadVars, loadPayloadFile, parseVarNames } from "./payload.js";
 import { MAX_RETRIES, MAX_RETRY_DELAY, sendWithRetry } from "./retry.js";
+import { dispatchToTargets, parseTargets } from "./targets.js";
 import { validateEventType, validatePayloadIsObject, validatePayloadProperties } from "./validation.js";
 
 async function run() {
@@ -24,6 +25,10 @@ async function run() {
     const payloadFile = core.getInput("payload-file");
     if (clientPayloadInput && payloadFile) {
       throw new Error("client-payload and payload-file cannot be used together, set only one of them");
+    }
+    const targets = parseTargets(core.getInput("targets"));
+    if (targets && (core.getInput("owner") || core.getInput("repo"))) {
+      throw new Error("targets cannot be used together with owner or repo, set only one of them");
     }
     const eventType = core.getInput("event-type", { required: true });
     const varNames = parseVarNames(core.getInput("payload-vars"));
@@ -44,7 +49,8 @@ async function run() {
     log.info(`Event name: ${eventType}`);
     const payloadSize = Buffer.byteLength(JSON.stringify(clientPayload));
     log.info(`Client payload size: ${payloadSize} bytes`);
-    log.info(`Target repository: ${owner}/${repo}`);
+    const targetList = targets ?? [`${owner}/${repo}`];
+    log.info(targets ? `Target repositories (${targets.length}): ${targets.join(", ")}` : `Target repository: ${owner}/${repo}`);
     if (shouldInjectContext) {
       log.info("The run context is added to the payload under the context key");
     }
@@ -52,28 +58,45 @@ async function run() {
     // Known before any request, so they are set in a dry run too and stay set if the request fails.
     // "status" is different: it is only ever a real GitHub response.
     core.setOutput("payload-size", payloadSize);
-    core.setOutput("target", `${owner}/${repo}`);
+    core.setOutput("target", targetList.join(","));
 
     if (dryRun) {
       // No token, no client and no request.
-      log.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
+      log.info(`Dry run: event "${eventType}" would be dispatched to ${targetList.join(", ")}. Nothing was sent.`);
       return;
     }
 
     const octokit = github.getOctokit(resolveToken(core.getInput("github-token")));
 
+    const send = (targetOwner, targetRepo) =>
+      octokit.rest.repos.createDispatchEvent({
+        owner: targetOwner,
+        repo: targetRepo,
+        event_type: eventType,
+        client_payload: clientPayload,
+      });
+
+    if (targets) {
+      const { results, failed } = await dispatchToTargets({ send, targets, retries, retryDelay, log });
+      core.setOutput("results", JSON.stringify(results));
+      core.setOutput(
+        "attempts",
+        results.reduce((sum, result) => sum + result.attempts, 0)
+      );
+      if (failed.length > 0) {
+        const accepted = targets.length - failed.length;
+        throw new Error(
+          `GitHub acceptance was not confirmed for ${failed.length} of ${targets.length} targets (${accepted} accepted): ${failed.join(", ")}`
+        );
+      }
+      log.success(`✅ GitHub accepted custom event "${eventType}" for all ${targets.length} targets`);
+      core.setOutput("status", results.at(-1).status);
+      return;
+    }
+
     const progress = { attempts: 0 };
     try {
-      const { status } = await sendWithRetry(
-        () =>
-          octokit.rest.repos.createDispatchEvent({
-            owner,
-            repo,
-            event_type: eventType,
-            client_payload: clientPayload,
-          }),
-        { retries, delaySeconds: retryDelay, log, progress }
-      );
+      const { status } = await sendWithRetry(() => send(owner, repo), { retries, delaySeconds: retryDelay, log, progress });
 
       log.success(`✅ Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
       core.setOutput("status", status);
