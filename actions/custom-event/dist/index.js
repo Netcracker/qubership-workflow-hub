@@ -25019,19 +25019,20 @@ function isValidTarget(entry) {
 }
 function parseTargets(input) {
   if (input.trim() === "") return null;
+  const written = input.split(/[\s,]+/).filter(Boolean);
+  if (written.length === 0) {
+    throw new Error("targets must list at least one repository");
+  }
+  if (!written.every(isValidTarget)) {
+    throw new Error("targets must list repositories as owner/repo, with letters, digits, dots, underscores and dashes");
+  }
   const unique = /* @__PURE__ */ new Map();
-  for (const entry of input.split(/[\s,]+/).filter(Boolean)) {
+  for (const entry of written) {
     if (!unique.has(entry.toLowerCase())) unique.set(entry.toLowerCase(), entry);
   }
   const entries = Array.from(unique.values());
-  if (entries.length === 0) {
-    throw new Error("targets must list at least one repository");
-  }
   if (entries.length > MAX_TARGETS) {
     throw new Error(`targets lists ${entries.length} repositories, at most ${MAX_TARGETS} are allowed`);
-  }
-  if (!entries.every(isValidTarget)) {
-    throw new Error("targets must list repositories as owner/repo, with letters, digits, dots, underscores and dashes");
   }
   return entries;
 }
@@ -25160,9 +25161,12 @@ async function run() {
         results.reduce((sum, result) => sum + result.attempts, 0)
       );
       if (failed.length > 0) {
-        throw new Error(`the event was not delivered to ${failed.length} of ${targets.length} targets: ${failed.join(", ")}`);
+        const accepted = targets.length - failed.length;
+        throw new Error(
+          `GitHub did not accept the event for ${failed.length} of ${targets.length} targets (${accepted} accepted): ${failed.join(", ")}`
+        );
       }
-      action_logger_default.success(`\u2705 Custom event "${eventType}" triggered on ${targets.length} targets`);
+      action_logger_default.success(`\u2705 GitHub accepted custom event "${eventType}" for all ${targets.length} targets`);
       setOutput("status", results.at(-1).status);
       return;
     }

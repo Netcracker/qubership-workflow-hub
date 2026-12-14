@@ -1497,6 +1497,23 @@ describe("custom-event", () => {
       expect(loggedText()).not.toContain("s3cr3t");
     });
 
+    test("checks every entry as written before removing duplicates", async () => {
+      // The Kelvin sign (U+212A) is lower-cased to the ASCII letter k, but it is not a valid name character.
+      inputs.targets = "a/k a/\u212A";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("targets must list repositories as owner/repo");
+    });
+
+    test("reports that GitHub accepted the event for every target", async () => {
+      inputs.targets = "a/one a/two";
+
+      await executeAction();
+
+      expect(mockLog.success).toHaveBeenCalledWith('✅ GitHub accepted custom event "my-event" for all 2 targets');
+    });
+
     test("rejects a list that has no entry", async () => {
       inputs.targets = " , ,";
 
@@ -1535,7 +1552,7 @@ describe("custom-event", () => {
       expect(outputsOf().status).toBeUndefined();
       expect(mockLog.fail).toHaveBeenCalledTimes(1);
       expect(mockLog.fail).toHaveBeenCalledWith(
-        "❗ Action failed with error: the event was not delivered to 2 of 4 targets: a/missing (HTTP 404), a/lost (no response)"
+        "❗ Action failed with error: GitHub did not accept the event for 2 of 4 targets (2 accepted): a/missing (HTTP 404), a/lost (no response)"
       );
       expect(mockLog.warn).toHaveBeenCalledTimes(2);
       expect(loggedText()).not.toContain("s3cr3t");
@@ -1569,7 +1586,7 @@ describe("custom-event", () => {
       expect(outputsOf().attempts).toBe(2);
       expect(outputsOf().status).toBeUndefined();
       expect(mockLog.fail).toHaveBeenCalledWith(
-        expect.stringContaining("3 of 4 targets: a/two (HTTP"),
+        expect.stringContaining("3 of 4 targets (1 accepted): a/two (HTTP"),
       );
       expect(mockLog.fail).toHaveBeenCalledWith(
         expect.stringContaining("a/three (skipped after a rate limit), a/four (skipped after a rate limit)")
@@ -1623,7 +1640,7 @@ describe("custom-event", () => {
         { target: "a/two", status: 204, attempts: 1 },
       ]);
       expect(outputsOf().attempts).toBe(3);
-      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("1 of 2 targets: a/one (HTTP 503)"));
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("1 of 2 targets (1 accepted): a/one (HTTP 503)"));
     });
 
     test("a dry run validates the list, sends nothing and does not set results", async () => {

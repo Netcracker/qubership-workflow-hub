@@ -111,7 +111,8 @@ be combined with it.
 - The requests are sent one after another, never in parallel, to stay clear of the secondary rate limit.
   `retries` and `retry-delay` apply to each target on its own.
 - A failure on one target does not stop the others. Every target is tried, then the step fails if at least one target
-  failed. The message lists the failed targets with their HTTP status, or "no response".
+  failed. The message says how many targets GitHub accepted the event for and lists the others with their HTTP status,
+  or "no response". "Accepted" means that GitHub took the dispatch request (`204`), not that the receiving workflow ran.
 - A rate limit is the exception: it applies to the token, so the next targets would be refused the same way. After
   a rate limit that `retries` did not get past, the remaining targets are skipped without a request, are listed as
   "skipped after a rate limit", and show `status` `null` and `attempts` `0` in `results`.

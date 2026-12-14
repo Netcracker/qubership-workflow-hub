@@ -84,9 +84,12 @@ async function run() {
         results.reduce((sum, result) => sum + result.attempts, 0)
       );
       if (failed.length > 0) {
-        throw new Error(`the event was not delivered to ${failed.length} of ${targets.length} targets: ${failed.join(", ")}`);
+        const accepted = targets.length - failed.length;
+        throw new Error(
+          `GitHub did not accept the event for ${failed.length} of ${targets.length} targets (${accepted} accepted): ${failed.join(", ")}`
+        );
       }
-      log.success(`✅ Custom event "${eventType}" triggered on ${targets.length} targets`);
+      log.success(`✅ GitHub accepted custom event "${eventType}" for all ${targets.length} targets`);
       core.setOutput("status", results.at(-1).status);
       return;
     }

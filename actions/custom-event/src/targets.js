@@ -15,21 +15,24 @@ function isValidTarget(entry) {
 // Returns null when no list is given, otherwise the unique targets in the order they were written.
 export function parseTargets(input) {
   if (input.trim() === "") return null;
+  const written = input.split(/[\s,]+/).filter(Boolean);
+  if (written.length === 0) {
+    throw new Error("targets must list at least one repository");
+  }
+  // Every entry is checked as written, before the duplicates are removed: a lower-cased copy of an invalid
+  // entry must never be taken for a valid one and dropped.
+  if (!written.every(isValidTarget)) {
+    throw new Error("targets must list repositories as owner/repo, with letters, digits, dots, underscores and dashes");
+  }
   // GitHub treats owner and repo names without regard to case, so a repeat in another case is a duplicate.
   // The first spelling is kept.
   const unique = new Map();
-  for (const entry of input.split(/[\s,]+/).filter(Boolean)) {
+  for (const entry of written) {
     if (!unique.has(entry.toLowerCase())) unique.set(entry.toLowerCase(), entry);
   }
   const entries = Array.from(unique.values());
-  if (entries.length === 0) {
-    throw new Error("targets must list at least one repository");
-  }
   if (entries.length > MAX_TARGETS) {
     throw new Error(`targets lists ${entries.length} repositories, at most ${MAX_TARGETS} are allowed`);
-  }
-  if (!entries.every(isValidTarget)) {
-    throw new Error("targets must list repositories as owner/repo, with letters, digits, dots, underscores and dashes");
   }
   return entries;
 }
