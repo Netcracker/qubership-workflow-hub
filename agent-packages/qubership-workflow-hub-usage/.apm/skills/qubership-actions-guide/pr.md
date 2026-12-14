@@ -60,13 +60,13 @@ count: 2
 | Field | Description |
 | --- | --- |
 | `assignees` | **Required.** List of GitHub usernames to assign from |
-| `count` | **Required.** Number of reviewers to assign |
+| `count` | **Required.** Number of reviewers to assign, a whole number from 1 to 10 |
 
 ### Key inputs
 
 | Input | Description |
 | --- | --- |
-| `shuffle` | Number of assignees to assign — overrides config `count` |
+| `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
 | `configuration-path` | Path to config file. Default: `.github/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Default: `false` |
 

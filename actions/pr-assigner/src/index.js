@@ -39,6 +39,16 @@ function getUsersFromCodeowners(codeownersPath) {
     }
     return targetLine.split(/\s+/).slice(1).filter(user => user.trim() !== '').map(user => user.replace('@', ''));
 }
+
+const MAX_ASSIGNEES = 10;
+
+function parseCount(value) {
+    const text = String(value).trim();
+    if (!/^[0-9]+$/.test(text)) return null;
+    const count = Number(text);
+    return count >= 1 && count <= MAX_ASSIGNEES ? count : null;
+}
+
 function shuffleArray(array) {
     for (let i = array.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -57,7 +67,10 @@ async function run() {
     const defaultConfigurationPath = ".github/pr-assigner-config.yml";
     const configurationPath = core.getInput("configuration-path") || defaultConfigurationPath;
 
-    let count = parseInt(core.getInput("shuffle") || "1", 10);
+    let count = parseCount(core.getInput("shuffle") || "1");
+    if (count === null) {
+        return log.fail(`❗️ Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
+    }
     let selfAssign = core.getInput("self-assign")?.toLowerCase() !== "false";
 
     let assignees = [];

@@ -1,0 +1,34 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, jest, test } from "@jest/globals";
+
+const log = { info: jest.fn(), error: jest.fn(), fail: jest.fn(), success: jest.fn() };
+jest.unstable_mockModule("@qubership/action-logger", () => ({ default: log }));
+
+const { default: ConfigLoader } = await import("../src/loader.js");
+
+describe("ConfigLoader count bounds", () => {
+  let dir;
+
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pr-assigner-"));
+  });
+
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  function loadConfig(text) {
+    const file = path.join(dir, "config.yml");
+    fs.writeFileSync(file, text);
+    return new ConfigLoader().load(file);
+  }
+
+  test.each([1, 10])("accepts count %p", count => {
+    expect(loadConfig(`assignees: [alice]\ncount: ${count}\n`)).toEqual({ assignees: ["alice"], count });
+  });
+
+  test.each([0, 11, -1, 1.5])("rejects count %p", count => {
+    expect(loadConfig(`assignees: [alice]\ncount: ${count}\n`)).toBeUndefined();
+    expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("validation error"));
+  });
+});
