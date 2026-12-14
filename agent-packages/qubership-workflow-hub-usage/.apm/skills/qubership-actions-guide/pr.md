@@ -9,7 +9,7 @@ Before asking — check whether a CODEOWNERS file exists in the repo. The action
 
 | Question | What it controls |
 | --- | --- |
-| How many reviewers to assign? | Maps to `shuffle` input. Default: 1 — apply without asking unless user specifies otherwise. |
+| How many reviewers to assign? | Maps to `shuffle` input. Do not ask and do not set `shuffle` unless the user names a number: unset means `count` from the config file, or 1 without a file. A set `shuffle` overrides the file. |
 
 ---
 
@@ -42,7 +42,7 @@ Selection logic within the file:
 - Prefers the `*` (wildcard) rule if present.
 - Falls back to the last non-empty, non-comment line if no wildcard rule exists.
 
-Use `shuffle` input to control how many reviewers are assigned.
+Use `shuffle` input to control how many reviewers are assigned. Leave it unset to take `count` from the config file (1 if there is none).
 
 ### Config file mode (override)
 
