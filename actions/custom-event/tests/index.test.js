@@ -10,7 +10,7 @@ const mockCreateDispatchEvent = jest.fn();
 const mockGetInput = jest.fn();
 const mockSetOutput = jest.fn();
 const mockGetOctokit = jest.fn();
-const mockLog = { info: jest.fn(), success: jest.fn(), fail: jest.fn() };
+const mockLog = { info: jest.fn(), success: jest.fn(), fail: jest.fn(), warn: jest.fn() };
 let inputs;
 const originalGithubToken = process.env.GITHUB_TOKEN;
 
@@ -1384,6 +1384,252 @@ describe("custom-event", () => {
 
       expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("GitHub token is required"));
       expect(outputsOf().attempts).toBeUndefined();
+    });
+  });
+
+  describe("targets", () => {
+    const apiError = (status, headers = {}) =>
+      Object.assign(new Error("s3cr3t-response-text"), { status, response: { headers } });
+    const outputsOf = () => Object.fromEntries(mockSetOutput.mock.calls);
+    const sentTo = () => mockCreateDispatchEvent.mock.calls.map(([args]) => `${args.owner}/${args.repo}`);
+    const loggedText = () =>
+      Object.values(mockLog)
+        .flatMap((fn) => fn.mock.calls.flat())
+        .join("\n");
+    const expectRejectedBeforeApi = (message) => {
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining(message));
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(mockSetOutput).not.toHaveBeenCalled();
+    };
+
+    test("sends the same event to every target in order and reports all of them", async () => {
+      inputs.targets = "org-a/one, org-b/two\norg-a/three";
+      inputs["client-payload"] = '{"key":"value"}';
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["org-a/one", "org-b/two", "org-a/three"]);
+      for (const [args] of mockCreateDispatchEvent.mock.calls) {
+        expect(args).toMatchObject({ event_type: "my-event", client_payload: { key: "value" } });
+      }
+      expect(mockGetOctokit).toHaveBeenCalledTimes(1);
+      expect(mockGetOctokit).toHaveBeenCalledWith("fake-token");
+      expect(JSON.parse(outputsOf().results)).toEqual([
+        { target: "org-a/one", status: 204, attempts: 1 },
+        { target: "org-b/two", status: 204, attempts: 1 },
+        { target: "org-a/three", status: 204, attempts: 1 },
+      ]);
+      expect(outputsOf()).toMatchObject({ status: 204, attempts: 3, target: "org-a/one,org-b/two,org-a/three" });
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("ignores duplicates and keeps the order", async () => {
+      inputs.targets = "a/one a/two,a/one\n\na/two";
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["a/one", "a/two"]);
+    });
+
+    test("sends the injected context to every target", async () => {
+      inputs.targets = "a/one a/two";
+      inputs["inject-context"] = "true";
+
+      await executeAction();
+
+      const [first, second] = mockCreateDispatchEvent.mock.calls.map(([args]) => args.client_payload);
+      expect(first.context).toBeDefined();
+      expect(second).toEqual(first);
+    });
+
+    test("sends the requests one after another, never in parallel", async () => {
+      inputs.targets = "a/one a/two a/three";
+      let inFlight = 0;
+      let maxInFlight = 0;
+      mockCreateDispatchEvent.mockImplementation(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setImmediate(resolve));
+        inFlight -= 1;
+        return { status: 204 };
+      });
+
+      await executeAction();
+
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(3);
+      expect(maxInFlight).toBe(1);
+    });
+
+    test("accepts exactly 20 targets", async () => {
+      inputs.targets = Array.from({ length: 20 }, (_, i) => `o/r${i}`).join(" ");
+      await executeAction();
+      expect(mockCreateDispatchEvent).toHaveBeenCalledTimes(20);
+    });
+
+    test("rejects more than 20 targets before any request", async () => {
+      inputs.targets = Array.from({ length: 21 }, (_, i) => `o/r${i}`).join(" ");
+
+      await executeAction();
+
+      expectRejectedBeforeApi("targets lists 21 repositories, at most 20 are allowed");
+    });
+
+    test.each([
+      "owner",
+      "a/b/c",
+      "/repo",
+      "owner/",
+      "../repo",
+      "owner/..",
+      "./repo",
+      "owner/re;po",
+      "ow ner/repo/x",
+      "s3cr3t:token@host/repo",
+    ])("rejects the malformed entry %j without quoting it", async (entry) => {
+      inputs.targets = `good/one ${entry}`;
+
+      await executeAction();
+
+      expectRejectedBeforeApi("targets must list repositories as owner/repo");
+      expect(loggedText()).not.toContain("s3cr3t");
+    });
+
+    test("rejects a list that has no entry", async () => {
+      inputs.targets = " , ,";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("targets must list at least one repository");
+    });
+
+    test.each(["owner", "repo"])("cannot be combined with %s", async (name) => {
+      inputs.targets = "a/one";
+      inputs[name] = "x";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("targets cannot be used together with owner or repo");
+    });
+
+    test("a failing target does not stop the others and the step fails at the end", async () => {
+      inputs.targets = "a/one a/missing a/three a/lost";
+      mockCreateDispatchEvent.mockImplementation(async ({ repo }) => {
+        if (repo === "missing") throw apiError(404);
+        if (repo === "lost") throw Object.assign(new Error("connect ETIMEDOUT"), { status: 500 });
+        return { status: 204 };
+      });
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["a/one", "a/missing", "a/three", "a/lost"]);
+      expect(JSON.parse(outputsOf().results)).toEqual([
+        { target: "a/one", status: 204, attempts: 1 },
+        { target: "a/missing", status: 404, attempts: 1 },
+        { target: "a/three", status: 204, attempts: 1 },
+        { target: "a/lost", status: null, attempts: 1 },
+      ]);
+      expect(outputsOf().attempts).toBe(4);
+      expect(outputsOf().status).toBeUndefined();
+      expect(mockLog.fail).toHaveBeenCalledTimes(1);
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        "❗ Action failed with error: the event was not delivered to 2 of 4 targets: a/missing (HTTP 404), a/lost (no response)"
+      );
+      expect(mockLog.warn).toHaveBeenCalledTimes(2);
+      expect(loggedText()).not.toContain("s3cr3t");
+      expect(loggedText()).not.toContain("ETIMEDOUT");
+    });
+
+    test("applies retries to each target on its own", async () => {
+      inputs.targets = "a/one a/two";
+      inputs.retries = "2";
+      mockCreateDispatchEvent
+        .mockRejectedValueOnce(apiError(503))
+        .mockResolvedValueOnce({ status: 204 })
+        .mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["a/one", "a/one", "a/two"]);
+      expect(JSON.parse(outputsOf().results)).toEqual([
+        { target: "a/one", status: 204, attempts: 2 },
+        { target: "a/two", status: 204, attempts: 1 },
+      ]);
+      expect(outputsOf().attempts).toBe(3);
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("a target that runs out of retries keeps its attempts and the others still run", async () => {
+      inputs.targets = "a/one a/two";
+      inputs.retries = "1";
+      mockCreateDispatchEvent.mockImplementation(async ({ repo }) => {
+        if (repo === "one") throw apiError(503);
+        return { status: 204 };
+      });
+
+      await executeAction();
+
+      expect(JSON.parse(outputsOf().results)).toEqual([
+        { target: "a/one", status: 503, attempts: 2 },
+        { target: "a/two", status: 204, attempts: 1 },
+      ]);
+      expect(outputsOf().attempts).toBe(3);
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("1 of 2 targets: a/one (HTTP 503)"));
+    });
+
+    test("a dry run validates the list, sends nothing and does not set results", async () => {
+      inputs.targets = "a/one a/two";
+      inputs["dry-run"] = "true";
+
+      await executeAction();
+
+      expect(mockGetOctokit).not.toHaveBeenCalled();
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(outputsOf().results).toBeUndefined();
+      expect(outputsOf().status).toBeUndefined();
+      expect(outputsOf().target).toBe("a/one,a/two");
+      expect(mockLog.info).toHaveBeenCalledWith(expect.stringContaining("would be dispatched to a/one, a/two"));
+      expect(mockLog.fail).not.toHaveBeenCalled();
+    });
+
+    test("a dry run fails on a malformed list", async () => {
+      inputs.targets = "a/one bad";
+      inputs["dry-run"] = "true";
+
+      await executeAction();
+
+      expectRejectedBeforeApi("targets must list repositories as owner/repo");
+    });
+
+    test("fails before any request when there is no token", async () => {
+      inputs.targets = "a/one a/two";
+      inputs["github-token"] = "";
+
+      await executeAction();
+
+      expect(mockLog.fail).toHaveBeenCalledWith(expect.stringContaining("GitHub token is required"));
+      expect(mockCreateDispatchEvent).not.toHaveBeenCalled();
+      expect(outputsOf().results).toBeUndefined();
+    });
+
+    test("results never hold the response text or a value of the payload", async () => {
+      inputs.targets = "a/one a/two";
+      inputs["client-payload"] = '{"note":"s3cr3t-value"}';
+      mockCreateDispatchEvent.mockRejectedValueOnce(apiError(422)).mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(outputsOf().results).not.toContain("s3cr3t");
+      expect(loggedText()).not.toContain("s3cr3t");
+    });
+
+    test("without targets the outputs and messages stay as they are", async () => {
+      await executeAction();
+
+      expect(outputsOf().results).toBeUndefined();
+      expect(outputsOf()).toMatchObject({ status: 204, attempts: 1, target: "test-owner/test-repo" });
+      expect(mockLog.info).toHaveBeenCalledWith("Target repository: test-owner/test-repo");
     });
   });
 });

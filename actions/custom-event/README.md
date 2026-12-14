@@ -14,6 +14,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 - Supports `dry-run: true` to check the inputs and the target without a token and without sending anything
 - Builds the payload from `client-payload`, from a JSON file (`payload-file`) and from environment variables
   (`payload-vars`)
+- Sends the same event to several repositories with `targets`, one after another
 - Repeats the request after a temporary failure when `retries` is set, with a growing pause
 - Supports `inject-context: true` to add the sha, ref, run id, actor and repository of the sending run to the
   payload under one `context` key
@@ -32,6 +33,7 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 | `github-token`   | GitHub token. Needs write access to repository contents (see Token requirements). Falls back to `GITHUB_TOKEN` if not set.                                                         | No       | -       |
 | `owner`          | Owner (user or organisation) of the target repository. Defaults to the current repository owner.                                                                                   | No       | -       |
 | `repo`           | Name of the target repository. Defaults to the current repository name.                                                                                                            | No       | -       |
+| `targets`        | Repositories (`owner/repo`) that all receive the event, separated by commas, spaces or new lines, at most 20, sent one after another. Cannot be combined with `owner` or `repo`.   | No       | -       |
 | `dry-run`        | When `true`, check the inputs and report the target without a token and without sending the event. Accepts `true` or `false`.                                                      | No       | `false` |
 | `inject-context` | When `true`, add the run context to the payload under the `context` key. Fails if the payload has a `context` property. `true`/`false`.                                            | No       | `false` |
 | `retries`        | How many times to repeat the request after a temporary failure, an integer from 0 to 5. `0` is a single attempt. A repeat can deliver the event twice.                             | No       | `0`     |
@@ -41,12 +43,13 @@ Triggers a custom `repository_dispatch` event on a GitHub repository with an opt
 
 ## 📌 Outputs
 
-| Name           | Description                                                                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `status`       | HTTP status code returned by the GitHub API dispatch request (`204` on success). Not set in a dry run.           |
-| `payload-size` | Size in bytes (UTF-8) of the JSON payload that is sent, including the injected `context`. Also set in a dry run. |
-| `target`       | Target repository as `owner/repo`, after the defaults of `owner` and `repo` are applied. Also set in a dry run.  |
-| `attempts`     | Number of requests that were sent, set after the last attempt, also when it failed. Not set in a dry run.        |
+| Name           | Description                                                                                                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `status`       | HTTP status code returned by the GitHub API dispatch request (`204` on success). With `targets`, `204` only when every target succeeded. Not set in a dry run or after a failure. |
+| `payload-size` | Size in bytes (UTF-8) of the JSON payload that is sent, including the injected `context`. Also set in a dry run.                                                                  |
+| `target`       | Target repository as `owner/repo`, after the defaults of `owner` and `repo` are applied; with `targets`, the targets joined by commas. Also set in a dry run.                     |
+| `attempts`     | Number of requests that were sent (with `targets`, in total), set after the last attempt, also when it failed. Not set in a dry run.                                              |
+| `results`      | With `targets` only: JSON array with `target`, `status` (`null` without a response) and `attempts` of every target, in the order given. Not set in a dry run.                     |
 
 ---
 
@@ -98,6 +101,50 @@ write repository contents on the target repository (see [Token requirements](#to
     owner: my-org
     repo: my-other-repo
 ```
+
+### Several target repositories
+
+`targets` is a list of repositories (`owner/repo`, separated by commas, spaces or new lines, at most 20) that all
+receive the same event, payload and token. Duplicates are ignored. Use it instead of `owner` and `repo`, which cannot
+be combined with it.
+
+- The requests are sent one after another, never in parallel, to stay clear of the secondary rate limit.
+  `retries` and `retry-delay` apply to each target on its own.
+- A failure on one target does not stop the others. Every target is tried, then the step fails if at least one target
+  failed. The message lists the failed targets with their HTTP status, or "no response".
+- The `results` output is a JSON array with one object per target, in the order given:
+  `{"target": "owner/repo", "status": 204, "attempts": 1}`. For a failed target `status` is the HTTP status of the last
+  attempt, or `null` when there was no response. It never holds a response text or a value of the payload.
+  `status` is `204` only when every target succeeded.
+- A malformed entry, more than 20 targets and an empty list fail before any request, and so does a dry run. A dry run
+  logs every target and sends nothing.
+
+The `github-token` must have access to every target. `GITHUB_TOKEN` reaches only the current repository, so for a list
+across repositories, and especially across organizations, use a PAT or a GitHub App token that covers all of them
+(see [Token requirements](#token-requirements)).
+
+> **Warning:** delivery is not atomic. When the step fails, some targets have received the event and some have not, and
+> nothing is rolled back. Together with `retries`, a target can receive the event twice, so each receiving workflow
+> must tolerate a duplicate event. Time adds up: with `retries: 5` and the longest pauses a single target can take up
+> to 5 minutes, so keep the list short and allow for it in `timeout-minutes`.
+
+```yaml
+- name: Notify the consumers
+  id: notify
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.1.0>
+  with:
+    event-type: library-released
+    client-payload: '{"version": "1.2.3"}'
+    targets: |
+      my-org/service-a
+      my-org/service-b
+      other-org/service-c
+    retries: 2
+    github-token: ${{ secrets.PAT_TOKEN }}
+```
+
+The input and the output are not part of `v3.1.0` and earlier releases, so the example above does not pin a tag:
+replace `<release after v3.1.0>` with the first release that contains `targets`.
 
 ### Client payload
 

@@ -25007,6 +25007,52 @@ async function sendWithRetry(send, { retries, delaySeconds, log, progress, wait 
   }
 }
 
+// src/targets.js
+var MAX_TARGETS = 20;
+var SEGMENT = /^[A-Za-z0-9_.-]+$/;
+function isValidTarget(entry) {
+  const parts = entry.split("/");
+  return parts.length === 2 && parts.every((part) => SEGMENT.test(part) && part !== "." && part !== "..");
+}
+function parseTargets(input) {
+  if (input.trim() === "") return null;
+  const entries = Array.from(new Set(input.split(/[\s,]+/).filter(Boolean)));
+  if (entries.length === 0) {
+    throw new Error("targets must list at least one repository");
+  }
+  if (entries.length > MAX_TARGETS) {
+    throw new Error(`targets lists ${entries.length} repositories, at most ${MAX_TARGETS} are allowed`);
+  }
+  if (!entries.every(isValidTarget)) {
+    throw new Error("targets must list repositories as owner/repo, with letters, digits, dots, underscores and dashes");
+  }
+  return entries;
+}
+async function dispatchToTargets({ send, targets, retries, retryDelay, log }) {
+  const results = [];
+  const failed = [];
+  for (const target of targets) {
+    const [owner, repo] = target.split("/");
+    const progress = { attempts: 0 };
+    try {
+      const { status } = await sendWithRetry(() => send(owner, repo), {
+        retries,
+        delaySeconds: retryDelay,
+        log,
+        progress
+      });
+      results.push({ target, status, attempts: progress.attempts });
+      log.success(`\u2705 ${target}: status ${status}`);
+    } catch (error2) {
+      const noResponse = isNoResponse(error2);
+      results.push({ target, status: noResponse ? null : error2.status, attempts: progress.attempts });
+      failed.push(`${target} (${noResponse ? "no response" : `HTTP ${error2.status}`})`);
+      log.warn(`${target}: ${describeError(error2)}`);
+    }
+  }
+  return { results, failed };
+}
+
 // src/validation.js
 var MAX_EVENT_TYPE_LENGTH = 100;
 var MAX_PAYLOAD_PROPERTIES = 10;
@@ -25053,6 +25099,10 @@ async function run() {
     if (clientPayloadInput && payloadFile) {
       throw new Error("client-payload and payload-file cannot be used together, set only one of them");
     }
+    const targets = parseTargets(getInput("targets"));
+    if (targets && (getInput("owner") || getInput("repo"))) {
+      throw new Error("targets cannot be used together with owner or repo, set only one of them");
+    }
     const eventType = getInput("event-type", { required: true });
     const varNames = parseVarNames(getInput("payload-vars"));
     const parsedPayload = payloadFile ? loadPayloadFile(payloadFile) : parseClientPayload(clientPayloadInput || "{}");
@@ -25067,28 +25117,41 @@ async function run() {
     action_logger_default.info(`Event name: ${eventType}`);
     const payloadSize = import_node_buffer2.Buffer.byteLength(JSON.stringify(clientPayload));
     action_logger_default.info(`Client payload size: ${payloadSize} bytes`);
-    action_logger_default.info(`Target repository: ${owner}/${repo}`);
+    const targetList = targets ?? [`${owner}/${repo}`];
+    action_logger_default.info(targets ? `Target repositories (${targets.length}): ${targets.join(", ")}` : `Target repository: ${owner}/${repo}`);
     if (shouldInjectContext) {
       action_logger_default.info("The run context is added to the payload under the context key");
     }
     setOutput("payload-size", payloadSize);
-    setOutput("target", `${owner}/${repo}`);
+    setOutput("target", targetList.join(","));
     if (dryRun) {
-      action_logger_default.info(`Dry run: event "${eventType}" would be dispatched to ${owner}/${repo}. Nothing was sent.`);
+      action_logger_default.info(`Dry run: event "${eventType}" would be dispatched to ${targetList.join(", ")}. Nothing was sent.`);
       return;
     }
     const octokit = getOctokit(resolveToken(getInput("github-token")));
+    const send = (targetOwner, targetRepo) => octokit.rest.repos.createDispatchEvent({
+      owner: targetOwner,
+      repo: targetRepo,
+      event_type: eventType,
+      client_payload: clientPayload
+    });
+    if (targets) {
+      const { results, failed } = await dispatchToTargets({ send, targets, retries, retryDelay, log: action_logger_default });
+      setOutput("results", JSON.stringify(results));
+      setOutput(
+        "attempts",
+        results.reduce((sum, result) => sum + result.attempts, 0)
+      );
+      if (failed.length > 0) {
+        throw new Error(`the event was not delivered to ${failed.length} of ${targets.length} targets: ${failed.join(", ")}`);
+      }
+      action_logger_default.success(`\u2705 Custom event "${eventType}" triggered on ${targets.length} targets`);
+      setOutput("status", results.at(-1).status);
+      return;
+    }
     const progress = { attempts: 0 };
     try {
-      const { status } = await sendWithRetry(
-        () => octokit.rest.repos.createDispatchEvent({
-          owner,
-          repo,
-          event_type: eventType,
-          client_payload: clientPayload
-        }),
-        { retries, delaySeconds: retryDelay, log: action_logger_default, progress }
-      );
+      const { status } = await sendWithRetry(() => send(owner, repo), { retries, delaySeconds: retryDelay, log: action_logger_default, progress });
       action_logger_default.success(`\u2705 Custom event "${eventType}" triggered on ${owner}/${repo} with status: ${status}`);
       setOutput("status", status);
     } finally {
