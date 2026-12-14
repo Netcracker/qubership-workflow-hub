@@ -92,7 +92,7 @@ count: 2
   2) Else ? fallback to owners from `.github/CODEOWNERS`:
      - Prefer the line starting with `*` if present.
      - Otherwise use the last non-empty, non-comment line.
-- How many assignees:
+- How many assignees (`shuffle` and `count` must be whole numbers from 1 to 10, anything else fails the action before `gh` is called):
   - `shuffle` input takes precedence when provided.
   - Otherwise use `count` from config file.
   - If neither provided, defaults to `1`.

@@ -34059,7 +34059,8 @@ var config_schema_default = {
     },
     count: {
       type: "integer",
-      minimum: 1
+      minimum: 1,
+      maximum: 10
     },
     shuffle: {
       type: "integer",
@@ -34265,6 +34266,13 @@ function getUsersFromCodeowners(codeownersPath) {
   }
   return targetLine.split(/\s+/).slice(1).filter((user) => user.trim() !== "").map((user) => user.replace("@", ""));
 }
+var MAX_ASSIGNEES = 10;
+function parseCount(value) {
+  const text = String(value).trim();
+  if (!/^[0-9]+$/.test(text)) return null;
+  const count = Number(text);
+  return count >= 1 && count <= MAX_ASSIGNEES ? count : null;
+}
 function shuffleArray(array) {
   for (let i = array.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -34277,7 +34285,10 @@ async function run() {
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const defaultConfigurationPath = ".github/pr-assigner-config.yml";
   const configurationPath = getInput("configuration-path") || defaultConfigurationPath;
-  let count = parseInt(getInput("shuffle") || "1", 10);
+  let count = parseCount(getInput("shuffle") || "1");
+  if (count === null) {
+    return action_logger_default.fail(`\u2757\uFE0F Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
+  }
   let selfAssign = getInput("self-assign")?.toLowerCase() !== "false";
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";

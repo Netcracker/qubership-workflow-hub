@@ -96,6 +96,34 @@ describe("PR assignment", () => {
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("only 1 available"));
   });
 
+  test.each(["abc", "0", "-1", "1.5", "2abc", "11", "1e1", "0x2"])(
+    "rejects shuffle %p without calling gh",
+    async value => {
+      inputs.shuffle = value;
+      load.mockReturnValue({ assignees: ["alice", "bob"] });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining('"shuffle" must be a whole number from 1 to 10'));
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each([["1", 1], ["10", 10]])("accepts the edge shuffle %p", async (value, expected) => {
+    inputs.shuffle = value;
+    load.mockReturnValue({ assignees: Array.from({ length: 12 }, (_, i) => `user${i}`) });
+    await executeAction();
+    expect(addAssignees.mock.calls[0][1]).toHaveLength(expected);
+    expect(log.fail).not.toHaveBeenCalled();
+  });
+
+  test("treats an empty shuffle as 1", async () => {
+    inputs.shuffle = "";
+    load.mockReturnValue({ assignees: ["alice", "bob"] });
+    await executeAction();
+    expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
+    expect(log.fail).not.toHaveBeenCalled();
+  });
+
   test("preserves existing assignees", async () => {
     getAssignees.mockReturnValue("bob");
     await executeAction();
