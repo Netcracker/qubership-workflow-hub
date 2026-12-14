@@ -40,6 +40,11 @@ export function isRetryable(error) {
   return error.status === 403 && rateLimitWait(error) !== null;
 }
 
+// A rate limit is not a problem of one target: the next request of the same token would be refused too.
+export function isRateLimited(error) {
+  return !isNoResponse(error) && (error.status === 429 || (error.status === 403 && rateLimitWait(error) !== null));
+}
+
 // The pause before repeat number "repeat" (1, 2, ...): delay * 2^(repeat - 1), at most MAX_RETRY_DELAY,
 // or the longer wait that GitHub asked for. Returns null when GitHub asks for more than the maximum.
 export function pauseSeconds(repeat, delaySeconds, error) {

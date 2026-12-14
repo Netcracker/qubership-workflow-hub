@@ -105,13 +105,16 @@ write repository contents on the target repository (see [Token requirements](#to
 ### Several target repositories
 
 `targets` is a list of repositories (`owner/repo`, separated by commas, spaces or new lines, at most 20) that all
-receive the same event, payload and token. Duplicates are ignored. Use it instead of `owner` and `repo`, which cannot
+receive the same event, payload and token. Duplicates are ignored, whatever the case of the names, and the first spelling is kept. Use it instead of `owner` and `repo`, which cannot
 be combined with it.
 
 - The requests are sent one after another, never in parallel, to stay clear of the secondary rate limit.
   `retries` and `retry-delay` apply to each target on its own.
 - A failure on one target does not stop the others. Every target is tried, then the step fails if at least one target
   failed. The message lists the failed targets with their HTTP status, or "no response".
+- A rate limit is the exception: it applies to the token, so the next targets would be refused the same way. After
+  a rate limit that `retries` did not get past, the remaining targets are skipped without a request, are listed as
+  "skipped after a rate limit", and show `status` `null` and `attempts` `0` in `results`.
 - The `results` output is a JSON array with one object per target, in the order given:
   `{"target": "owner/repo", "status": 204, "attempts": 1}`. For a failed target `status` is the HTTP status of the last
   attempt, or `null` when there was no response. It never holds a response text or a value of the payload.

@@ -24980,6 +24980,9 @@ function isRetryable(error2) {
   if (RETRY_STATUSES.has(error2.status)) return true;
   return error2.status === 403 && rateLimitWait(error2) !== null;
 }
+function isRateLimited(error2) {
+  return !isNoResponse(error2) && (error2.status === 429 || error2.status === 403 && rateLimitWait(error2) !== null);
+}
 function pauseSeconds(repeat, delaySeconds, error2) {
   const backoff = Math.min(MAX_RETRY_DELAY, delaySeconds * 2 ** (repeat - 1));
   const asked = rateLimitWait(error2);
@@ -25016,7 +25019,11 @@ function isValidTarget(entry) {
 }
 function parseTargets(input) {
   if (input.trim() === "") return null;
-  const entries = Array.from(new Set(input.split(/[\s,]+/).filter(Boolean)));
+  const unique = /* @__PURE__ */ new Map();
+  for (const entry of input.split(/[\s,]+/).filter(Boolean)) {
+    if (!unique.has(entry.toLowerCase())) unique.set(entry.toLowerCase(), entry);
+  }
+  const entries = Array.from(unique.values());
   if (entries.length === 0) {
     throw new Error("targets must list at least one repository");
   }
@@ -25031,7 +25038,13 @@ function parseTargets(input) {
 async function dispatchToTargets({ send, targets, retries, retryDelay, log }) {
   const results = [];
   const failed = [];
+  let rateLimited = false;
   for (const target of targets) {
+    if (rateLimited) {
+      results.push({ target, status: null, attempts: 0 });
+      failed.push(`${target} (skipped after a rate limit)`);
+      continue;
+    }
     const [owner, repo] = target.split("/");
     const progress = { attempts: 0 };
     try {
@@ -25048,6 +25061,10 @@ async function dispatchToTargets({ send, targets, retries, retryDelay, log }) {
       results.push({ target, status: noResponse ? null : error2.status, attempts: progress.attempts });
       failed.push(`${target} (${noResponse ? "no response" : `HTTP ${error2.status}`})`);
       log.warn(`${target}: ${describeError(error2)}`);
+      if (isRateLimited(error2)) {
+        rateLimited = true;
+        log.warn("The rate limit applies to the token, so the remaining targets are skipped");
+      }
     }
   }
   return { results, failed };

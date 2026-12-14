@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { setImmediate as nextTick } from "node:timers";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const mockCreateDispatchEvent = jest.fn();
@@ -1451,7 +1452,7 @@ describe("custom-event", () => {
       mockCreateDispatchEvent.mockImplementation(async () => {
         inFlight += 1;
         maxInFlight = Math.max(maxInFlight, inFlight);
-        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => nextTick(resolve));
         inFlight -= 1;
         return { status: 204 };
       });
@@ -1539,6 +1540,53 @@ describe("custom-event", () => {
       expect(mockLog.warn).toHaveBeenCalledTimes(2);
       expect(loggedText()).not.toContain("s3cr3t");
       expect(loggedText()).not.toContain("ETIMEDOUT");
+    });
+
+    test("treats a repeated owner or repo in another case as a duplicate and keeps the first spelling", async () => {
+      inputs.targets = "My-Org/Repo-A my-org/repo-a MY-ORG/REPO-A my-org/repo-b";
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["My-Org/Repo-A", "my-org/repo-b"]);
+    });
+
+    test.each([
+      { name: "HTTP 429", error: apiError(429, {}) },
+      { name: "HTTP 403 with no requests left", error: apiError(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "9999999999" }) },
+    ])("skips the remaining targets after $name and makes no request for them", async ({ error }) => {
+      inputs.targets = "a/one a/two a/three a/four";
+      mockCreateDispatchEvent.mockResolvedValueOnce({ status: 204 }).mockRejectedValueOnce(error);
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["a/one", "a/two"]);
+      expect(JSON.parse(outputsOf().results)).toEqual([
+        { target: "a/one", status: 204, attempts: 1 },
+        { target: "a/two", status: error.status, attempts: 1 },
+        { target: "a/three", status: null, attempts: 0 },
+        { target: "a/four", status: null, attempts: 0 },
+      ]);
+      expect(outputsOf().attempts).toBe(2);
+      expect(outputsOf().status).toBeUndefined();
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        expect.stringContaining("3 of 4 targets: a/two (HTTP"),
+      );
+      expect(mockLog.fail).toHaveBeenCalledWith(
+        expect.stringContaining("a/three (skipped after a rate limit), a/four (skipped after a rate limit)")
+      );
+      expect(mockLog.warn).toHaveBeenCalledWith(expect.stringContaining("remaining targets are skipped"));
+    });
+
+    test("continues after a failure that is not a rate limit", async () => {
+      inputs.targets = "a/one a/two a/three";
+      mockCreateDispatchEvent
+        .mockRejectedValueOnce(apiError(403, { "x-ratelimit-remaining": "42" }))
+        .mockResolvedValueOnce({ status: 204 })
+        .mockResolvedValueOnce({ status: 204 });
+
+      await executeAction();
+
+      expect(sentTo()).toEqual(["a/one", "a/two", "a/three"]);
     });
 
     test("applies retries to each target on its own", async () => {
