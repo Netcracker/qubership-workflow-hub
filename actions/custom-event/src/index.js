@@ -86,7 +86,7 @@ async function run() {
       if (failed.length > 0) {
         const accepted = targets.length - failed.length;
         throw new Error(
-          `GitHub did not accept the event for ${failed.length} of ${targets.length} targets (${accepted} accepted): ${failed.join(", ")}`
+          `GitHub acceptance was not confirmed for ${failed.length} of ${targets.length} targets (${accepted} accepted): ${failed.join(", ")}`
         );
       }
       log.success(`✅ GitHub accepted custom event "${eventType}" for all ${targets.length} targets`);
