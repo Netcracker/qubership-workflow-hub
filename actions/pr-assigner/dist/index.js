@@ -34218,14 +34218,21 @@ var loader_default = ConfigLoader;
 
 // src/command.js
 var import_node_child_process = require("node:child_process");
+function toPrNumber(value) {
+  const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isSafeInteger(number) || number < 1) {
+    throw new Error("Pull request number must be a positive integer");
+  }
+  return String(number);
+}
 var GhCommand = class {
   getAssigneesCommand(prNumber) {
-    const cmd = `gh pr view ${prNumber} --json assignees --jq ".assignees | map(.login) | join(\\" \\" )"`;
-    return (0, import_node_child_process.execSync)(cmd).toString().trim();
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
+    return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
   }
   addAssigneesCommand(prNumber, assignees) {
-    const cmd = `gh pr edit ${prNumber} ${assignees.map((user) => `--add-assignee ${user}`).join(" ")}`;
-    return (0, import_node_child_process.execSync)(cmd);
+    const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
+    return (0, import_node_child_process.execFileSync)("gh", args);
   }
 };
 var command_default = GhCommand;
