@@ -25060,7 +25060,7 @@ async function dispatchToTargets({ send, targets, retries, retryDelay, log }) {
     } catch (error2) {
       const noResponse = isNoResponse(error2);
       results.push({ target, status: noResponse ? null : error2.status, attempts: progress.attempts });
-      failed.push(`${target} (${noResponse ? "no response" : `HTTP ${error2.status}`})`);
+      failed.push(`${target} (${noResponse ? "no response, unknown whether the event was delivered" : `HTTP ${error2.status}`})`);
       log.warn(`${target}: ${describeError(error2)}`);
       if (isRateLimited(error2)) {
         rateLimited = true;

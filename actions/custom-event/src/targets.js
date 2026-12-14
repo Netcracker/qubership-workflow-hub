@@ -65,7 +65,8 @@ export async function dispatchToTargets({ send, targets, retries, retryDelay, lo
     } catch (error) {
       const noResponse = isNoResponse(error);
       results.push({ target, status: noResponse ? null : error.status, attempts: progress.attempts });
-      failed.push(`${target} (${noResponse ? "no response" : `HTTP ${error.status}`})`);
+      // Without a response it is not known whether GitHub created the event, so the message says so.
+      failed.push(`${target} (${noResponse ? "no response, unknown whether the event was delivered" : `HTTP ${error.status}`})`);
       log.warn(`${target}: ${describeError(error)}`);
       if (isRateLimited(error)) {
         rateLimited = true;

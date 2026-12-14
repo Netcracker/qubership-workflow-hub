@@ -1552,7 +1552,7 @@ describe("custom-event", () => {
       expect(outputsOf().status).toBeUndefined();
       expect(mockLog.fail).toHaveBeenCalledTimes(1);
       expect(mockLog.fail).toHaveBeenCalledWith(
-        "❗ Action failed with error: GitHub did not accept the event for 2 of 4 targets (2 accepted): a/missing (HTTP 404), a/lost (no response)"
+        "❗ Action failed with error: GitHub did not accept the event for 2 of 4 targets (2 accepted): a/missing (HTTP 404), a/lost (no response, unknown whether the event was delivered)"
       );
       expect(mockLog.warn).toHaveBeenCalledTimes(2);
       expect(loggedText()).not.toContain("s3cr3t");
