@@ -165,6 +165,37 @@ describe("PR assignment", () => {
     expect(log.fail).not.toHaveBeenCalled();
   });
 
+  test.each(["no", "0", "off", "flase", "yes", ""])("rejects self-assign %p without calling gh", async value => {
+    inputs["self-assign"] = value;
+    load.mockReturnValue({ assignees: ["alice", "Author"] });
+    await executeAction();
+    expect(log.fail).toHaveBeenCalledWith(expect.stringContaining('"self-assign" must be "true" or "false"'));
+    expect(getAssignees).not.toHaveBeenCalled();
+    expect(addAssignees).not.toHaveBeenCalled();
+  });
+
+  test.each([["true", ["Author"]], ["TRUE", ["Author"]], ["True", ["Author"]]])(
+    "accepts self-assign %p in any letter case",
+    async (value, expected) => {
+      inputs["self-assign"] = value;
+      load.mockReturnValue({ assignees: ["alice", "Author"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, expected);
+      expect(log.fail).not.toHaveBeenCalled();
+    }
+  );
+
+  test.each(["false", "False", "FALSE"])("self-assign %p does not narrow the list to the author", async value => {
+    inputs["self-assign"] = value;
+    inputs.shuffle = "2";
+    load.mockReturnValue({ assignees: ["alice", "Author"] });
+    await executeAction();
+    const assigned = addAssignees.mock.calls[0][1];
+    expect(assigned).toHaveLength(2);
+    expect(assigned).toEqual(expect.arrayContaining(["alice", "Author"]));
+    expect(log.fail).not.toHaveBeenCalled();
+  });
+
   test("self-assigns the author using a case-insensitive match", async () => {
     inputs["self-assign"] = "true";
     load.mockReturnValue({ assignees: ["alice", "Author", "bob"] });

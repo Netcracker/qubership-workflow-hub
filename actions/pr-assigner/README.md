@@ -12,6 +12,7 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 | Name                 | Description                                                                  | Required | Default                          |
 | -------------------- | ---------------------------------------------------------------------------- | -------- | -------------------------------- |
 | `shuffle`            | Number of assignees to assign (overrides config `count`).                    | No       | none (`1` if `count` is unset)   |
+| `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.              | No       | `false`                          |
 | `configuration-path` | Path to the configuration file.                                              | No       | `.github/pr-assigner-config.yml` |
 | `env.GITHUB_TOKEN`   | GitHub token used to call API and assign PRs; must be provided via step env. | Yes      | `${{ secrets.GITHUB_TOKEN }}`    |
 
@@ -119,6 +120,7 @@ permissions:
 - Empty lines and comments (`# ...`) in CODEOWNERS are ignored.
 - The action prefers a line starting with `*`; if none exists, it uses the last non-empty, non-comment line.
 - The assignees array is shuffled using the Fisher-Yates algorithm to ensure even distribution of assignments.
+- `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 
 ### Configuration File Schema
 
