@@ -5,7 +5,7 @@
 Extract answers from the user's message first. Ask only what is missing.
 Trigger and runner are inferred per `workflow-patterns.md` → *Trigger rules* — do not ask.
 
-Before asking — check whether a CODEOWNERS file exists in the repo. The action searches three locations in order: `.github/CODEOWNERS`, `CODEOWNERS` (repo root), `docs/CODEOWNERS`. If any of these exists, use CODEOWNERS mode and do not ask. Only ask if none of the three exist or the user explicitly requests a config-file override.
+Before asking — check the repository in this order, because the action uses the first source that exists: (1) a configuration file (`.github/pr-assigner-config.yml`, or the path the user gives): if it exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask; (2) a CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`: if one exists, use CODEOWNERS mode and do not ask. Only ask if none of them exists or the user explicitly requests a config-file override.
 
 | Question | What it controls |
 | --- | --- |
@@ -90,7 +90,7 @@ uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<sha>  # vX.Y.Z
 
 ### Fork safety note
 
-On fork PRs the `pull_request` token is read-only, so the action's `gh` call fails with an error — the action does not skip fork PRs by itself. To avoid the error, skip fork PRs with an explicit check step before the action. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.
+For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assignment may fail if the token lacks write permissions. The action does not automatically skip fork pull requests. To avoid a possible error, skip fork PRs with an explicit check step before the action. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.
 
 ---
 
