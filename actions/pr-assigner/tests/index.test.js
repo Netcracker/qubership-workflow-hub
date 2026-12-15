@@ -185,11 +185,14 @@ describe("PR assignment", () => {
     }
   );
 
-  test.each(["false", "False", "FALSE"])("accepts self-assign %p in any letter case", async value => {
+  test.each(["false", "False", "FALSE"])("self-assign %p does not narrow the list to the author", async value => {
     inputs["self-assign"] = value;
-    load.mockReturnValue({ assignees: ["alice"] });
+    inputs.shuffle = "2";
+    load.mockReturnValue({ assignees: ["alice", "Author"] });
     await executeAction();
-    expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+    const assigned = addAssignees.mock.calls[0][1];
+    expect(assigned).toHaveLength(2);
+    expect(assigned).toEqual(expect.arrayContaining(["alice", "Author"]));
     expect(log.fail).not.toHaveBeenCalled();
   });
 

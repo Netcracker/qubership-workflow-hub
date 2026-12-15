@@ -120,6 +120,7 @@ permissions:
 - Empty lines and comments (`# ...`) in CODEOWNERS are ignored.
 - The action prefers a line starting with `*`; if none exists, it uses the last non-empty, non-comment line.
 - The assignees array is shuffled using the Fisher-Yates algorithm to ensure even distribution of assignments.
+- `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 
 ### Configuration File Schema
 
