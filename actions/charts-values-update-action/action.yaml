@@ -179,7 +179,7 @@ runs:
         ### 🔎 Resolving Helm version
         helm_version="${helm_version_input}"
         if [[ -z "${helm_version}" && -f "${config_file}" ]]; then
-          helm_version=$(grep -m1 -E '^helm_version:' "${config_file}" \
+          helm_version=$({ grep -m1 -E '^helm_version:' "${config_file}" || true; } \
             | sed -E 's/^helm_version:[[:space:]]*//; s/[[:space:]]+#.*$//; s/[[:space:]]+$//')
           if [[ ${#helm_version} -ge 2 && ( "${helm_version}" == \"*\" || "${helm_version}" == \'*\' ) ]]; then
             helm_version="${helm_version:1:${#helm_version}-2}"
