@@ -31,4 +31,17 @@ describe("ConfigLoader count bounds", () => {
     expect(loadConfig(`assignees: [alice]\ncount: ${count}\n`)).toBeUndefined();
     expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("validation error"));
   });
+
+  test("a file with only assignees is valid", () => {
+    expect(loadConfig("assignees: [alice]\n")).toEqual({ assignees: ["alice"] });
+  });
+
+  test.each(["selfAssign: true", "selfAssign: false", "self-assign: true", "unknown: 1"])("rejects the key %p", line => {
+    expect(loadConfig(`assignees: [alice]\n${line}\n`)).toBeUndefined();
+    expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("validation error"));
+  });
+
+  test("the shuffle key is accepted by the schema, even above 10", () => {
+    expect(loadConfig("assignees: [alice]\nshuffle: 15\n")).toEqual({ assignees: ["alice"], shuffle: 15 });
+  });
 });

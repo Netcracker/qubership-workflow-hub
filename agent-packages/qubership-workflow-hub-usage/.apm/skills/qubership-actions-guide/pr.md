@@ -5,17 +5,22 @@
 Extract answers from the user's message first. Ask only what is missing.
 Trigger and runner are inferred per `workflow-patterns.md` → *Trigger rules* — do not ask.
 
-Before asking — check whether a CODEOWNERS file exists in the repo. The action searches three locations in order: `.github/CODEOWNERS`, `CODEOWNERS` (repo root), `docs/CODEOWNERS`. If any of these exists, use CODEOWNERS mode and do not ask. Only ask if none of the three exist or the user explicitly requests a config-file override.
+Before asking — check the repository in this order, because the action uses the first source that exists:
+
+1. A configuration file (`.github/pr-assigner-config.yml`, or the path the user gives). If it exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
+1. A CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`. If one exists, use CODEOWNERS mode and do not ask.
+
+Only ask if none of them exists or the user explicitly requests a config-file override.
 
 | Question | What it controls |
 | --- | --- |
-| How many reviewers to assign? | Maps to `shuffle` input. Do not ask and do not set `shuffle` unless the user names a number: unset means `count` from the config file, or 1 without a file. A set `shuffle` overrides the file. |
+| How many assignees to assign? | Maps to `shuffle` input. Do not ask and do not set `shuffle` unless the user names a number: unset means `count` from the config file, or 1 without a file. A set `shuffle` overrides the file. |
 
 ---
 
 ## `pr-assigner`
 
-Auto-assigns reviewers to PRs. **Prefer CODEOWNERS** — it is the zero-config path and is already the standard for most repos. Use the config file only when CODEOWNERS doesn't exist or you need to override the reviewer pool for a specific repo.
+Assigns users (assignees, not requested reviewers) to PRs. The action takes the candidates from the first source that exists: the configuration file (`.github/pr-assigner-config.yml` or `configuration-path`), otherwise CODEOWNERS. An invalid configuration file fails the action, there is no fallback to CODEOWNERS. A new repository that has neither needs no extra file: CODEOWNERS is enough.
 
 **Trigger:** `pull_request` (opened, reopened, synchronize) — NOT `pull_request_target`.
 `pull_request_target` is only needed when secrets are required from fork PRs. `pr-assigner` only needs `pull-requests: write` which is available on `pull_request`.
@@ -29,7 +34,7 @@ env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### CODEOWNERS mode (preferred)
+### CODEOWNERS mode
 
 No config file needed. The action searches three locations in order and uses the first file found:
 
@@ -45,11 +50,11 @@ Selection logic within the file:
 - Entries of the assignee list (config file or CODEOWNERS) are split on commas and spaces, a leading `@` is removed (`@me` and `@copilot` keep it in the config file), and duplicates are removed ignoring the letter case.
 - An entry with a double quote is dropped whole with a warning. Other values are passed to `gh` as they are.
 
-Use `shuffle` input to control how many reviewers are assigned. Leave it unset to take `count` from the config file (1 if there is none).
+Use `shuffle` input to control how many assignees are assigned. Leave it unset to take `count` from the config file (1 if there is none).
 
-### Config file mode (override)
+### Config file mode
 
-Use only when CODEOWNERS is absent or its reviewer pool needs a per-repo override.
+Used whenever the file exists, also when CODEOWNERS exists: the file wins. Create it only when a per-repo assignee pool is needed.
 
 Default path: `.github/pr-assigner-config.yml`. Pass custom path via `configuration-path` input.
 
@@ -63,13 +68,15 @@ count: 2
 | Field | Description |
 | --- | --- |
 | `assignees` | **Required.** List of GitHub usernames to assign from |
-| `count` | **Required.** Number of reviewers to assign, a whole number from 1 to 10 |
+| `count` | Optional. Number of assignees to assign, a whole number from 1 to 10 (1 if not set) |
+| `shuffle` | Accepted for compatibility and ignored; do not write it |
 
 ### Key inputs
 
 | Input | Description |
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
+| `assignees` | Not used yet: accepted and ignored; do not set it |
 | `configuration-path` | Path to config file. Default: `.github/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Only `true` or `false` are accepted, anything else fails the action. With `false` the author is never assigned (if they are the only candidate, nobody is). Default: `false` |
 
@@ -77,7 +84,7 @@ count: 2
 
 ```text
 pull_request → pr-assigner
-               reads config or CODEOWNERS, assigns reviewers
+               reads config or CODEOWNERS, assigns users
 ```
 
 Action ref (from Pin table):
@@ -88,7 +95,7 @@ uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<sha>  # vX.Y.Z
 
 ### Fork safety note
 
-For fork PRs the action skips silently — write permissions are not available on fork PRs with `pull_request` trigger. This is expected behaviour. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.
+For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assignment may fail if the token lacks write permissions. The action does not automatically skip fork pull requests. To avoid a possible error, skip fork PRs with an explicit check step before the action. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.
 
 ---
 

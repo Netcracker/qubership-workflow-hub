@@ -1,17 +1,17 @@
 name: "PR Assigner"
-description: "Auto-assign reviewers to a pull request from a config file or CODEOWNERS using Fisher-Yates shuffle, with optional self-assign and bot-allowlist support."
+description: "Assign users to a pull request from a configuration file or CODEOWNERS, choosing them with a random draw."
 inputs:
   assignees:
-    description: "List of assignees to assign the PR to."
+    description: "Not used yet: accepted and ignored. List the assignees in the configuration file or CODEOWNERS."
     required: false
   shuffle:
     description: "Number of assignees to assign (1 to 10). Overrides count from the configuration file. If neither is set, 1."
     required: false
   configuration-path:
-    description: "Path to the configuration file."
+    description: "Path to the configuration file. If not set, .github/pr-assigner-config.yml is used when it exists."
     required: false
   self-assign:
-    description: "Whether to allow self-assigning if the PR author is in the assignees list."
+    description: "true: assign the PR author alone if they are in the list. false: never assign the author."
     default: "false"
     required: false
 runs:
