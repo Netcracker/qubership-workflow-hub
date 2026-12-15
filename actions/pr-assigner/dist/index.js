@@ -34291,7 +34291,11 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
   }
   let count = inputCount ?? 1;
-  let selfAssign = getInput("self-assign")?.toLowerCase() !== "false";
+  const selfAssignInput = getInput("self-assign").toLowerCase();
+  if (selfAssignInput !== "true" && selfAssignInput !== "false") {
+    return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
+  }
+  let selfAssign = selfAssignInput === "true";
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
   if (import_node_fs2.default.existsSync(configurationPath)) {

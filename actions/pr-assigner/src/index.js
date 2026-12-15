@@ -73,7 +73,11 @@ async function run() {
         return log.fail(`❗️ Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
     }
     let count = inputCount ?? 1;
-    let selfAssign = core.getInput("self-assign")?.toLowerCase() !== "false";
+    const selfAssignInput = core.getInput("self-assign").toLowerCase();
+    if (selfAssignInput !== "true" && selfAssignInput !== "false") {
+        return log.fail(`❗️ Input "self-assign" must be "true" or "false".`);
+    }
+    let selfAssign = selfAssignInput === "true";
 
     let assignees = [];
     let sourceUsed = "CODEOWNERS file";
