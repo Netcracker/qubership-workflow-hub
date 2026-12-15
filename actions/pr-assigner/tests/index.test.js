@@ -252,22 +252,34 @@ describe("PR assignment", () => {
   });
 
   describe("assignee logins", () => {
-    test.each([['"alice'], ['a"b'], ["-bob"], ["org/team"], ["bob;id"], ["x".repeat(40)], ["@alice"], ["a_b"]])(
-      "rejects the invalid login %p before any gh call",
+    test.each([['"alice'], ['a"b'], ['alice"'], ['"alice,bob"']])(
+      "rejects the entry %p with a double quote before any gh call",
       async login => {
         load.mockReturnValue({ assignees: ["bob", login] });
         await executeAction();
-        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Not a valid GitHub login"));
+        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("must not contain double quotes"));
         expect(getAssignees).not.toHaveBeenCalled();
         expect(addAssignees).not.toHaveBeenCalled();
       }
     );
 
-    test.each([["alice"], ["a"], ["a-b-1"], ["x".repeat(39)], ["dependabot[bot]"]])("accepts the login %p", async login => {
-      load.mockReturnValue({ assignees: [login] });
+    test.each([["alice"], ["mona-cat_octo"], ["dependabot[bot]"], ["org/team"], ["@alice"]])(
+      "passes the login %p through unchanged",
+      async login => {
+        load.mockReturnValue({ assignees: [login] });
+        await executeAction();
+        expect(addAssignees).toHaveBeenCalledWith(42, [login]);
+        expect(log.fail).not.toHaveBeenCalled();
+      }
+    );
+
+    test("a team in a mixed CODEOWNERS line does not stop the draw", async () => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue("* @alice @bob @org/team");
       await executeAction();
-      expect(addAssignees).toHaveBeenCalledWith(42, [login]);
       expect(log.fail).not.toHaveBeenCalled();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
     });
 
     test("removes duplicates after splitting, ignoring the letter case and keeping the first spelling", async () => {

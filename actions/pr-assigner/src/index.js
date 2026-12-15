@@ -41,7 +41,6 @@ function getUsersFromCodeowners(codeownersPath) {
 }
 
 const MAX_ASSIGNEES = 10;
-const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
 
 function parseCount(value) {
     const text = String(value).trim();
@@ -106,9 +105,10 @@ async function run() {
     assignees = assignees.flatMap(entry => String(entry ?? "").split(/[\s,]+/)).filter(user => user !== "");
     if (assignees.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
 
-    const invalid = assignees.filter(user => !LOGIN_PATTERN.test(user));
-    if (invalid.length > 0) {
-        return log.fail(`❗️ Not a valid GitHub login in the assignees: ${JSON.stringify(invalid)}`);
+    // gh parses the value as CSV, where a double quote changes how the value is split.
+    const quoted = assignees.filter(user => user.includes('"'));
+    if (quoted.length > 0) {
+        return log.fail(`❗️ Assignees must not contain double quotes: ${JSON.stringify(quoted)}`);
     }
     const seen = new Set();
     assignees = assignees.filter(user => {

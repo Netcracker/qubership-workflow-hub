@@ -34267,7 +34267,6 @@ function getUsersFromCodeowners(codeownersPath) {
   return targetLine.split(/\s+/).slice(1).filter((user) => user.trim() !== "").map((user) => user.replace("@", ""));
 }
 var MAX_ASSIGNEES = 10;
-var LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
 function parseCount(value) {
   const text = String(value).trim();
   if (!/^[0-9]+$/.test(text)) return null;
@@ -34316,9 +34315,9 @@ async function run() {
   action_logger_default.dim(`Source used: ${sourceUsed}`);
   assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).filter((user) => user !== "");
   if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
-  const invalid = assignees.filter((user) => !LOGIN_PATTERN.test(user));
-  if (invalid.length > 0) {
-    return action_logger_default.fail(`\u2757\uFE0F Not a valid GitHub login in the assignees: ${JSON.stringify(invalid)}`);
+  const quoted = assignees.filter((user) => user.includes('"'));
+  if (quoted.length > 0) {
+    return action_logger_default.fail(`\u2757\uFE0F Assignees must not contain double quotes: ${JSON.stringify(quoted)}`);
   }
   const seen = /* @__PURE__ */ new Set();
   assignees = assignees.filter((user) => {
