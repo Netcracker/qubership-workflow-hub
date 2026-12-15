@@ -295,6 +295,39 @@ describe("PR assignment", () => {
       expect(addAssignees).not.toHaveBeenCalled();
     });
 
+    describe("teams together with the author", () => {
+      test("only a team, self-assign false: fails", async () => {
+        load.mockReturnValue({ assignees: ["org/team"] });
+        await executeAction();
+        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees"));
+        expect(addAssignees).not.toHaveBeenCalled();
+      });
+
+      test("author and a team, self-assign false: succeeds without assigning", async () => {
+        load.mockReturnValue({ assignees: ["Author", "org/team"] });
+        await executeAction();
+        expect(log.fail).not.toHaveBeenCalled();
+        expect(addAssignees).not.toHaveBeenCalled();
+        expect(log.info).toHaveBeenCalledWith(expect.stringContaining("nobody is assigned"));
+      });
+
+      test("author and a team, self-assign true: assigns the author", async () => {
+        inputs["self-assign"] = "true";
+        load.mockReturnValue({ assignees: ["Author", "org/team"] });
+        await executeAction();
+        expect(addAssignees).toHaveBeenCalledWith(42, ["Author"]);
+        expect(log.fail).not.toHaveBeenCalled();
+      });
+
+      test("a user and a team, self-assign false: assigns the user, the team does not take a place", async () => {
+        inputs.shuffle = "2";
+        load.mockReturnValue({ assignees: ["alice", "org/team"] });
+        await executeAction();
+        expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+        expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("only 1 available"));
+      });
+    });
+
     describe("CODEOWNERS line", () => {
       beforeEach(() => {
         existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
