@@ -101,19 +101,43 @@ async function run() {
     log.dim(`Source used: ${sourceUsed}`);
 
 
-    assignees = assignees.filter(user => user && user.trim() !== '');
+    // One entry must be one login: gh reads a comma-separated value as several users.
+    assignees = assignees.flatMap(entry => String(entry ?? "").split(/[\s,]+/)).filter(user => user !== "");
     if (assignees.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
+
+    // gh parses the value as CSV, where a double quote changes how the value is split.
+    const quoted = assignees.filter(user => user.includes('"'));
+    if (quoted.length > 0) {
+        return log.fail(`❗️ Assignees must not contain double quotes: ${JSON.stringify(quoted)}`);
+    }
+    const seen = new Set();
+    assignees = assignees.filter(user => {
+        const key = user.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
 
     const author = pullRequest.user.login;
     log.dim(`Pull request author: ${author}`);
 
-    const authorAssignee = assignees.filter(user => user.toLowerCase() === author.toLowerCase());
+    const authorLogin = author.toLowerCase();
+    const isAuthor = user => user.toLowerCase() === authorLogin;
+    const authorAssignee = assignees.filter(isAuthor);
 
     if (selfAssign && authorAssignee.length > 0) {
         assignees = authorAssignee;
         log.dim(`Author found in CODEOWNERS, assigning to self: ${assignees}`);
     }
     else {
+        if (!selfAssign && authorAssignee.length > 0) {
+            assignees = assignees.filter(user => !isAuthor(user));
+            log.dim(`self-assign is off, the author is excluded: ${assignees}`);
+            if (assignees.length === 0) {
+                return log.info(`ℹ️ The author is the only candidate and self-assign is off, nobody is assigned.`);
+            }
+        }
+
         if (count > assignees.length) {
             log.warn(`⚠️ Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`);
             count = assignees.length;

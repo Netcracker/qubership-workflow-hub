@@ -121,6 +121,8 @@ permissions:
 - The action prefers a line starting with `*`; if none exists, it uses the last non-empty, non-comment line.
 - The assignees array is shuffled using the Fisher-Yates algorithm to ensure even distribution of assignments.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
+- With `self-assign: false` the PR author is removed from the candidates before the draw, so the author never gets their own pull request. If the author is the only candidate, nobody is assigned and the step still succeeds (an info message is logged).
+- An entry of the assignees list that holds several logins separated by commas or spaces is split into single logins, and duplicates are removed ignoring the letter case (the first spelling stays). Because `gh` reads the value as CSV, an entry with a double quote fails the action before `gh` is called. Other values are passed to `gh` as they are.
 
 ### Configuration File Schema
 

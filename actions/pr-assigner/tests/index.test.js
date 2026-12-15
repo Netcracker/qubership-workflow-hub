@@ -185,15 +185,112 @@ describe("PR assignment", () => {
     }
   );
 
-  test.each(["false", "False", "FALSE"])("self-assign %p does not narrow the list to the author", async value => {
-    inputs["self-assign"] = value;
-    inputs.shuffle = "2";
-    load.mockReturnValue({ assignees: ["alice", "Author"] });
-    await executeAction();
-    const assigned = addAssignees.mock.calls[0][1];
-    expect(assigned).toHaveLength(2);
-    expect(assigned).toEqual(expect.arrayContaining(["alice", "Author"]));
-    expect(log.fail).not.toHaveBeenCalled();
+  describe("self-assign false excludes the author", () => {
+    test.each(["false", "False", "FALSE"])("self-assign %p never assigns the author", async value => {
+      inputs["self-assign"] = value;
+      inputs.shuffle = "2";
+      load.mockReturnValue({ assignees: ["alice", "Author", "bob"] });
+      await executeAction();
+      const assigned = addAssignees.mock.calls[0][1];
+      expect(assigned).toHaveLength(2);
+      expect(assigned).toEqual(expect.arrayContaining(["alice", "bob"]));
+      expect(assigned).not.toContain("Author");
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test.each([0, 0.5, 0.99])("the author is never drawn (random %p)", async random => {
+      jest.spyOn(Math, "random").mockReturnValue(random);
+      load.mockReturnValue({ assignees: ["alice", "author", "bob"] });
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
+      expect(addAssignees.mock.calls[0][1]).not.toContain("author");
+    });
+
+    test("the count is capped by the remaining candidates", async () => {
+      inputs.shuffle = "3";
+      load.mockReturnValue({ assignees: ["alice", "author", "bob"] });
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(2);
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("only 2 available"));
+    });
+
+    test("the author as the only entry assigns nobody and does not fail", async () => {
+      load.mockReturnValue({ assignees: ["Author"] });
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(log.fail).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining("nobody is assigned"));
+    });
+
+    test("a list without the author is drawn as before", async () => {
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+    });
+
+    test.each([["alice,Author"], ["alice, author"], ["Author alice"]])(
+      "the author inside the single entry %p is excluded, not passed to gh",
+      async entry => {
+        inputs.shuffle = "2";
+        load.mockReturnValue({ assignees: [entry, "bob"] });
+        await executeAction();
+        const assigned = addAssignees.mock.calls[0][1];
+        expect(assigned).toHaveLength(2);
+        expect(assigned).toEqual(expect.arrayContaining(["alice", "bob"]));
+        expect(assigned.map(user => user.toLowerCase())).not.toContain("author");
+      }
+    );
+
+    test("an entry with commas gives one login per argument", async () => {
+      load.mockReturnValue({ assignees: ["alice,bob"] });
+      inputs.shuffle = "2";
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toEqual(expect.arrayContaining(["alice", "bob"]));
+      expect(addAssignees.mock.calls[0][1].some(user => user.includes(","))).toBe(false);
+    });
+  });
+
+  describe("assignee logins", () => {
+    test.each([['"alice'], ['a"b'], ['alice"'], ['"alice,bob"']])(
+      "rejects the entry %p with a double quote before any gh call",
+      async login => {
+        load.mockReturnValue({ assignees: ["bob", login] });
+        await executeAction();
+        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("must not contain double quotes"));
+        expect(getAssignees).not.toHaveBeenCalled();
+        expect(addAssignees).not.toHaveBeenCalled();
+      }
+    );
+
+    test.each([["alice"], ["mona-cat_octo"], ["dependabot[bot]"], ["org/team"], ["@alice"]])(
+      "passes the login %p through unchanged",
+      async login => {
+        load.mockReturnValue({ assignees: [login] });
+        await executeAction();
+        expect(addAssignees).toHaveBeenCalledWith(42, [login]);
+        expect(log.fail).not.toHaveBeenCalled();
+      }
+    );
+
+    test("a team in a mixed CODEOWNERS line does not stop the draw", async () => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue("* @alice @bob @org/team");
+      await executeAction();
+      expect(log.fail).not.toHaveBeenCalled();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
+    });
+
+    test("removes duplicates after splitting, ignoring the letter case and keeping the first spelling", async () => {
+      inputs.shuffle = "5";
+      load.mockReturnValue({ assignees: ["Alice,bob", "alice", "BOB"] });
+      await executeAction();
+      const assigned = addAssignees.mock.calls[0][1];
+      expect(assigned).toHaveLength(2);
+      expect(assigned).toEqual(expect.arrayContaining(["Alice", "bob"]));
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("only 2 available"));
+    });
   });
 
   test("self-assigns the author using a case-insensitive match", async () => {
