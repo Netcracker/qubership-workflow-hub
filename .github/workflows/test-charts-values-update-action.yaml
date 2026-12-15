@@ -173,7 +173,7 @@ jobs:
 
       - name: Getting published chart
         run: |
-          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:2.0.0"
+          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart" --version 2.0.0
       - name: Upload chart as an artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
