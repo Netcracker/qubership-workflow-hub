@@ -11,6 +11,7 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 
 | Name                 | Description                                                                  | Required | Default                          |
 | -------------------- | ---------------------------------------------------------------------------- | -------- | -------------------------------- |
+| `assignees`          | Not used yet (accepted and ignored); set the assignees in the config file.   | No       | none                             |
 | `shuffle`            | Number of assignees to assign (overrides config `count`).                    | No       | none (`1` if `count` is unset)   |
 | `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.              | No       | `false`                          |
 | `configuration-path` | Path to the configuration file.                                              | No       | `.github/pr-assigner-config.yml` |
@@ -37,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: PR Auto-Assignment (from CODEOWNERS)
-        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@main
+        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@db6a9c0e5ffc9b0c43a99941e96dd4af92c046f8 # main, replace with the next release tag
         with:
           shuffle: 2
         env:
@@ -64,7 +65,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: PR Auto-Assignment
-        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@main
+        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@db6a9c0e5ffc9b0c43a99941e96dd4af92c046f8 # main, replace with the next release tag
         with:
           configuration-path: ".github/pr-assigner-config.yml"
           shuffle: 2
@@ -84,13 +85,15 @@ count: 2
 ```
 
 - `assignees`: List of GitHub usernames to assign to the pull request.
-- `count`: Number of assignees to assign. If not specified, the default value is 1. Used when no `shuffle` input override is provided.
+- `count`: Optional, a whole number from 1 to 10. Number of assignees to assign. If not specified, the default value is 1. Used when no `shuffle` input is set.
+- `shuffle`: Accepted for compatibility and ignored. Use the `shuffle` input or `count`.
+- Any other key is rejected by the schema.
 
 ## Behavior and Precedence
 
 - Source of assignees:
-  1) If `configuration-path` file exists and is valid — use its `assignees`.
-  2) Else ? fallback to owners from `.github/CODEOWNERS`:
+  1) If the configuration file exists (`configuration-path`, `.github/pr-assigner-config.yml` by default) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS.
+  2) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
      - Prefer the line starting with `*` if present.
      - Otherwise use the last non-empty, non-comment line.
 - How many assignees (`shuffle` and `count` must be whole numbers from 1 to 10, anything else fails the action before `gh` is called):
@@ -108,6 +111,8 @@ permissions:
   pull-requests: write   # required to assign users
   contents: read         # to read config/CODEOWNERS
 ```
+
+On a pull request from a fork the `pull_request` token is read-only, so the assignment fails with a `gh` error. The action does not skip such pull requests by itself; skip them in the workflow if you do not want the error.
 
 ## Outputs
 
@@ -128,30 +133,4 @@ permissions:
 
 ### Configuration File Schema
 
-The configuration file for this action must adhere to the [pr-assigner config schema](https://github.com/netcracker/qubership-workflow-hub/blob/main/actions/pr-assigner/config.schema.json). This ensures that all templates, distribution tags, and other configuration options follow the required structure for correct parsing and execution.
-
-```json
-{
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "type": "object",
-    "properties": {
-        "assignees": {
-            "type": "array",
-            "items": {
-                "type": "string"
-            },
-            "minItems": 1,
-            "uniqueItems": true
-        },
-        "count": {
-            "type": "integer",
-            "minimum": 1
-        }
-    },
-    "required": [
-        "assignees",
-        "count"
-    ],
-    "additionalProperties": false
-}
-```
+The configuration file must follow the [configuration schema](./config.schema.json): `assignees` (required, at least one unique string) and `count` (optional integer from 1 to 10). The key `shuffle` is accepted but ignored; other keys are rejected.

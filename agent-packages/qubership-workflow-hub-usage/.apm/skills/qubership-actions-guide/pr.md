@@ -9,13 +9,13 @@ Before asking — check whether a CODEOWNERS file exists in the repo. The action
 
 | Question | What it controls |
 | --- | --- |
-| How many reviewers to assign? | Maps to `shuffle` input. Do not ask and do not set `shuffle` unless the user names a number: unset means `count` from the config file, or 1 without a file. A set `shuffle` overrides the file. |
+| How many assignees to assign? | Maps to `shuffle` input. Do not ask and do not set `shuffle` unless the user names a number: unset means `count` from the config file, or 1 without a file. A set `shuffle` overrides the file. |
 
 ---
 
 ## `pr-assigner`
 
-Auto-assigns reviewers to PRs. **Prefer CODEOWNERS** — it is the zero-config path and is already the standard for most repos. Use the config file only when CODEOWNERS doesn't exist or you need to override the reviewer pool for a specific repo.
+Assigns users (assignees, not requested reviewers) to PRs. **Prefer CODEOWNERS** when generating a workflow — it is the zero-config path and is already the standard for most repos. Use the config file only when CODEOWNERS doesn't exist or you need to override the assignee pool for a specific repo. At runtime the config file is used when it exists (an invalid file fails the action, there is no fallback); CODEOWNERS is used only when the file does not exist.
 
 **Trigger:** `pull_request` (opened, reopened, synchronize) — NOT `pull_request_target`.
 `pull_request_target` is only needed when secrets are required from fork PRs. `pr-assigner` only needs `pull-requests: write` which is available on `pull_request`.
@@ -45,11 +45,11 @@ Selection logic within the file:
 - Entries of the assignee list (config file or CODEOWNERS) are split on commas and spaces, a leading `@` is removed (`@me` and `@copilot` keep it in the config file), and duplicates are removed ignoring the letter case.
 - An entry with a double quote is dropped whole with a warning. Other values are passed to `gh` as they are.
 
-Use `shuffle` input to control how many reviewers are assigned. Leave it unset to take `count` from the config file (1 if there is none).
+Use `shuffle` input to control how many assignees are assigned. Leave it unset to take `count` from the config file (1 if there is none).
 
 ### Config file mode (override)
 
-Use only when CODEOWNERS is absent or its reviewer pool needs a per-repo override.
+Use only when CODEOWNERS is absent or its assignee pool needs a per-repo override.
 
 Default path: `.github/pr-assigner-config.yml`. Pass custom path via `configuration-path` input.
 
@@ -63,13 +63,15 @@ count: 2
 | Field | Description |
 | --- | --- |
 | `assignees` | **Required.** List of GitHub usernames to assign from |
-| `count` | **Required.** Number of reviewers to assign, a whole number from 1 to 10 |
+| `count` | Optional. Number of assignees to assign, a whole number from 1 to 10 (1 if not set) |
+| `shuffle` | Accepted for compatibility and ignored; do not write it |
 
 ### Key inputs
 
 | Input | Description |
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
+| `assignees` | Not used yet: accepted and ignored; do not set it |
 | `configuration-path` | Path to config file. Default: `.github/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Only `true` or `false` are accepted, anything else fails the action. With `false` the author is never assigned (if they are the only candidate, nobody is). Default: `false` |
 
@@ -77,7 +79,7 @@ count: 2
 
 ```text
 pull_request → pr-assigner
-               reads config or CODEOWNERS, assigns reviewers
+               reads config or CODEOWNERS, assigns users
 ```
 
 Action ref (from Pin table):
@@ -88,7 +90,7 @@ uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<sha>  # vX.Y.Z
 
 ### Fork safety note
 
-For fork PRs the action skips silently — write permissions are not available on fork PRs with `pull_request` trigger. This is expected behaviour. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.
+On fork PRs the `pull_request` token is read-only, so the action's `gh` call fails with an error — the action does not skip fork PRs by itself. To avoid the error, skip fork PRs with an explicit check step before the action. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.
 
 ---
 

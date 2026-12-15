@@ -34305,7 +34305,7 @@ async function run() {
   if (selfAssignInput !== "true" && selfAssignInput !== "false") {
     return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
   }
-  let selfAssign = selfAssignInput === "true";
+  const selfAssign = selfAssignInput === "true";
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
   let fromCodeowners = true;
@@ -34314,7 +34314,6 @@ async function run() {
     if (!config) return;
     assignees = config.assignees ?? assignees;
     count = inputCount ?? config.count ?? count;
-    selfAssign = config.selfAssign ?? selfAssign;
     sourceUsed = `configuration file: ${configurationPath}`;
     fromCodeowners = false;
   } else {

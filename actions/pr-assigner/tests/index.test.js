@@ -464,6 +464,23 @@ describe("PR assignment", () => {
     expect(log.success).not.toHaveBeenCalled();
   });
 
+  test("the shuffle key of the configuration file is ignored", async () => {
+    inputs.shuffle = "";
+    load.mockReturnValue({ assignees: ["alice", "bob", "carol"], shuffle: 3 });
+    await executeAction();
+    expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
+  });
+
+  test("an invalid configuration does not fall back to an existing CODEOWNERS", async () => {
+    existsSync.mockReturnValue(true);
+    readFileSync.mockReturnValue("* @alice");
+    load.mockReturnValue(undefined);
+    await executeAction();
+    expect(readFileSync).not.toHaveBeenCalled();
+    expect(getAssignees).not.toHaveBeenCalled();
+    expect(addAssignees).not.toHaveBeenCalled();
+  });
+
   test("stops when configuration validation fails", async () => {
     load.mockReturnValue(undefined);
     await executeAction();
