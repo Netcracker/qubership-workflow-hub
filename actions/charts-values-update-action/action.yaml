@@ -55,6 +55,9 @@ outputs:
   released-chart-atrifact:
     description: "Deprecated: use released-chart-artifact"
     value: ${{ steps.upload-charts.outputs.artifact-id }}
+  helm-version:
+    description: "Resolved Helm version (input, config file helm_version, or latest)"
+    value: ${{ steps.resolve-helm-version.outputs.helm-version }}
 runs:
   using: "composite"
   steps:
@@ -169,7 +172,6 @@ runs:
 
     - name: "Resolve helm version"
       id: resolve-helm-version
-      if: ${{ inputs.package-charts == 'true' || inputs.publish-charts == 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:

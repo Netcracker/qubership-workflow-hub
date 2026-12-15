@@ -43,6 +43,7 @@ packages and publishes the charts and creates a release branch.
 | `chart-metadata` | JSON array with metadata of each published chart (name, version, appVersion, OCI reference). Available only when `publish-charts` is `true`. |
 | `released-chart-artifact` | Artifact ID of the uploaded `.tgz` chart packages. Available only when `package-charts` is `true`. |
 | `released-chart-atrifact` | Deprecated alias of `released-chart-artifact`. |
+| `helm-version` | Resolved Helm version: `inputs.helm-version`, else `helm_version` from the config file, else `latest`. |
 
 ---
 
