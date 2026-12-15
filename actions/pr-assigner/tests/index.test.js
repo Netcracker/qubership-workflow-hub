@@ -251,6 +251,36 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("assignee logins", () => {
+    test.each([['"alice'], ['a"b'], ["-bob"], ["org/team"], ["bob;id"], ["x".repeat(40)], ["@alice"], ["a_b"]])(
+      "rejects the invalid login %p before any gh call",
+      async login => {
+        load.mockReturnValue({ assignees: ["bob", login] });
+        await executeAction();
+        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Not a valid GitHub login"));
+        expect(getAssignees).not.toHaveBeenCalled();
+        expect(addAssignees).not.toHaveBeenCalled();
+      }
+    );
+
+    test.each([["alice"], ["a"], ["a-b-1"], ["x".repeat(39)], ["dependabot[bot]"]])("accepts the login %p", async login => {
+      load.mockReturnValue({ assignees: [login] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, [login]);
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("removes duplicates after splitting, ignoring the letter case and keeping the first spelling", async () => {
+      inputs.shuffle = "5";
+      load.mockReturnValue({ assignees: ["Alice,bob", "alice", "BOB"] });
+      await executeAction();
+      const assigned = addAssignees.mock.calls[0][1];
+      expect(assigned).toHaveLength(2);
+      expect(assigned).toEqual(expect.arrayContaining(["Alice", "bob"]));
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("only 2 available"));
+    });
+  });
+
   test("self-assigns the author using a case-insensitive match", async () => {
     inputs["self-assign"] = "true";
     load.mockReturnValue({ assignees: ["alice", "Author", "bob"] });

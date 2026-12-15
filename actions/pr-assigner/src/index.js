@@ -41,6 +41,7 @@ function getUsersFromCodeowners(codeownersPath) {
 }
 
 const MAX_ASSIGNEES = 10;
+const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
 
 function parseCount(value) {
     const text = String(value).trim();
@@ -104,6 +105,18 @@ async function run() {
     // One entry must be one login: gh reads a comma-separated value as several users.
     assignees = assignees.flatMap(entry => String(entry ?? "").split(/[\s,]+/)).filter(user => user !== "");
     if (assignees.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
+
+    const invalid = assignees.filter(user => !LOGIN_PATTERN.test(user));
+    if (invalid.length > 0) {
+        return log.fail(`❗️ Not a valid GitHub login in the assignees: ${JSON.stringify(invalid)}`);
+    }
+    const seen = new Set();
+    assignees = assignees.filter(user => {
+        const key = user.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
 
     const author = pullRequest.user.login;
     log.dim(`Pull request author: ${author}`);
