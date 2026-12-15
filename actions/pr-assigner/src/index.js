@@ -40,7 +40,7 @@ function getUsersFromCodeowners(codeownersPath) {
     const tokens = targetLine.split(/\s+/).slice(1);
     const comment = tokens.findIndex(token => token.startsWith('#'));
     const owners = comment === -1 ? tokens : tokens.slice(0, comment);
-    return owners.filter(user => user.trim() !== '').map(user => user.replace(/^@/, ''));
+    return owners.filter(user => user.trim() !== '');
 }
 
 // Values that gh itself understands in --add-assignee; they keep their leading @.
@@ -95,6 +95,7 @@ async function run() {
 
     let assignees = [];
     let sourceUsed = "CODEOWNERS file";
+    let fromCodeowners = true;
 
     if (fs.existsSync(configurationPath)) {
         const config = new ConfigLoader().load(configurationPath);
@@ -103,6 +104,7 @@ async function run() {
         count = inputCount ?? config.count ?? count;
         selfAssign = config.selfAssign ?? selfAssign;
         sourceUsed = `configuration file: ${configurationPath}`;
+        fromCodeowners = false;
 
     } else {
         const filePath = findCodeowners();
@@ -125,7 +127,8 @@ async function run() {
     });
     assignees = assignees
         .flatMap(entry => String(entry ?? "").split(/[\s,]+/))
-        .map(user => (GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")))
+        // The leading @ is removed once, after splitting. Only the configuration file may use the gh values @me and @copilot.
+        .map(user => (!fromCodeowners && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")))
         .filter(user => user !== "");
     if (assignees.length === 0 && skipped.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
 

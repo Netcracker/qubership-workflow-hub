@@ -34267,7 +34267,7 @@ function getUsersFromCodeowners(codeownersPath) {
   const tokens = targetLine.split(/\s+/).slice(1);
   const comment = tokens.findIndex((token) => token.startsWith("#"));
   const owners = comment === -1 ? tokens : tokens.slice(0, comment);
-  return owners.filter((user) => user.trim() !== "").map((user) => user.replace(/^@/, ""));
+  return owners.filter((user) => user.trim() !== "");
 }
 var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
 function skipReason(user) {
@@ -34308,6 +34308,7 @@ async function run() {
   let selfAssign = selfAssignInput === "true";
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
+  let fromCodeowners = true;
   if (import_node_fs2.default.existsSync(configurationPath)) {
     const config = new loader_default().load(configurationPath);
     if (!config) return;
@@ -34315,6 +34316,7 @@ async function run() {
     count = inputCount ?? config.count ?? count;
     selfAssign = config.selfAssign ?? selfAssign;
     sourceUsed = `configuration file: ${configurationPath}`;
+    fromCodeowners = false;
   } else {
     const filePath = findCodeowners();
     if (!filePath) return action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
@@ -34329,7 +34331,7 @@ async function run() {
     if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
     return !text.includes('"');
   });
-  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
+  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => !fromCodeowners && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
   if (assignees.length === 0 && skipped.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
   assignees = assignees.filter((user) => {
     const reason = skipReason(user);

@@ -301,6 +301,19 @@ describe("PR assignment", () => {
       expect(addAssignees.mock.calls[0][1]).toEqual(expect.arrayContaining(["@me", "Alice", "bob"]));
     });
 
+    test.each([["* @alice,@me"], ["* @alice @me"], ["* @copilot,@bob"]])(
+      "CODEOWNERS %p: the @ of every owner is removed, no gh special value is passed",
+      async line => {
+        existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+        readFileSync.mockReturnValue(line);
+        inputs.shuffle = "5";
+        await executeAction();
+        const assigned = addAssignees.mock.calls[0][1];
+        expect(assigned.some(user => user.startsWith("@"))).toBe(false);
+        expect(assigned).toHaveLength(2);
+      }
+    );
+
     test("a CODEOWNERS owner keeps being read without its @, also @me", async () => {
       existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
       readFileSync.mockReturnValue("* @me");
