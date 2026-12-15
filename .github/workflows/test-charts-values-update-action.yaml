@@ -86,7 +86,7 @@ jobs:
           working-directory: './tests'
           package-charts: 'true'
           publish-charts: 'true'
-          helm-version: 'v3.12.0'
+          helm-version: 'v4.3.3'
         env:
           super_linter_version: slim-v8.3.2
 
@@ -164,11 +164,11 @@ jobs:
           check "replace: alpine" "$(tag docker.io/alpine tests/charts/replace-chart/values.yaml)" "1.29.4"
           check "replace: nginx" "$(tag docker.io/nginx tests/charts/replace-chart/values.yaml)" "1.29.4"
           check "replace: chart version" "$(grep '^version:' tests/charts/replace-chart/Chart.yaml)" "version: 1.29.4"
-          check "helm version from input" "$HELM_VERSION_INPUT" "v3.12.0"
+          check "helm version from input" "$HELM_VERSION_INPUT" "v4.3.3"
           check "helm version from config" "$HELM_VERSION_CONFIG" "v3.13.0"
           check "helm version input overrides config" "$HELM_VERSION_OVERRIDE" "v3.12.0"
           check "helm version default latest" "$HELM_VERSION_DEFAULT" "latest"
-          check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "3.12.0"
+          check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "4.3.3"
           exit $fail
 
       - name: Getting published chart
