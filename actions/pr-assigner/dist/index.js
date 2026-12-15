@@ -34267,10 +34267,11 @@ function getUsersFromCodeowners(codeownersPath) {
   const tokens = targetLine.split(/\s+/).slice(1);
   const comment = tokens.findIndex((token) => token.startsWith("#"));
   const owners = comment === -1 ? tokens : tokens.slice(0, comment);
-  return owners.filter((user) => user.trim() !== "");
+  return owners.filter((user) => user.trim() !== "").map((user) => user.replace(/^@/, ""));
 }
+var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
 function skipReason(user) {
-  if (user.includes('"')) return "contains a double quote";
+  if (GH_SPECIAL_ASSIGNEES.has(user)) return null;
   if (user.includes("/")) return "a team, not a user";
   if (user.includes("@")) return "an e-mail address";
   return null;
@@ -34322,9 +34323,14 @@ async function run() {
   action_logger_default.dim(`Count for shuffle: ${count}`);
   action_logger_default.dim(`Assignees: ${assignees}`);
   action_logger_default.dim(`Source used: ${sourceUsed}`);
-  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => user.replace(/^@/, "")).filter((user) => user !== "");
-  if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
   const skipped = [];
+  assignees = assignees.filter((entry) => {
+    const text = String(entry ?? "");
+    if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
+    return !text.includes('"');
+  });
+  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
+  if (assignees.length === 0 && skipped.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
   assignees = assignees.filter((user) => {
     const reason = skipReason(user);
     if (reason) skipped.push(`${user} (${reason})`);

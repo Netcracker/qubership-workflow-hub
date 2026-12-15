@@ -271,6 +271,43 @@ describe("PR assignment", () => {
       expect(log.fail).not.toHaveBeenCalled();
     });
 
+    test("an entry with quotes is dropped whole, not split into its parts", async () => {
+      inputs.shuffle = "5";
+      load.mockReturnValue({ assignees: ['"alice,bob,carol"', "dave"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["dave"]);
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("double quote"));
+    });
+
+    test("an entry with a single quote mark in the middle of a list is dropped whole", async () => {
+      inputs.shuffle = "5";
+      load.mockReturnValue({ assignees: ['alice,"bob,carol', "dave"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["dave"]);
+    });
+
+    test.each([["@me"], ["@copilot"]])("keeps the gh special value %p as it is", async value => {
+      load.mockReturnValue({ assignees: [value] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, [value]);
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("a gh special value can be drawn together with logins", async () => {
+      inputs.shuffle = "3";
+      load.mockReturnValue({ assignees: ["@me", "@Alice", "bob"] });
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toEqual(expect.arrayContaining(["@me", "Alice", "bob"]));
+    });
+
+    test("a CODEOWNERS owner keeps being read without its @, also @me", async () => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue("* @me");
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["me"]);
+    });
+
     test("removes a leading @ from a login in the configuration file", async () => {
       load.mockReturnValue({ assignees: ["@alice"] });
       await executeAction();
