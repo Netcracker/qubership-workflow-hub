@@ -37,7 +37,21 @@ function getUsersFromCodeowners(codeownersPath) {
         log.fail(`❗️ No user found in CODEOWNERS file`);
         return [];
     }
-    return targetLine.split(/\s+/).slice(1).filter(user => user.trim() !== '').map(user => user.replace('@', ''));
+    const tokens = targetLine.split(/\s+/).slice(1);
+    const comment = tokens.findIndex(token => token.startsWith('#'));
+    const owners = comment === -1 ? tokens : tokens.slice(0, comment);
+    return owners.filter(user => user.trim() !== '');
+}
+
+// Values that gh itself understands in --add-assignee; they keep their leading @.
+const GH_SPECIAL_ASSIGNEES = new Set(["@me", "@copilot"]);
+
+// Why an entry cannot be an assignee, or null when it is passed to gh as it is.
+function skipReason(user) {
+    if (GH_SPECIAL_ASSIGNEES.has(user)) return null;
+    if (user.includes("/")) return "a team, not a user";
+    if (user.includes("@")) return "an e-mail address";
+    return null;
 }
 
 const MAX_ASSIGNEES = 10;
@@ -81,6 +95,7 @@ async function run() {
 
     let assignees = [];
     let sourceUsed = "CODEOWNERS file";
+    let fromCodeowners = true;
 
     if (fs.existsSync(configurationPath)) {
         const config = new ConfigLoader().load(configurationPath);
@@ -89,6 +104,7 @@ async function run() {
         count = inputCount ?? config.count ?? count;
         selfAssign = config.selfAssign ?? selfAssign;
         sourceUsed = `configuration file: ${configurationPath}`;
+        fromCodeowners = false;
 
     } else {
         const filePath = findCodeowners();
@@ -102,14 +118,30 @@ async function run() {
 
 
     // One entry must be one login: gh reads a comma-separated value as several users.
-    assignees = assignees.flatMap(entry => String(entry ?? "").split(/[\s,]+/)).filter(user => user !== "");
-    if (assignees.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
+    // An entry with a double quote is dropped whole: gh reads the value as CSV, so the quotes change how it is split.
+    const skipped = [];
+    assignees = assignees.filter(entry => {
+        const text = String(entry ?? "");
+        if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
+        return !text.includes('"');
+    });
+    assignees = assignees
+        .flatMap(entry => String(entry ?? "").split(/[\s,]+/))
+        // The leading @ is removed once, after splitting. Only the configuration file may use the gh values @me and @copilot.
+        .map(user => (!fromCodeowners && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")))
+        .filter(user => user !== "");
+    if (assignees.length === 0 && skipped.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
 
-    // gh parses the value as CSV, where a double quote changes how the value is split.
-    const quoted = assignees.filter(user => user.includes('"'));
-    if (quoted.length > 0) {
-        return log.fail(`❗️ Assignees must not contain double quotes: ${JSON.stringify(quoted)}`);
+    // Teams and e-mail addresses cannot be assigned: skip them.
+    assignees = assignees.filter(user => {
+        const reason = skipReason(user);
+        if (reason) skipped.push(`${user} (${reason})`);
+        return reason === null;
+    });
+    if (skipped.length > 0) {
+        log.warn(`⚠️ Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
     }
+    if (assignees.length === 0) return log.fail(`❗️ No assignees left: every entry was skipped.`);
     const seen = new Set();
     assignees = assignees.filter(user => {
         const key = user.toLowerCase();

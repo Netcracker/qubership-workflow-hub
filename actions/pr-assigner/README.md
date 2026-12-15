@@ -117,12 +117,14 @@ permissions:
 
 - If the configuration file is not found, the action will attempt to use the CODEOWNERS file to determine the assignees.
 - If the CODEOWNERS file is not found or cannot be processed, the action will fail.
-- Empty lines and comments (`# ...`) in CODEOWNERS are ignored.
+- Empty lines and comments (`# ...`) in CODEOWNERS are ignored, and so is a comment at the end of the owners line.
 - The action prefers a line starting with `*`; if none exists, it uses the last non-empty, non-comment line.
 - The assignees array is shuffled using the Fisher-Yates algorithm to ensure even distribution of assignments.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 - With `self-assign: false` the PR author is removed from the candidates before the draw, so the author never gets their own pull request. If the author is the only candidate, nobody is assigned and the step still succeeds (an info message is logged).
-- An entry of the assignees list that holds several logins separated by commas or spaces is split into single logins, and duplicates are removed ignoring the letter case (the first spelling stays). Because `gh` reads the value as CSV, an entry with a double quote fails the action before `gh` is called. Other values are passed to `gh` as they are.
+- An entry that holds several logins separated by commas or spaces is split into single logins, a leading `@` is removed (`@alice` becomes `alice`), and duplicates are removed ignoring the letter case (the first spelling stays).
+- The values `@me` and `@copilot` are understood by `gh` and keep their `@` in the configuration file. In CODEOWNERS the leading `@` of every owner is removed, as before.
+- Entries that cannot be assigned are skipped with a warning that lists them, and the rest are used as before: a team (`@org/team`), an e-mail address, and an entry with a double quote (`gh` reads the value as CSV, so the whole entry is dropped, not split). A skipped entry never takes a place in the draw. If nothing is left, the action fails with "No assignees". Every other value is passed to `gh` as it is, so logins such as `mona-cat_octo` and `dependabot[bot]` work.
 
 ### Configuration File Schema
 

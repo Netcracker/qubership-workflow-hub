@@ -41,6 +41,9 @@ Selection logic within the file:
 
 - Prefers the `*` (wildcard) rule if present.
 - Falls back to the last non-empty, non-comment line if no wildcard rule exists.
+- A comment at the end of the line is ignored. Teams (`@org/team`) and e-mail addresses cannot be assigned: they are skipped with a warning, the users on the same line are still used.
+- Entries of the assignee list (config file or CODEOWNERS) are split on commas and spaces, a leading `@` is removed (`@me` and `@copilot` keep it in the config file), and duplicates are removed ignoring the letter case.
+- An entry with a double quote is dropped whole with a warning. Other values are passed to `gh` as they are.
 
 Use `shuffle` input to control how many reviewers are assigned. Leave it unset to take `count` from the config file (1 if there is none).
 
