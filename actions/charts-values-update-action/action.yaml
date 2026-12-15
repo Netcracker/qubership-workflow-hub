@@ -7,47 +7,41 @@ inputs:
   release-version:
     description: "Release version"
     required: true
-    type: string
   default-tag:
     description: "Default image tag if tag is not found."
     required: false
-    type: string
     default: "main"
   chart-version:
     description: "Chart version. If not provided, the chart version will be set to the release version."
     required: false
-    type: string
   config-file:
     description: "Path to the configuration file for updating versions in values.yaml"
     required: true
-    type: string
   create-release-branch:
     description: "Create a release branch"
     required: false
     default: "true"
-    type: string
   version-replace-method:
     description: "Method to replace version in values.yaml. Can be 'replace' or 'parse'."
     # 'replace' will replace the image version with the release version as is.
     # 'parse' will parse the version string from config file, make variables substitution, prefix/suffix addition."
     required: false
     default: "parse"
-    type: string
   working-directory:
     description: "Working directory for the action"
     required: false
     default: "."
-    type: string
   package-charts:
     description: "Package helm charts after updating versions"
     required: false
     default: "false"
-    type: string
   publish-charts:
     description: "Publish helm charts to the ghcr registry"
     required: false
     default: "false"
-    type: string
+  helm-version:
+    description: "Helm version to install. Overrides helm_version from the config file. If neither is set, 'latest' is used."
+    required: false
 outputs:
   images-versions:
     description: "Image versions updated in the values.yaml file"
@@ -173,9 +167,35 @@ runs:
           git push
         fi
 
+    - name: "Resolve helm version"
+      id: resolve-helm-version
+      if: ${{ inputs.package-charts == 'true' || inputs.publish-charts == 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        config_file: ${{ inputs.config-file }}
+        helm_version_input: ${{ inputs.helm-version }}
+      run: |
+        ### 🔎 Resolving Helm version
+        helm_version="${helm_version_input}"
+        if [[ -z "${helm_version}" && -f "${config_file}" ]]; then
+          helm_version=$(grep -m1 -E '^helm_version:' "${config_file}" \
+            | sed -E 's/^helm_version:[[:space:]]*//; s/[[:space:]]+#.*$//; s/[[:space:]]+$//')
+          if [[ ${#helm_version} -ge 2 && ( "${helm_version}" == \"*\" || "${helm_version}" == \'*\' ) ]]; then
+            helm_version="${helm_version:1:${#helm_version}-2}"
+          fi
+        fi
+        if [[ -z "${helm_version}" ]]; then
+          helm_version="latest"
+        fi
+        echo "Using Helm version: ${helm_version}"
+        echo "helm-version=${helm_version}" >> "${GITHUB_OUTPUT}"
+
     - name: "Configure helm"
       if: ${{ inputs.package-charts == 'true' || inputs.publish-charts == 'true' }}
       uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e  # v5.1.0
+      with:
+        version: ${{ steps.resolve-helm-version.outputs.helm-version }}
 
     - name: "Package helm charts"
       if: ${{ inputs.package-charts == 'true' || inputs.publish-charts == 'true' }}
@@ -198,10 +218,10 @@ runs:
       env:
         HELM_REGISTRY_TOKEN: ${{ github.token }}
       run: |
-        ### 🚢 Publishing Helm Charts to oci://ghcr.io/${GITHUB_REPOSITORY,,}/
+        ### 🚢 Publishing Helm Charts to oci://ghcr.io/${GITHUB_REPOSITORY,,}
         echo "${HELM_REGISTRY_TOKEN}" | helm registry login -u "${GITHUB_ACTOR}" --password-stdin 'ghcr.io'
         for chart in ${{ github.workspace }}/.cr-release-packages/*.tgz; do
-          helm push ${chart} oci://ghcr.io/${GITHUB_REPOSITORY,,}/
+          helm push ${chart} oci://ghcr.io/${GITHUB_REPOSITORY,,}
         done
         helm registry logout 'ghcr.io'
 
