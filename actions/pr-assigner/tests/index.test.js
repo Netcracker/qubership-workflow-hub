@@ -228,6 +228,27 @@ describe("PR assignment", () => {
       await executeAction();
       expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     });
+
+    test.each([["alice,Author"], ["alice, author"], ["Author alice"]])(
+      "the author inside the single entry %p is excluded, not passed to gh",
+      async entry => {
+        inputs.shuffle = "2";
+        load.mockReturnValue({ assignees: [entry, "bob"] });
+        await executeAction();
+        const assigned = addAssignees.mock.calls[0][1];
+        expect(assigned).toHaveLength(2);
+        expect(assigned).toEqual(expect.arrayContaining(["alice", "bob"]));
+        expect(assigned.map(user => user.toLowerCase())).not.toContain("author");
+      }
+    );
+
+    test("an entry with commas gives one login per argument", async () => {
+      load.mockReturnValue({ assignees: ["alice,bob"] });
+      inputs.shuffle = "2";
+      await executeAction();
+      expect(addAssignees.mock.calls[0][1]).toEqual(expect.arrayContaining(["alice", "bob"]));
+      expect(addAssignees.mock.calls[0][1].some(user => user.includes(","))).toBe(false);
+    });
   });
 
   test("self-assigns the author using a case-insensitive match", async () => {

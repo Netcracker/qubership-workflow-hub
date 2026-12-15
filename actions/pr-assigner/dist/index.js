@@ -34313,17 +34313,19 @@ async function run() {
   action_logger_default.dim(`Count for shuffle: ${count}`);
   action_logger_default.dim(`Assignees: ${assignees}`);
   action_logger_default.dim(`Source used: ${sourceUsed}`);
-  assignees = assignees.filter((user) => user && user.trim() !== "");
+  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).filter((user) => user !== "");
   if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
   const author = pullRequest.user.login;
   action_logger_default.dim(`Pull request author: ${author}`);
-  const authorAssignee = assignees.filter((user) => user.toLowerCase() === author.toLowerCase());
+  const authorLogin = author.toLowerCase();
+  const isAuthor = (user) => user.toLowerCase() === authorLogin;
+  const authorAssignee = assignees.filter(isAuthor);
   if (selfAssign && authorAssignee.length > 0) {
     assignees = authorAssignee;
     action_logger_default.dim(`Author found in CODEOWNERS, assigning to self: ${assignees}`);
   } else {
     if (!selfAssign && authorAssignee.length > 0) {
-      assignees = assignees.filter((user) => user.toLowerCase() !== author.toLowerCase());
+      assignees = assignees.filter((user) => !isAuthor(user));
       action_logger_default.dim(`self-assign is off, the author is excluded: ${assignees}`);
       if (assignees.length === 0) {
         return action_logger_default.info(`\u2139\uFE0F The author is the only candidate and self-assign is off, nobody is assigned.`);
