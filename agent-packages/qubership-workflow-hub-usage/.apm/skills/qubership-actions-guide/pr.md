@@ -5,7 +5,12 @@
 Extract answers from the user's message first. Ask only what is missing.
 Trigger and runner are inferred per `workflow-patterns.md` → *Trigger rules* — do not ask.
 
-Before asking — check the repository in this order, because the action uses the first source that exists: (1) a configuration file (`.github/pr-assigner-config.yml`, or the path the user gives): if it exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask; (2) a CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`: if one exists, use CODEOWNERS mode and do not ask. Only ask if none of them exists or the user explicitly requests a config-file override.
+Before asking — check the repository in this order, because the action uses the first source that exists:
+
+1. A configuration file (`.github/pr-assigner-config.yml`, or the path the user gives). If it exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
+1. A CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`. If one exists, use CODEOWNERS mode and do not ask.
+
+Only ask if none of them exists or the user explicitly requests a config-file override.
 
 | Question | What it controls |
 | --- | --- |
