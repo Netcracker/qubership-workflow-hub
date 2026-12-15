@@ -31,6 +31,7 @@ packages and publishes the charts and creates a release branch.
 | `working-directory` | Working directory for all action steps. Useful for monorepos or test pipelines. | No | `.` |
 | `package-charts` | When `true`, packages each chart with `helm package`. | No | `false` |
 | `publish-charts` | When `true`, pushes packaged charts to `oci://ghcr.io/<repository>/` and uploads metadata. | No | `false` |
+| `helm-version` | Helm version installed when packaging or publishing charts. Overrides `helm_version` from the config file. | No | `helm_version` from config file, else `latest` |
 
 ---
 
@@ -42,6 +43,7 @@ packages and publishes the charts and creates a release branch.
 | `chart-metadata` | JSON array with metadata of each published chart (name, version, appVersion, OCI reference). Available only when `publish-charts` is `true`. |
 | `released-chart-artifact` | Artifact ID of the uploaded `.tgz` chart packages. Available only when `package-charts` is `true`. |
 | `released-chart-atrifact` | Deprecated alias of `released-chart-artifact`. |
+| `helm-version` | Resolved Helm version: `inputs.helm-version`, else `helm_version` from the config file, else `latest`. |
 
 ---
 
@@ -91,10 +93,12 @@ image and its resolved version.
 
 ### Config file format
 
-The `config-file` must be a YAML file with a top-level `charts` list. Each entry maps one Helm
-chart to its values file and the images to update:
+The `config-file` must be a YAML file with an optional top-level `helm_version` and a top-level
+`charts` list. Each entry maps one Helm chart to its values file and the images to update:
 
 ```yaml
+helm_version: "v3.12.0"
+
 charts:
   - name: my-service
     chart_file: charts/helm/my-service/Chart.yaml
@@ -112,6 +116,10 @@ Each image entry is a full image reference including a tag template:
 - `${owner}` is replaced with `GITHUB_REPOSITORY_OWNER` (lowercased).
 - Any other `${VAR}` token is resolved from the environment (e.g. repository variables).
 - A tag prefixed with `#` is treated as a regex pattern (see below).
+
+The optional `helm_version` key sets the Helm version used when packaging or publishing charts. If
+`helm-version` is also passed as an action input, the input value takes precedence. When neither is
+set, `latest` is used.
 
 An example config file is included at
 [`charts-values-update-config.yaml`](./charts-values-update-config.yaml).

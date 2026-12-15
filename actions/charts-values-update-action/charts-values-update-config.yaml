@@ -4,6 +4,9 @@
 # This file is used to update the version of the helm charts and images in the values.yaml file
 # It is used in the charts-values-update-config action
 # ${tag} is replaced with the tag/release version provided in the workflow
+# helm_version is optional and overridden by the helm-version action input when set
+
+# helm_version: "v3.12.0"
 
 charts:
   - name: module1
