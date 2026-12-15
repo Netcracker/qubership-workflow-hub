@@ -34264,7 +34264,16 @@ function getUsersFromCodeowners(codeownersPath) {
     action_logger_default.fail(`\u2757\uFE0F No user found in CODEOWNERS file`);
     return [];
   }
-  return targetLine.split(/\s+/).slice(1).filter((user) => user.trim() !== "").map((user) => user.replace("@", ""));
+  const tokens = targetLine.split(/\s+/).slice(1);
+  const comment = tokens.findIndex((token) => token.startsWith("#"));
+  const owners = comment === -1 ? tokens : tokens.slice(0, comment);
+  return owners.filter((user) => user.trim() !== "");
+}
+function skipReason(user) {
+  if (user.includes('"')) return "contains a double quote";
+  if (user.includes("/")) return "a team, not a user";
+  if (user.includes("@")) return "an e-mail address";
+  return null;
 }
 var MAX_ASSIGNEES = 10;
 function parseCount(value) {
@@ -34313,12 +34322,18 @@ async function run() {
   action_logger_default.dim(`Count for shuffle: ${count}`);
   action_logger_default.dim(`Assignees: ${assignees}`);
   action_logger_default.dim(`Source used: ${sourceUsed}`);
-  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).filter((user) => user !== "");
+  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => user.replace(/^@/, "")).filter((user) => user !== "");
   if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
-  const quoted = assignees.filter((user) => user.includes('"'));
-  if (quoted.length > 0) {
-    return action_logger_default.fail(`\u2757\uFE0F Assignees must not contain double quotes: ${JSON.stringify(quoted)}`);
+  const skipped = [];
+  assignees = assignees.filter((user) => {
+    const reason = skipReason(user);
+    if (reason) skipped.push(`${user} (${reason})`);
+    return reason === null;
+  });
+  if (skipped.length > 0) {
+    action_logger_default.warn(`\u26A0\uFE0F Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
   }
+  if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees left: every entry was skipped.`);
   const seen = /* @__PURE__ */ new Set();
   assignees = assignees.filter((user) => {
     const key = user.toLowerCase();

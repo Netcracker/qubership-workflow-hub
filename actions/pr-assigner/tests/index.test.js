@@ -253,33 +253,98 @@ describe("PR assignment", () => {
 
   describe("assignee logins", () => {
     test.each([['"alice'], ['a"b'], ['alice"'], ['"alice,bob"']])(
-      "rejects the entry %p with a double quote before any gh call",
+      "skips the entry %p with a double quote and keeps the rest",
       async login => {
         load.mockReturnValue({ assignees: ["bob", login] });
         await executeAction();
-        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("must not contain double quotes"));
-        expect(getAssignees).not.toHaveBeenCalled();
-        expect(addAssignees).not.toHaveBeenCalled();
-      }
-    );
-
-    test.each([["alice"], ["mona-cat_octo"], ["dependabot[bot]"], ["org/team"], ["@alice"]])(
-      "passes the login %p through unchanged",
-      async login => {
-        load.mockReturnValue({ assignees: [login] });
-        await executeAction();
-        expect(addAssignees).toHaveBeenCalledWith(42, [login]);
+        expect(addAssignees).toHaveBeenCalledWith(42, ["bob"]);
+        expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("double quote"));
         expect(log.fail).not.toHaveBeenCalled();
       }
     );
 
-    test("a team in a mixed CODEOWNERS line does not stop the draw", async () => {
-      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
-      readFileSync.mockReturnValue("* @alice @bob @org/team");
+    test.each([["alice"], ["mona-cat_octo"], ["dependabot[bot]"]])("passes the login %p through unchanged", async login => {
+      load.mockReturnValue({ assignees: [login] });
       await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, [login]);
+      expect(log.warn).not.toHaveBeenCalled();
       expect(log.fail).not.toHaveBeenCalled();
-      expect(addAssignees).toHaveBeenCalledTimes(1);
-      expect(addAssignees.mock.calls[0][1]).toHaveLength(1);
+    });
+
+    test("removes a leading @ from a login in the configuration file", async () => {
+      load.mockReturnValue({ assignees: ["@alice"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+    });
+
+    test.each([["org/team"], ["@org/team"], ["alice@example.com"]])("skips %p and never passes it to gh", async entry => {
+      inputs.shuffle = "3";
+      load.mockReturnValue({ assignees: ["alice", entry, "bob"] });
+      await executeAction();
+      const assigned = addAssignees.mock.calls[0][1];
+      expect(assigned).toHaveLength(2);
+      expect(assigned).toEqual(expect.arrayContaining(["alice", "bob"]));
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("Skipped entries"));
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("fails with the usual message when every entry is skipped", async () => {
+      load.mockReturnValue({ assignees: ["org/team", "a@b.c"] });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees"));
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    describe("CODEOWNERS line", () => {
+      beforeEach(() => {
+        existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      });
+
+      test("a team in a mixed line is skipped, the users are drawn as before", async () => {
+        inputs.shuffle = "3";
+        readFileSync.mockReturnValue("* @alice @bob @org/team");
+        await executeAction();
+        const assigned = addAssignees.mock.calls[0][1];
+        expect(assigned).toHaveLength(2);
+        expect(assigned).toEqual(expect.arrayContaining(["alice", "bob"]));
+        expect(log.fail).not.toHaveBeenCalled();
+      });
+
+      test("a drawn team never reaches gh, whatever the draw gives", async () => {
+        readFileSync.mockReturnValue("* @alice @org/team");
+        for (const random of [0, 0.5, 0.99]) {
+          jest.resetModules();
+          addAssignees.mockClear();
+          jest.spyOn(Math, "random").mockReturnValue(random);
+          await executeAction();
+          expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+        }
+      });
+
+      test("a comment at the end of the line is not an owner", async () => {
+        inputs.shuffle = "3";
+        readFileSync.mockReturnValue("* @alice @bob # the default owners");
+        await executeAction();
+        const assigned = addAssignees.mock.calls[0][1];
+        expect(assigned).toHaveLength(2);
+        expect(assigned).toEqual(expect.arrayContaining(["alice", "bob"]));
+        expect(log.warn).not.toHaveBeenCalledWith(expect.stringContaining("Skipped"));
+      });
+
+      test("an e-mail owner is skipped", async () => {
+        inputs.shuffle = "3";
+        readFileSync.mockReturnValue("* @alice bob@example.com");
+        await executeAction();
+        expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+        expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("an e-mail address"));
+      });
+
+      test("a line with only teams fails with the usual message", async () => {
+        readFileSync.mockReturnValue("* @org/team-a @org/team-b");
+        await executeAction();
+        expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees"));
+        expect(addAssignees).not.toHaveBeenCalled();
+      });
     });
 
     test("removes duplicates after splitting, ignoring the letter case and keeping the first spelling", async () => {

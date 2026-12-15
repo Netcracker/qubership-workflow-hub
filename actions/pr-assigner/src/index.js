@@ -37,7 +37,18 @@ function getUsersFromCodeowners(codeownersPath) {
         log.fail(`❗️ No user found in CODEOWNERS file`);
         return [];
     }
-    return targetLine.split(/\s+/).slice(1).filter(user => user.trim() !== '').map(user => user.replace('@', ''));
+    const tokens = targetLine.split(/\s+/).slice(1);
+    const comment = tokens.findIndex(token => token.startsWith('#'));
+    const owners = comment === -1 ? tokens : tokens.slice(0, comment);
+    return owners.filter(user => user.trim() !== '');
+}
+
+// Why an entry cannot be an assignee, or null when it is passed to gh as it is.
+function skipReason(user) {
+    if (user.includes('"')) return "contains a double quote";
+    if (user.includes("/")) return "a team, not a user";
+    if (user.includes("@")) return "an e-mail address";
+    return null;
 }
 
 const MAX_ASSIGNEES = 10;
@@ -102,14 +113,23 @@ async function run() {
 
 
     // One entry must be one login: gh reads a comma-separated value as several users.
-    assignees = assignees.flatMap(entry => String(entry ?? "").split(/[\s,]+/)).filter(user => user !== "");
+    assignees = assignees
+        .flatMap(entry => String(entry ?? "").split(/[\s,]+/))
+        .map(user => user.replace(/^@/, ""))
+        .filter(user => user !== "");
     if (assignees.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
 
-    // gh parses the value as CSV, where a double quote changes how the value is split.
-    const quoted = assignees.filter(user => user.includes('"'));
-    if (quoted.length > 0) {
-        return log.fail(`❗️ Assignees must not contain double quotes: ${JSON.stringify(quoted)}`);
+    // Teams, e-mail addresses and values with a double quote (gh reads the value as CSV) cannot be assigned: skip them.
+    const skipped = [];
+    assignees = assignees.filter(user => {
+        const reason = skipReason(user);
+        if (reason) skipped.push(`${user} (${reason})`);
+        return reason === null;
+    });
+    if (skipped.length > 0) {
+        log.warn(`⚠️ Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
     }
+    if (assignees.length === 0) return log.fail(`❗️ No assignees left: every entry was skipped.`);
     const seen = new Set();
     assignees = assignees.filter(user => {
         const key = user.toLowerCase();
