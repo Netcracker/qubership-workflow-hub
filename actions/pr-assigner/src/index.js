@@ -114,6 +114,14 @@ async function run() {
         log.dim(`Author found in CODEOWNERS, assigning to self: ${assignees}`);
     }
     else {
+        if (!selfAssign && authorAssignee.length > 0) {
+            assignees = assignees.filter(user => user.toLowerCase() !== author.toLowerCase());
+            log.dim(`self-assign is off, the author is excluded: ${assignees}`);
+            if (assignees.length === 0) {
+                return log.info(`ℹ️ The author is the only candidate and self-assign is off, nobody is assigned.`);
+            }
+        }
+
         if (count > assignees.length) {
             log.warn(`⚠️ Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`);
             count = assignees.length;
