@@ -20,7 +20,7 @@ Only ask if none of them exists or the user explicitly requests a config-file ov
 
 ## `pr-assigner`
 
-Assigns users (assignees, not requested reviewers) to PRs. **Prefer CODEOWNERS** when generating a workflow — it is the zero-config path and is already the standard for most repos. Use the config file only when CODEOWNERS doesn't exist or you need to override the assignee pool for a specific repo. At runtime the config file is used when it exists (an invalid file fails the action, there is no fallback); CODEOWNERS is used only when the file does not exist.
+Assigns users (assignees, not requested reviewers) to PRs. The action takes the candidates from the first source that exists: the configuration file (`.github/pr-assigner-config.yml` or `configuration-path`), otherwise CODEOWNERS. An invalid configuration file fails the action, there is no fallback to CODEOWNERS. A new repository that has neither needs no extra file: CODEOWNERS is enough.
 
 **Trigger:** `pull_request` (opened, reopened, synchronize) — NOT `pull_request_target`.
 `pull_request_target` is only needed when secrets are required from fork PRs. `pr-assigner` only needs `pull-requests: write` which is available on `pull_request`.
@@ -34,7 +34,7 @@ env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-### CODEOWNERS mode (preferred)
+### CODEOWNERS mode
 
 No config file needed. The action searches three locations in order and uses the first file found:
 
@@ -52,9 +52,9 @@ Selection logic within the file:
 
 Use `shuffle` input to control how many assignees are assigned. Leave it unset to take `count` from the config file (1 if there is none).
 
-### Config file mode (override)
+### Config file mode
 
-Use only when CODEOWNERS is absent or its assignee pool needs a per-repo override.
+Used whenever the file exists, also when CODEOWNERS exists: the file wins. Create it only when a per-repo assignee pool is needed.
 
 Default path: `.github/pr-assigner-config.yml`. Pass custom path via `configuration-path` input.
 

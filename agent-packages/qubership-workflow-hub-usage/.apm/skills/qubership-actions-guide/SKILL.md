@@ -95,7 +95,7 @@ Ask only what is missing after inferring from context:
 | Action | Purpose |
 | --- | --- |
 | `cla-assistant` | CLA / DCO signing via PR comments |
-| `pr-assigner` | Auto-assign reviewers based on config / CODEOWNERS |
+| `pr-assigner` | Assign users (assignees) to a PR from a config file, otherwise CODEOWNERS |
 | `pr-add-messages` | Append commit messages to PR description |
 
 ### Notifications
