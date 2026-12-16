@@ -34277,6 +34277,8 @@ function skipReason(user) {
   return null;
 }
 var MAX_ASSIGNEES = 10;
+var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
+var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
 function parseCount(value) {
   const text = String(value).trim();
   if (!/^[0-9]+$/.test(text)) return null;
@@ -34293,8 +34295,8 @@ function shuffleArray(array) {
 async function run() {
   const pullRequest = context2.payload.pull_request;
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
-  const defaultConfigurationPath = ".github/pr-assigner-config.yml";
-  const configurationPath = getInput("configuration-path") || defaultConfigurationPath;
+  const inputPath = getInput("configuration-path");
+  const configurationPath = inputPath || [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH].find((file) => import_node_fs2.default.existsSync(file));
   const shuffleInput = getInput("shuffle");
   const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
   if (inputCount === null) {
@@ -34309,7 +34311,10 @@ async function run() {
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
   let fromCodeowners = true;
-  if (import_node_fs2.default.existsSync(configurationPath)) {
+  if (configurationPath && import_node_fs2.default.existsSync(configurationPath)) {
+    if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
+      action_logger_default.info(`\u2139\uFE0F ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
+    }
     const config = new loader_default().load(configurationPath);
     if (!config) return;
     assignees = config.assignees ?? assignees;
@@ -34317,6 +34322,11 @@ async function run() {
     sourceUsed = `configuration file: ${configurationPath}`;
     fromCodeowners = false;
   } else {
+    if (inputPath) {
+      action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found, using CODEOWNERS.`);
+    } else {
+      action_logger_default.info(`\u2139\uFE0F No configuration file found, using CODEOWNERS.`);
+    }
     const filePath = findCodeowners();
     if (!filePath) return action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
     assignees = getUsersFromCodeowners(filePath);

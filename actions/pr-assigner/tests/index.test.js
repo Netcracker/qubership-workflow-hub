@@ -157,6 +157,56 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("configuration file location", () => {
+    const NEW_PATH = ".qubership/pr-assigner-config.yml";
+    const OLD_PATH = ".github/pr-assigner-config.yml";
+    const codeowners = path.join(".github", "CODEOWNERS");
+
+    test("reads the .qubership file by default, also when the old one exists", async () => {
+      existsSync.mockImplementation(file => file === NEW_PATH || file === OLD_PATH);
+      await executeAction();
+      expect(load).toHaveBeenCalledWith(NEW_PATH);
+      expect(log.warn).not.toHaveBeenCalled();
+    });
+
+    test("still reads the old .github file and says where the default is now", async () => {
+      existsSync.mockImplementation(file => file === OLD_PATH);
+      await executeAction();
+      expect(load).toHaveBeenCalledWith(OLD_PATH);
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining(NEW_PATH));
+      expect(log.warn).not.toHaveBeenCalled();
+    });
+
+    test("without any file and without the input, logs that CODEOWNERS is used, with no warning", async () => {
+      existsSync.mockImplementation(file => file.endsWith(codeowners));
+      readFileSync.mockReturnValue("* @alice");
+      await executeAction();
+      expect(load).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining("No configuration file found, using CODEOWNERS"));
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+    });
+
+    test("warns about a missing explicit path and uses CODEOWNERS, not a default file", async () => {
+      inputs["configuration-path"] = "typo.yml";
+      existsSync.mockImplementation(file => file === NEW_PATH || file.endsWith(codeowners));
+      readFileSync.mockReturnValue("* @alice");
+      await executeAction();
+      expect(load).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("typo.yml not found"));
+      expect(log.fail).not.toHaveBeenCalled();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+    });
+
+    test("an existing explicit path is used without a warning", async () => {
+      inputs["configuration-path"] = "custom.yml";
+      existsSync.mockImplementation(file => file === "custom.yml");
+      await executeAction();
+      expect(load).toHaveBeenCalledWith("custom.yml");
+      expect(log.warn).not.toHaveBeenCalled();
+    });
+  });
+
   test("preserves existing assignees", async () => {
     getAssignees.mockReturnValue("bob");
     await executeAction();

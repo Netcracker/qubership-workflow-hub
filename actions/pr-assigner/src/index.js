@@ -55,6 +55,9 @@ function skipReason(user) {
 }
 
 const MAX_ASSIGNEES = 10;
+const DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
+// The location used before .qubership/. Still read, so that existing repositories keep working.
+const LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
 
 function parseCount(value) {
     const text = String(value).trim();
@@ -78,8 +81,8 @@ async function run() {
     if (!pullRequest) return log.fail("❗️ No pull request found in the context.");
 
 
-    const defaultConfigurationPath = ".github/pr-assigner-config.yml";
-    const configurationPath = core.getInput("configuration-path") || defaultConfigurationPath;
+    const inputPath = core.getInput("configuration-path");
+    const configurationPath = inputPath || [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH].find(file => fs.existsSync(file));
 
     const shuffleInput = core.getInput("shuffle");
     const inputCount = shuffleInput === "" ? undefined : parseCount(shuffleInput);
@@ -97,7 +100,10 @@ async function run() {
     let sourceUsed = "CODEOWNERS file";
     let fromCodeowners = true;
 
-    if (fs.existsSync(configurationPath)) {
+    if (configurationPath && fs.existsSync(configurationPath)) {
+        if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
+            log.info(`ℹ️ ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
+        }
         const config = new ConfigLoader().load(configurationPath);
         if (!config) return;
         assignees = config.assignees ?? assignees;
@@ -106,6 +112,11 @@ async function run() {
         fromCodeowners = false;
 
     } else {
+        if (inputPath) {
+            log.warn(`⚠️ Configuration file ${inputPath} not found, using CODEOWNERS.`);
+        } else {
+            log.info(`ℹ️ No configuration file found, using CODEOWNERS.`);
+        }
         const filePath = findCodeowners();
         if (!filePath) return log.fail(`❗️ Can't find CODEOWNERS file.`);
         assignees = getUsersFromCodeowners(filePath);

@@ -9,12 +9,12 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 
 ## 📌 Inputs
 
-| Name                 | Description                                                                  | Required | Default                          |
-| -------------------- | ---------------------------------------------------------------------------- | -------- | -------------------------------- |
-| `assignees`          | Not used yet (accepted and ignored); set the assignees in the config file.   | No       | none                             |
-| `shuffle`            | Number of assignees to assign (overrides config `count`).                    | No       | none (`1` if `count` is unset)   |
-| `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.              | No       | `false`                          |
-| `configuration-path` | Path to the configuration file.                                              | No       | `.github/pr-assigner-config.yml` |
+| Name                 | Description                                                                | Required | Default                             |
+| -------------------- | -------------------------------------------------------------------------- | -------- | ----------------------------------- |
+| `assignees`          | Not used yet (accepted and ignored); set the assignees in the config file. | No       | none                                |
+| `shuffle`            | Number of assignees to assign (overrides config `count`).                  | No       | none (`1` if `count` is unset)      |
+| `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.            | No       | `false`                             |
+| `configuration-path` | Path to the configuration file.                                            | No       | `.qubership/pr-assigner-config.yml` |
 
 ## Usage Example
 
@@ -66,7 +66,7 @@ jobs:
       - name: PR Auto-Assignment
         uses: netcracker/qubership-workflow-hub/actions/pr-assigner@db6a9c0e5ffc9b0c43a99941e96dd4af92c046f8 # main, replace with the next release tag
         with:
-          configuration-path: ".github/pr-assigner-config.yml"
+          configuration-path: ".qubership/pr-assigner-config.yml"
           shuffle: 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -74,7 +74,7 @@ jobs:
 
 ## Configuration File
 
-The configuration file (`pr-assigner-config.yml`) can be defined; by default the action looks for `.github/pr-assigner-config.yml`. Here is an example configuration:
+The configuration file (`pr-assigner-config.yml`) can be defined; by default the action looks for `.qubership/pr-assigner-config.yml`. The old location `.github/pr-assigner-config.yml` is still read when the new file does not exist. Here is an example configuration:
 
 ```yaml
 assignees:
@@ -91,7 +91,8 @@ count: 2
 ## Behavior and Precedence
 
 - Source of assignees:
-  1) If the configuration file exists (`configuration-path`, `.github/pr-assigner-config.yml` by default) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS.
+  1) If the configuration file exists (`configuration-path`; by default `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS.
+     - If `configuration-path` is set and the file does not exist, the action logs a warning and uses CODEOWNERS. Without the input and without a file it only logs that CODEOWNERS is used.
   2) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
      - Prefer the line starting with `*` if present.
      - Otherwise use the last non-empty, non-comment line.
