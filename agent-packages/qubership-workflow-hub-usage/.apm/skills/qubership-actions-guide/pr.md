@@ -7,7 +7,7 @@ Trigger and runner are inferred per `workflow-patterns.md` → *Trigger rules* �
 
 Before asking — check the repository in this order, because the action uses the first source that exists:
 
-1. A configuration file (`.qubership/pr-assigner-config.yml`, the old `.github/pr-assigner-config.yml`, or the path the user gives). If it exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
+1. A configuration file. With `configuration-path` only that file is checked (if it is missing, CODEOWNERS is used); without it `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`. If a file exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
 1. A CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`. If one exists, use CODEOWNERS mode and do not ask.
 
 Only ask if none of them exists or the user explicitly requests a config-file override.

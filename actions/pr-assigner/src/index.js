@@ -82,7 +82,9 @@ async function run() {
 
 
     const inputPath = core.getInput("configuration-path");
-    const configurationPath = inputPath || [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH].find(file => fs.existsSync(file));
+    // An explicit path is the only candidate; without it the default locations are tried in order.
+    const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
+    const configurationPath = candidates.find(file => fs.existsSync(file));
 
     const shuffleInput = core.getInput("shuffle");
     const inputCount = shuffleInput === "" ? undefined : parseCount(shuffleInput);
@@ -100,7 +102,7 @@ async function run() {
     let sourceUsed = "CODEOWNERS file";
     let fromCodeowners = true;
 
-    if (configurationPath && fs.existsSync(configurationPath)) {
+    if (configurationPath) {
         if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
             log.info(`ℹ️ ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
         }
@@ -112,12 +114,13 @@ async function run() {
         fromCodeowners = false;
 
     } else {
-        if (inputPath) {
-            log.warn(`⚠️ Configuration file ${inputPath} not found, using CODEOWNERS.`);
-        } else {
-            log.info(`ℹ️ No configuration file found, using CODEOWNERS.`);
-        }
         const filePath = findCodeowners();
+        const next = filePath ? ", using CODEOWNERS." : ".";
+        if (inputPath) {
+            log.warn(`⚠️ Configuration file ${inputPath} not found${next}`);
+        } else {
+            log.info(`ℹ️ No configuration file found${next}`);
+        }
         if (!filePath) return log.fail(`❗️ Can't find CODEOWNERS file.`);
         assignees = getUsersFromCodeowners(filePath);
     }

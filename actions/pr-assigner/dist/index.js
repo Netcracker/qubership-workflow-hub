@@ -34296,7 +34296,8 @@ async function run() {
   const pullRequest = context2.payload.pull_request;
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const inputPath = getInput("configuration-path");
-  const configurationPath = inputPath || [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH].find((file) => import_node_fs2.default.existsSync(file));
+  const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
+  const configurationPath = candidates.find((file) => import_node_fs2.default.existsSync(file));
   const shuffleInput = getInput("shuffle");
   const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
   if (inputCount === null) {
@@ -34311,7 +34312,7 @@ async function run() {
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
   let fromCodeowners = true;
-  if (configurationPath && import_node_fs2.default.existsSync(configurationPath)) {
+  if (configurationPath) {
     if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
       action_logger_default.info(`\u2139\uFE0F ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
     }
@@ -34322,12 +34323,13 @@ async function run() {
     sourceUsed = `configuration file: ${configurationPath}`;
     fromCodeowners = false;
   } else {
-    if (inputPath) {
-      action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found, using CODEOWNERS.`);
-    } else {
-      action_logger_default.info(`\u2139\uFE0F No configuration file found, using CODEOWNERS.`);
-    }
     const filePath = findCodeowners();
+    const next = filePath ? ", using CODEOWNERS." : ".";
+    if (inputPath) {
+      action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found${next}`);
+    } else {
+      action_logger_default.info(`\u2139\uFE0F No configuration file found${next}`);
+    }
     if (!filePath) return action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
     assignees = getUsersFromCodeowners(filePath);
   }

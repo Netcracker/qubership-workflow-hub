@@ -198,6 +198,40 @@ describe("PR assignment", () => {
       expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     });
 
+    test("an invalid .qubership file does not fall back to a valid old one", async () => {
+      existsSync.mockImplementation(file => file === NEW_PATH || file === OLD_PATH);
+      load.mockReturnValue(undefined);
+      await executeAction();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledWith(NEW_PATH);
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    test.each([["custom.yml"], [OLD_PATH]])("the explicit path %p wins over both default files", async explicit => {
+      inputs["configuration-path"] = explicit;
+      existsSync.mockReturnValue(true);
+      await executeAction();
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledWith(explicit);
+    });
+
+    test("a missing explicit path does not try the default files: warns and fails without CODEOWNERS", async () => {
+      inputs["configuration-path"] = "typo.yml";
+      existsSync.mockImplementation(file => file === NEW_PATH || file === OLD_PATH);
+      await executeAction();
+      expect(load).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledWith("⚠️ Configuration file typo.yml not found.");
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Can't find CODEOWNERS"));
+    });
+
+    test("with no source at all it does not claim to use CODEOWNERS", async () => {
+      existsSync.mockReturnValue(false);
+      await executeAction();
+      expect(log.info).toHaveBeenCalledWith("ℹ️ No configuration file found.");
+      expect(log.info).not.toHaveBeenCalledWith(expect.stringContaining("using CODEOWNERS"));
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Can't find CODEOWNERS"));
+    });
+
     test("an existing explicit path is used without a warning", async () => {
       inputs["configuration-path"] = "custom.yml";
       existsSync.mockImplementation(file => file === "custom.yml");

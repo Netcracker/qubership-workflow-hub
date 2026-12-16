@@ -18,6 +18,8 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 
 ## Usage Example
 
+The examples are pinned to a commit of `main` that was made before the `.qubership/` location and the messages about the source: at that commit only `.github/pr-assigner-config.yml` is found without `configuration-path`. The behavior described here comes with the release after v3.1.0; use its tag then.
+
 ```yaml
 
 # Example 1 — No config file, fallback to CODEOWNERS and use input for count
