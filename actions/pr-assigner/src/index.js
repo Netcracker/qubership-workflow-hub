@@ -1,47 +1,8 @@
-import process from "node:process";
 import * as core from "@actions/core";
 import * as github from "@actions/github";
-import fs from "node:fs";
-import path from "node:path";
-import ConfigLoader from "./loader.js";
+import { readCandidates } from "./sources.js";
 import GhCommand from "./command.js";
 import log from "@qubership/action-logger";
-
-function findCodeowners(startDir = process.cwd()) {
-    const repoRoot = startDir;
-    const candidates = [
-        path.join(repoRoot, ".github", "CODEOWNERS"),
-        path.join(repoRoot, "CODEOWNERS"),
-        path.join(repoRoot, "docs", "CODEOWNERS"),
-    ];
-
-    for (const filePath of candidates) {
-        if (fs.existsSync(filePath)) {
-            return filePath;
-        }
-    }
-    return null;
-}
-
-function getUsersFromCodeowners(codeownersPath) {
-    log.info(`🔍 CODEOWNERS file found on: ${codeownersPath}`);
-    const codeownersContent = fs.readFileSync(codeownersPath, 'utf8');
-    const lines = codeownersContent.split('\n');
-
-    const cleanedLines = lines
-        .map(line => line.trim())
-        .filter(line => line && !line.startsWith('#'));
-    const userLine = cleanedLines.find(line => line.startsWith('*'));
-    const targetLine = userLine ?? cleanedLines[cleanedLines.length - 1];
-    if (!targetLine) {
-        log.fail(`❗️ No user found in CODEOWNERS file`);
-        return [];
-    }
-    const tokens = targetLine.split(/\s+/).slice(1);
-    const comment = tokens.findIndex(token => token.startsWith('#'));
-    const owners = comment === -1 ? tokens : tokens.slice(0, comment);
-    return owners.filter(user => user.trim() !== '');
-}
 
 // Values that gh itself understands in --add-assignee; they keep their leading @.
 const GH_SPECIAL_ASSIGNEES = new Set(["@me", "@copilot"]);
@@ -55,10 +16,6 @@ function skipReason(user) {
 }
 
 const MAX_ASSIGNEES = 10;
-const DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
-// The location used before .qubership/. Still read, so that existing repositories keep working.
-const LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
-
 function parseCount(value) {
     const text = String(value).trim();
     if (!/^[0-9]+$/.test(text)) return null;
@@ -81,9 +38,12 @@ async function run() {
     if (!pullRequest) return log.fail("❗️ No pull request found in the context.");
 
 
+    const assigneesInput = core.getInput("assignees").trim();
     const inputPath = core.getInput("configuration-path");
-    // An explicit path is the only candidate; without it the default locations are tried in order.
-    const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
+    // The conflict is reported first, before the other inputs are checked or anything is read.
+    if (assigneesInput && inputPath) {
+        return log.fail(`❗️ Inputs "assignees" and "configuration-path" cannot be used together.`);
+    }
 
     const shuffleInput = core.getInput("shuffle");
     const inputCount = shuffleInput === "" ? undefined : parseCount(shuffleInput);
@@ -97,50 +57,14 @@ async function run() {
     }
     const selfAssign = selfAssignInput === "true";
 
-    let assignees = [];
-    let sourceUsed = "CODEOWNERS file";
-    let fromCodeowners = true;
-
-    let config;
-    let configurationPath;
-    let ignored = false;
-    for (const file of candidates) {
-        if (!fs.existsSync(file)) continue;
-        // The new default location must not break a repository that passed before: an unusable file there is skipped.
-        const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
-        config = new ConfigLoader().load(file, { optional });
-        if (config) {
-            configurationPath = file;
-            break;
-        }
-        if (!optional) return;
-        ignored = true;
-    }
-
-    if (config) {
-        if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
-            log.info(`ℹ️ ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
-        }
-        assignees = config.assignees ?? assignees;
-        count = inputCount ?? config.count ?? count;
-        sourceUsed = `configuration file: ${configurationPath}`;
-        fromCodeowners = false;
-
-    } else {
-        const filePath = findCodeowners();
-        const next = filePath ? ", using CODEOWNERS." : ".";
-        if (inputPath) {
-            log.warn(`⚠️ Configuration file ${inputPath} not found${next}`);
-        } else {
-            log.info(`ℹ️ No ${ignored ? "usable " : ""}configuration file found${next}`);
-        }
-        if (!filePath) return log.fail(`❗️ Can't find CODEOWNERS file.`);
-        assignees = getUsersFromCodeowners(filePath);
-    }
+    const source = readCandidates({ assigneesInput, inputPath });
+    if (!source) return;
+    let assignees = source.entries;
+    count = inputCount ?? source.count ?? count;
 
     log.dim(`Count for shuffle: ${count}`);
     log.dim(`Assignees: ${assignees}`);
-    log.dim(`Source used: ${sourceUsed}`);
+    log.dim(`Source used: ${source.label}`);
 
 
     // One entry must be one login: gh reads a comma-separated value as several users.
@@ -153,10 +77,10 @@ async function run() {
     });
     assignees = assignees
         .flatMap(entry => String(entry ?? "").split(/[\s,]+/))
-        // The leading @ is removed once, after splitting. Only the configuration file may use the gh values @me and @copilot.
-        .map(user => (!fromCodeowners && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")))
+        // The leading @ is removed once, after splitting. The configuration file and the input may use the gh values @me and @copilot, CODEOWNERS may not.
+        .map(user => (source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")))
         .filter(user => user !== "");
-    if (assignees.length === 0 && skipped.length === 0) return log.fail(`❗️ No assignees found in the configuration file.`);
+    if (assignees.length === 0 && skipped.length === 0) return log.fail(`❗️ No assignees found in the ${source.name}.`);
 
     // Teams and e-mail addresses cannot be assigned: skip them.
     assignees = assignees.filter(user => {
@@ -167,7 +91,7 @@ async function run() {
     if (skipped.length > 0) {
         log.warn(`⚠️ Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
     }
-    if (assignees.length === 0) return log.fail(`❗️ No assignees left: every entry was skipped.`);
+    if (assignees.length === 0) return log.fail(`❗️ No assignees left in the ${source.name}: every entry was skipped.`);
     const seen = new Set();
     assignees = assignees.filter(user => {
         const key = user.toLowerCase();
@@ -185,7 +109,7 @@ async function run() {
 
     if (selfAssign && authorAssignee.length > 0) {
         assignees = authorAssignee;
-        log.dim(`Author found in CODEOWNERS, assigning to self: ${assignees}`);
+        log.dim(`The author is in the list, assigning to self: ${assignees}`);
     }
     else {
         if (!selfAssign && authorAssignee.length > 0) {

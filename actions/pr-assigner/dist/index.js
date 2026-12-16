@@ -26877,7 +26877,6 @@ __export(index_exports, {
   default: () => index_default
 });
 module.exports = __toCommonJS(index_exports);
-var import_node_process = __toESM(require("node:process"), 1);
 
 // node_modules/@actions/core/lib/command.js
 var os = __toESM(require("os"), 1);
@@ -31485,7 +31484,8 @@ var GitHub = Octokit.plugin(restEndpointMethods, paginateRest).defaults(defaults
 // node_modules/@actions/github/lib/github.js
 var context2 = new Context();
 
-// src/index.js
+// src/sources.js
+var import_node_process = __toESM(require("node:process"), 1);
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 
@@ -34225,28 +34225,9 @@ var ConfigLoader = class {
 };
 var loader_default = ConfigLoader;
 
-// src/command.js
-var import_node_child_process = require("node:child_process");
-function toPrNumber(value) {
-  const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
-  if (!Number.isSafeInteger(number) || number < 1) {
-    throw new Error("Pull request number must be a positive integer");
-  }
-  return String(number);
-}
-var GhCommand = class {
-  getAssigneesCommand(prNumber) {
-    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
-    return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
-  }
-  addAssigneesCommand(prNumber, assignees) {
-    const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
-  }
-};
-var command_default = GhCommand;
-
-// src/index.js
+// src/sources.js
+var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
+var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
 function findCodeowners(startDir = import_node_process.default.cwd()) {
   const repoRoot = startDir;
   const candidates = [
@@ -34277,6 +34258,89 @@ function getUsersFromCodeowners(codeownersPath) {
   const owners = comment === -1 ? tokens : tokens.slice(0, comment);
   return owners.filter((user) => user.trim() !== "");
 }
+function fromConfiguration(inputPath) {
+  const files = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
+  let ignored = false;
+  for (const file of files) {
+    if (!import_node_fs2.default.existsSync(file)) continue;
+    const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
+    const config = new loader_default().load(file, { optional });
+    if (!config) {
+      if (!optional) return null;
+      ignored = true;
+      continue;
+    }
+    if (!inputPath && file === LEGACY_CONFIG_PATH) {
+      action_logger_default.info(`\u2139\uFE0F ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
+    }
+    return {
+      found: true,
+      source: {
+        name: "configuration file",
+        label: `configuration file: ${file}`,
+        entries: config.assignees ?? [],
+        count: config.count,
+        ghValues: true
+      }
+    };
+  }
+  return { found: false, ignored };
+}
+function fromCodeowners(inputPath, ignored) {
+  const filePath = findCodeowners();
+  const next = filePath ? ", using CODEOWNERS." : ".";
+  if (inputPath) {
+    action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found${next}`);
+  } else {
+    action_logger_default.info(`\u2139\uFE0F No ${ignored ? "usable " : ""}configuration file found${next}`);
+  }
+  if (!filePath) {
+    action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
+    return null;
+  }
+  return {
+    name: "CODEOWNERS file",
+    label: "CODEOWNERS file",
+    entries: getUsersFromCodeowners(filePath),
+    ghValues: false
+  };
+}
+function readCandidates({ assigneesInput, inputPath }) {
+  if (assigneesInput) {
+    return {
+      name: "assignees input",
+      label: "assignees input",
+      entries: assigneesInput.split(/\r?\n/),
+      ghValues: true
+    };
+  }
+  const config = fromConfiguration(inputPath);
+  if (!config) return null;
+  return config.found ? config.source : fromCodeowners(inputPath, config.ignored);
+}
+
+// src/command.js
+var import_node_child_process = require("node:child_process");
+function toPrNumber(value) {
+  const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isSafeInteger(number) || number < 1) {
+    throw new Error("Pull request number must be a positive integer");
+  }
+  return String(number);
+}
+var GhCommand = class {
+  getAssigneesCommand(prNumber) {
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
+    return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
+  }
+  addAssigneesCommand(prNumber, assignees) {
+    const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
+    return (0, import_node_child_process.execFileSync)("gh", args);
+  }
+};
+var command_default = GhCommand;
+
+// src/index.js
 var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
 function skipReason(user) {
   if (GH_SPECIAL_ASSIGNEES.has(user)) return null;
@@ -34285,8 +34349,6 @@ function skipReason(user) {
   return null;
 }
 var MAX_ASSIGNEES = 10;
-var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
-var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
 function parseCount(value) {
   const text = String(value).trim();
   if (!/^[0-9]+$/.test(text)) return null;
@@ -34303,8 +34365,11 @@ function shuffleArray(array) {
 async function run() {
   const pullRequest = context2.payload.pull_request;
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
+  const assigneesInput = getInput("assignees").trim();
   const inputPath = getInput("configuration-path");
-  const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
+  if (assigneesInput && inputPath) {
+    return action_logger_default.fail(`\u2757\uFE0F Inputs "assignees" and "configuration-path" cannot be used together.`);
+  }
   const shuffleInput = getInput("shuffle");
   const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
   if (inputCount === null) {
@@ -34316,53 +34381,21 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
   }
   const selfAssign = selfAssignInput === "true";
-  let assignees = [];
-  let sourceUsed = "CODEOWNERS file";
-  let fromCodeowners = true;
-  let config;
-  let configurationPath;
-  let ignored = false;
-  for (const file of candidates) {
-    if (!import_node_fs2.default.existsSync(file)) continue;
-    const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
-    config = new loader_default().load(file, { optional });
-    if (config) {
-      configurationPath = file;
-      break;
-    }
-    if (!optional) return;
-    ignored = true;
-  }
-  if (config) {
-    if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
-      action_logger_default.info(`\u2139\uFE0F ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
-    }
-    assignees = config.assignees ?? assignees;
-    count = inputCount ?? config.count ?? count;
-    sourceUsed = `configuration file: ${configurationPath}`;
-    fromCodeowners = false;
-  } else {
-    const filePath = findCodeowners();
-    const next = filePath ? ", using CODEOWNERS." : ".";
-    if (inputPath) {
-      action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found${next}`);
-    } else {
-      action_logger_default.info(`\u2139\uFE0F No ${ignored ? "usable " : ""}configuration file found${next}`);
-    }
-    if (!filePath) return action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
-    assignees = getUsersFromCodeowners(filePath);
-  }
+  const source = readCandidates({ assigneesInput, inputPath });
+  if (!source) return;
+  let assignees = source.entries;
+  count = inputCount ?? source.count ?? count;
   action_logger_default.dim(`Count for shuffle: ${count}`);
   action_logger_default.dim(`Assignees: ${assignees}`);
-  action_logger_default.dim(`Source used: ${sourceUsed}`);
+  action_logger_default.dim(`Source used: ${source.label}`);
   const skipped = [];
   assignees = assignees.filter((entry) => {
     const text = String(entry ?? "");
     if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
     return !text.includes('"');
   });
-  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => !fromCodeowners && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
-  if (assignees.length === 0 && skipped.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the configuration file.`);
+  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
+  if (assignees.length === 0 && skipped.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the ${source.name}.`);
   assignees = assignees.filter((user) => {
     const reason = skipReason(user);
     if (reason) skipped.push(`${user} (${reason})`);
@@ -34371,7 +34404,7 @@ async function run() {
   if (skipped.length > 0) {
     action_logger_default.warn(`\u26A0\uFE0F Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
   }
-  if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees left: every entry was skipped.`);
+  if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees left in the ${source.name}: every entry was skipped.`);
   const seen = /* @__PURE__ */ new Set();
   assignees = assignees.filter((user) => {
     const key = user.toLowerCase();
@@ -34386,7 +34419,7 @@ async function run() {
   const authorAssignee = assignees.filter(isAuthor);
   if (selfAssign && authorAssignee.length > 0) {
     assignees = authorAssignee;
-    action_logger_default.dim(`Author found in CODEOWNERS, assigning to self: ${assignees}`);
+    action_logger_default.dim(`The author is in the list, assigning to self: ${assignees}`);
   } else {
     if (!selfAssign && authorAssignee.length > 0) {
       assignees = assignees.filter((user) => !isAuthor(user));
