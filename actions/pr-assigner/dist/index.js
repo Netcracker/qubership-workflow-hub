@@ -34188,19 +34188,27 @@ var action_logger_default = new Logger();
 // src/loader.js
 var import_ajv = __toESM(require_ajv(), 1);
 var ConfigLoader = class {
-  load(filePath) {
+  // With optional set, an unusable file only gives a warning instead of failing the step.
+  load(filePath, { optional = false } = {}) {
+    const reject = (message) => optional ? action_logger_default.warn(`${message} The file ${filePath} is ignored.`) : action_logger_default.fail(message);
     const configPath = import_node_path.default.resolve(filePath);
     action_logger_default.info(`\u{1F4A1} Reading configuration ${configPath}`);
     if (!import_node_fs.default.existsSync(configPath)) {
       action_logger_default.error(`\u2757\uFE0F Configuration file not found: ${configPath}`);
       return;
     }
-    const fileContent = import_node_fs.default.readFileSync(configPath, "utf8");
+    let fileContent;
+    try {
+      fileContent = import_node_fs.default.readFileSync(configPath, "utf8");
+    } catch (error2) {
+      reject(`\u2757\uFE0F Error reading configuration file: ${error2.message}.`);
+      return;
+    }
     let config;
     try {
       config = load(fileContent);
     } catch (error2) {
-      action_logger_default.fail(`\u2757\uFE0F Error parsing YAML file: ${error2.message}`);
+      reject(`\u2757\uFE0F Error parsing YAML file: ${error2.message}`);
       return;
     }
     const ajv = new import_ajv.default();
@@ -34208,7 +34216,7 @@ var ConfigLoader = class {
     const valid = validate(config);
     if (!valid) {
       const errors = ajv.errorsText(validate.errors);
-      action_logger_default.fail(`\u2757\uFE0F Configuration validation error: ${errors}`);
+      reject(`\u2757\uFE0F Configuration validation error: ${errors}.`);
       return;
     }
     action_logger_default.success(`\u2705 Configuration file is valid.`);
@@ -34277,6 +34285,8 @@ function skipReason(user) {
   return null;
 }
 var MAX_ASSIGNEES = 10;
+var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
+var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
 function parseCount(value) {
   const text = String(value).trim();
   if (!/^[0-9]+$/.test(text)) return null;
@@ -34293,8 +34303,8 @@ function shuffleArray(array) {
 async function run() {
   const pullRequest = context2.payload.pull_request;
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
-  const defaultConfigurationPath = ".github/pr-assigner-config.yml";
-  const configurationPath = getInput("configuration-path") || defaultConfigurationPath;
+  const inputPath = getInput("configuration-path");
+  const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
   const shuffleInput = getInput("shuffle");
   const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
   if (inputCount === null) {
@@ -34309,15 +34319,36 @@ async function run() {
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
   let fromCodeowners = true;
-  if (import_node_fs2.default.existsSync(configurationPath)) {
-    const config = new loader_default().load(configurationPath);
-    if (!config) return;
+  let config;
+  let configurationPath;
+  let ignored = false;
+  for (const file of candidates) {
+    if (!import_node_fs2.default.existsSync(file)) continue;
+    const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
+    config = new loader_default().load(file, { optional });
+    if (config) {
+      configurationPath = file;
+      break;
+    }
+    if (!optional) return;
+    ignored = true;
+  }
+  if (config) {
+    if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
+      action_logger_default.info(`\u2139\uFE0F ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
+    }
     assignees = config.assignees ?? assignees;
     count = inputCount ?? config.count ?? count;
     sourceUsed = `configuration file: ${configurationPath}`;
     fromCodeowners = false;
   } else {
     const filePath = findCodeowners();
+    const next = filePath ? ", using CODEOWNERS." : ".";
+    if (inputPath) {
+      action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found${next}`);
+    } else {
+      action_logger_default.info(`\u2139\uFE0F No ${ignored ? "usable " : ""}configuration file found${next}`);
+    }
     if (!filePath) return action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
     assignees = getUsersFromCodeowners(filePath);
   }

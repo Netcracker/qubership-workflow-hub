@@ -8,7 +8,7 @@ inputs:
     description: "Number of assignees to assign (1 to 10). Overrides count from the configuration file. If neither is set, 1."
     required: false
   configuration-path:
-    description: "Path to the configuration file. If not set, .github/pr-assigner-config.yml is used when it exists."
+    description: "Path to the configuration file. If not set, .qubership/pr-assigner-config.yml is used, else .github/pr-assigner-config.yml, when it exists."
     required: false
   self-assign:
     description: "true: assign the PR author alone if they are in the list. false: never assign the author."

@@ -7,7 +7,7 @@ Trigger and runner are inferred per `workflow-patterns.md` → *Trigger rules* �
 
 Before asking — check the repository in this order, because the action uses the first source that exists:
 
-1. A configuration file (`.github/pr-assigner-config.yml`, or the path the user gives). If it exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
+1. A configuration file. With `configuration-path` only that file is checked (if it is missing, CODEOWNERS is used); without it `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`. If a file exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
 1. A CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`. If one exists, use CODEOWNERS mode and do not ask.
 
 Only ask if none of them exists or the user explicitly requests a config-file override.
@@ -20,7 +20,9 @@ Only ask if none of them exists or the user explicitly requests a config-file ov
 
 ## `pr-assigner`
 
-Assigns users (assignees, not requested reviewers) to PRs. The action takes the candidates from the first source that exists: the configuration file (`.github/pr-assigner-config.yml` or `configuration-path`), otherwise CODEOWNERS. An invalid configuration file fails the action, there is no fallback to CODEOWNERS. A new repository that has neither needs no extra file: CODEOWNERS is enough.
+Assigns users (assignees, not requested reviewers) to PRs. The action takes the candidates from the first source that exists: the configuration file (`configuration-path`, else `.qubership/pr-assigner-config.yml`, else the old `.github/pr-assigner-config.yml`), otherwise CODEOWNERS. An invalid configuration file fails the action, there is no fallback to CODEOWNERS (only a default `.qubership/` file that cannot be read or is invalid is skipped with a warning).
+
+A new repository that has neither needs no extra file: CODEOWNERS is enough.
 
 **Trigger:** `pull_request` (opened, reopened, synchronize) — NOT `pull_request_target`.
 `pull_request_target` is only needed when secrets are required from fork PRs. `pr-assigner` only needs `pull-requests: write` which is available on `pull_request`.
@@ -56,7 +58,7 @@ Use `shuffle` input to control how many assignees are assigned. Leave it unset t
 
 Used whenever the file exists, also when CODEOWNERS exists: the file wins. Create it only when a per-repo assignee pool is needed.
 
-Default path: `.github/pr-assigner-config.yml`. Pass custom path via `configuration-path` input.
+Default path: `.qubership/pr-assigner-config.yml` (the old `.github/pr-assigner-config.yml` is still read). Pass custom path via `configuration-path` input; a missing path gives a warning and CODEOWNERS is used.
 
 ```yaml
 assignees:
@@ -77,7 +79,7 @@ count: 2
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
 | `assignees` | Not used yet: accepted and ignored; do not set it |
-| `configuration-path` | Path to config file. Default: `.github/pr-assigner-config.yml` |
+| `configuration-path` | Path to config file. Default: `.qubership/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Only `true` or `false` are accepted, anything else fails the action. With `false` the author is never assigned (if they are the only candidate, nobody is). Default: `false` |
 
 ### Pipeline

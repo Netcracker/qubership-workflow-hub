@@ -7,7 +7,9 @@ import log from '@qubership/action-logger';
 import Ajv from "ajv";
 
 class ConfigLoader {
-  load(filePath) {
+  // With optional set, an unusable file only gives a warning instead of failing the step.
+  load(filePath, { optional = false } = {}) {
+    const reject = message => (optional ? log.warn(`${message} The file ${filePath} is ignored.`) : log.fail(message));
     const configPath = path.resolve(filePath);
     log.info(`💡 Reading configuration ${configPath}`);
 
@@ -16,14 +18,21 @@ class ConfigLoader {
       return;
     }
 
-    const fileContent = fs.readFileSync(configPath, 'utf8');
+    let fileContent;
+    try {
+      fileContent = fs.readFileSync(configPath, 'utf8');
+    }
+    catch (error) {
+      reject(`❗️ Error reading configuration file: ${error.message}.`);
+      return;
+    }
 
     let config;
     try {
       config = loadYaml(fileContent);
     }
     catch (error) {
-      log.fail(`❗️ Error parsing YAML file: ${error.message}`);
+      reject(`❗️ Error parsing YAML file: ${error.message}`);
       return;
     }
 
@@ -32,7 +41,7 @@ class ConfigLoader {
     const valid = validate(config);
     if (!valid) {
       const errors = ajv.errorsText(validate.errors);
-      log.fail(`❗️ Configuration validation error: ${errors}`);
+      reject(`❗️ Configuration validation error: ${errors}.`);
       return;
     }
     log.success(`✅ Configuration file is valid.`);
