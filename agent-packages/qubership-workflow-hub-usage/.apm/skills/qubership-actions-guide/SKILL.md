@@ -95,7 +95,7 @@ Ask only what is missing after inferring from context:
 | Action | Purpose |
 | --- | --- |
 | `cla-assistant` | CLA / DCO signing via PR comments |
-| `pr-assigner` | Assign users (assignees) to a PR from a config file, otherwise CODEOWNERS |
+| `pr-assigner` | Assign users to a pull request from the assignees input, a configuration file, or CODEOWNERS |
 | `pr-add-messages` | Append commit messages to PR description |
 
 ### Notifications

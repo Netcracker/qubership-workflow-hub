@@ -1,6 +1,6 @@
 # 🚀 PR Assigner GitHub Action
 
-This **PR Assigner** GitHub Action automatically assigns a pull request to users based on the configuration provided in a configuration file or the `CODEOWNERS` file.
+This **PR Assigner** GitHub Action automatically assigns a pull request to users from the `assignees` input, a configuration file, or the `CODEOWNERS` file.
 
 ## Features
 
@@ -85,6 +85,12 @@ The other rules are the same as for the configuration file: a leading `@` is rem
 No checkout is needed with this input, but `gh` then has to be told the repository with `GH_REPO`. The input comes with the release after v3.1.0, so use its tag:
 
 ```yaml
+name: Assign pull request
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
 permissions:
   pull-requests: write
 

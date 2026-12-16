@@ -34307,10 +34307,6 @@ function fromCodeowners(inputPath, ignored) {
 }
 function readCandidates({ assigneesInput, inputPath }) {
   if (assigneesInput) {
-    if (inputPath) {
-      action_logger_default.fail(`\u2757\uFE0F Inputs "assignees" and "configuration-path" cannot be used together.`);
-      return null;
-    }
     return {
       name: "assignees input",
       label: "assignees input",
@@ -34369,6 +34365,11 @@ function shuffleArray(array) {
 async function run() {
   const pullRequest = context2.payload.pull_request;
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
+  const assigneesInput = getInput("assignees").trim();
+  const inputPath = getInput("configuration-path");
+  if (assigneesInput && inputPath) {
+    return action_logger_default.fail(`\u2757\uFE0F Inputs "assignees" and "configuration-path" cannot be used together.`);
+  }
   const shuffleInput = getInput("shuffle");
   const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
   if (inputCount === null) {
@@ -34380,10 +34381,7 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
   }
   const selfAssign = selfAssignInput === "true";
-  const source = readCandidates({
-    assigneesInput: getInput("assignees").trim(),
-    inputPath: getInput("configuration-path")
-  });
+  const source = readCandidates({ assigneesInput, inputPath });
   if (!source) return;
   let assignees = source.entries;
   count = inputCount ?? source.count ?? count;

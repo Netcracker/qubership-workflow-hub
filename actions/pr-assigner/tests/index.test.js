@@ -368,6 +368,15 @@ describe("PR assignment", () => {
       expect(assigned()).toEqual(["author"]);
     });
 
+    test("the conflict is reported before an invalid shuffle or self-assign", async () => {
+      use("alice", "abc");
+      inputs["self-assign"] = "no";
+      inputs["configuration-path"] = "custom.yml";
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("cannot be used together"));
+    });
+
     test.each([["custom.yml"], ["typo.yml"]])("together with configuration-path %p fails before anything else", async file => {
       use("alice");
       inputs["configuration-path"] = file;

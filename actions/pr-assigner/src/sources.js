@@ -100,10 +100,6 @@ function fromCodeowners(inputPath, ignored) {
 // Returns null when the action must stop; the reason is already reported.
 export function readCandidates({ assigneesInput, inputPath }) {
     if (assigneesInput) {
-        if (inputPath) {
-            log.fail(`❗️ Inputs "assignees" and "configuration-path" cannot be used together.`);
-            return null;
-        }
         // One line is one entry, so a bad line does not take the others with it.
         return {
             name: "assignees input",

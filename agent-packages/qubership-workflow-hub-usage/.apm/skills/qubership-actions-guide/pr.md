@@ -5,7 +5,9 @@
 Extract answers from the user's message first. Ask only what is missing.
 Trigger and runner are inferred per `workflow-patterns.md` → *Trigger rules* — do not ask.
 
-If the user names the people to assign in the request, use the `assignees` input (no file is needed or read, do not combine it with `configuration-path`). Otherwise, before asking, check the repository in this order, because the action uses the first source that exists:
+If the user names the people to assign in the request, use the `assignees` input (no file is needed or read, do not combine it with `configuration-path`). First check the version you pin: `assignees` works only in a release after v3.1.0, older ones ignore it. If the latest release is v3.1.0 or older, do not generate `assignees`: tell the user and use a configuration file or CODEOWNERS instead.
+
+Otherwise, before asking, check the repository in this order, because the action uses the first source that exists:
 
 1. A configuration file. With `configuration-path` only that file is checked (if it is missing, CODEOWNERS is used); without it `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`. If a file exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
 1. A CODEOWNERS file in `.github/CODEOWNERS`, `CODEOWNERS` (repo root) or `docs/CODEOWNERS`. If one exists, use CODEOWNERS mode and do not ask.

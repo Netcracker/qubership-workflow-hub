@@ -38,6 +38,13 @@ async function run() {
     if (!pullRequest) return log.fail("❗️ No pull request found in the context.");
 
 
+    const assigneesInput = core.getInput("assignees").trim();
+    const inputPath = core.getInput("configuration-path");
+    // The conflict is reported first, before the other inputs are checked or anything is read.
+    if (assigneesInput && inputPath) {
+        return log.fail(`❗️ Inputs "assignees" and "configuration-path" cannot be used together.`);
+    }
+
     const shuffleInput = core.getInput("shuffle");
     const inputCount = shuffleInput === "" ? undefined : parseCount(shuffleInput);
     if (inputCount === null) {
@@ -50,10 +57,7 @@ async function run() {
     }
     const selfAssign = selfAssignInput === "true";
 
-    const source = readCandidates({
-        assigneesInput: core.getInput("assignees").trim(),
-        inputPath: core.getInput("configuration-path"),
-    });
+    const source = readCandidates({ assigneesInput, inputPath });
     if (!source) return;
     let assignees = source.entries;
     count = inputCount ?? source.count ?? count;
