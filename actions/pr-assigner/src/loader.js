@@ -18,7 +18,14 @@ class ConfigLoader {
       return;
     }
 
-    const fileContent = fs.readFileSync(configPath, 'utf8');
+    let fileContent;
+    try {
+      fileContent = fs.readFileSync(configPath, 'utf8');
+    }
+    catch (error) {
+      reject(`❗️ Error reading configuration file: ${error.message}.`);
+      return;
+    }
 
     let config;
     try {

@@ -93,7 +93,8 @@ count: 2
 ## Behavior and Precedence
 
 - Source of assignees:
-  1) If the configuration file exists (`configuration-path`; by default `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS. The one exception is the default `.qubership/pr-assigner-config.yml` (not set through the input): if it is invalid, a warning is logged and the action goes on with `.github/pr-assigner-config.yml`, then CODEOWNERS, as before.
+  1) If the configuration file exists (`configuration-path`; by default `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS.
+     - The one exception is the default `.qubership/pr-assigner-config.yml` (not set through the input): if it cannot be read, is not valid YAML or does not match the schema, a warning is logged and the action goes on with `.github/pr-assigner-config.yml`, then CODEOWNERS. A file that loads is used, even if no candidate is left after the filtering (then the action fails).
      - If `configuration-path` is set and the file does not exist, the action logs a warning and uses CODEOWNERS. Without the input and without a file it only logs that CODEOWNERS is used.
   2) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
      - Prefer the line starting with `*` if present.

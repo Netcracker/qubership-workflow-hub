@@ -34197,7 +34197,13 @@ var ConfigLoader = class {
       action_logger_default.error(`\u2757\uFE0F Configuration file not found: ${configPath}`);
       return;
     }
-    const fileContent = import_node_fs.default.readFileSync(configPath, "utf8");
+    let fileContent;
+    try {
+      fileContent = import_node_fs.default.readFileSync(configPath, "utf8");
+    } catch (error2) {
+      reject(`\u2757\uFE0F Error reading configuration file: ${error2.message}.`);
+      return;
+    }
     let config;
     try {
       config = load(fileContent);

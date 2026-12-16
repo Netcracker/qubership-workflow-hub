@@ -54,4 +54,15 @@ describe("ConfigLoader count bounds", () => {
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("is ignored"));
     expect(log.fail).not.toHaveBeenCalled();
   });
+
+  test.each([[true], [false]])("a file that cannot be read is reported, optional: %p", optional => {
+    log.fail.mockClear();
+    log.warn.mockClear();
+    const unreadable = path.join(dir, `folder-${optional}`);
+    fs.mkdirSync(unreadable);
+    expect(new ConfigLoader().load(unreadable, { optional })).toBeUndefined();
+    const [used, unused] = optional ? [log.warn, log.fail] : [log.fail, log.warn];
+    expect(used).toHaveBeenCalledWith(expect.stringContaining("Error reading configuration file"));
+    expect(unused).not.toHaveBeenCalled();
+  });
 });

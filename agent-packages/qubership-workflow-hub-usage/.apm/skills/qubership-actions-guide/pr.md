@@ -20,7 +20,7 @@ Only ask if none of them exists or the user explicitly requests a config-file ov
 
 ## `pr-assigner`
 
-Assigns users (assignees, not requested reviewers) to PRs. The action takes the candidates from the first source that exists: the configuration file (`configuration-path`, else `.qubership/pr-assigner-config.yml`, else the old `.github/pr-assigner-config.yml`), otherwise CODEOWNERS. An invalid configuration file fails the action, there is no fallback to CODEOWNERS (only an invalid default `.qubership/` file is skipped with a warning).
+Assigns users (assignees, not requested reviewers) to PRs. The action takes the candidates from the first source that exists: the configuration file (`configuration-path`, else `.qubership/pr-assigner-config.yml`, else the old `.github/pr-assigner-config.yml`), otherwise CODEOWNERS. An invalid configuration file fails the action, there is no fallback to CODEOWNERS (only a default `.qubership/` file that cannot be read or is invalid is skipped with a warning).
 
 A new repository that has neither needs no extra file: CODEOWNERS is enough.
 
