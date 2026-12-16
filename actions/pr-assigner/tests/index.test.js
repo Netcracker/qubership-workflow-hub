@@ -390,6 +390,40 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("CODEOWNERS general rule", () => {
+    const run = async lines => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue(lines.join("\n"));
+      await executeAction();
+    };
+
+    test.each([
+      [["*.md @docs", "* @alice"], "alice"],
+      [["* @alice", "* @bob"], "bob"],
+      [["** @alice", "* @bob"], "bob"],
+      [["* @alice", "** @bob"], "bob"],
+      [["* @alice", "*.js @bob"], "alice"],
+      [["*.md @docs", "*.js @dev"], "dev"],
+      [["*/docs @docs", "* @alice", "*.md @docs"], "alice"],
+      [["* @alice # comment"], "alice"],
+      [["*\t@alice", "*.md @docs"], "alice"],
+    ])("%j gives %p", async (lines, expected) => {
+      await run(lines);
+      expect(addAssignees).toHaveBeenCalledWith(42, [expected]);
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      [["* @alice", "*"]],
+      [["* @alice", "* # nobody"]],
+      [["# only a comment", "# another"]],
+    ])("%j fails and does not go back to an earlier rule", async lines => {
+      await run(lines);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees found in the CODEOWNERS file"));
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+  });
+
   test("preserves existing assignees", async () => {
     getAssignees.mockReturnValue("bob");
     await executeAction();

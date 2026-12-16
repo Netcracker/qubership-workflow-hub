@@ -135,8 +135,8 @@ count: 2
      - The one exception is the default `.qubership/pr-assigner-config.yml` (not set through the input): if it cannot be read, is not valid YAML or does not match the schema, a warning is logged and the action goes on with `.github/pr-assigner-config.yml`, then CODEOWNERS. A file that loads is used, even if no candidate is left after the filtering (then the action fails).
      - If `configuration-path` is set and the file does not exist, the action logs a warning and uses CODEOWNERS. Without the input and without a file it only logs that CODEOWNERS is used.
   3) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
-     - Prefer the line starting with `*` if present.
-     - Otherwise use the last non-empty, non-comment line.
+     - Use the general rule, whose pattern is exactly `*` or `**`; if there are several, the last one. A general rule without owners fails the action.
+     - Without a general rule use the last non-empty, non-comment line.
 - How many assignees (`shuffle` and `count` must be whole numbers from 1 to 10, anything else fails the action before `gh` is called):
   - `shuffle` input takes precedence when provided.
   - Otherwise use `count` from config file.
@@ -171,7 +171,7 @@ For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assign
 - If the configuration file is not found, the action will attempt to use the CODEOWNERS file to determine the assignees.
 - If the CODEOWNERS file is not found or cannot be processed, the action will fail.
 - Empty lines and comments (`# ...`) in CODEOWNERS are ignored, and so is a comment at the end of the owners line.
-- The action prefers a line starting with `*`; if none exists, it uses the last non-empty, non-comment line.
+- This is simpler than GitHub's matching: GitHub applies the last matching rule to each changed file, while the action picks one common pool of assignees and does not look at the changed files.
 - The assignees array is shuffled using the Fisher-Yates algorithm to ensure even distribution of assignments.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 - With `self-assign: false` the PR author is removed from the candidates before the draw, so the author never gets their own pull request. If the author is the only candidate, nobody is assigned and the step still succeeds (an info message is logged).

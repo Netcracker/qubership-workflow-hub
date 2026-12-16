@@ -32,8 +32,9 @@ function getUsersFromCodeowners(codeownersPath) {
     const cleanedLines = lines
         .map(line => line.trim())
         .filter(line => line && !line.startsWith('#'));
-    const userLine = cleanedLines.find(line => line.startsWith('*'));
-    const targetLine = userLine ?? cleanedLines[cleanedLines.length - 1];
+    // The general rule is the one whose pattern is * or **, not one that merely starts with *. The last one applies.
+    const generalRule = cleanedLines.findLast(line => ['*', '**'].includes(line.split(/\s+/, 1)[0]));
+    const targetLine = generalRule ?? cleanedLines[cleanedLines.length - 1];
     if (!targetLine) {
         log.fail(`❗️ No user found in CODEOWNERS file`);
         return [];

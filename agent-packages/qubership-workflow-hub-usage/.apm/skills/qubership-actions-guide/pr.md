@@ -48,8 +48,8 @@ No config file needed. The action searches three locations in order and uses the
 
 Selection logic within the file:
 
-- Prefers the `*` (wildcard) rule if present.
-- Falls back to the last non-empty, non-comment line if no wildcard rule exists.
+- Uses the general rule, whose pattern is exactly `*` or `**` (the last one if there are several); `*.md` and similar are not general rules.
+- Falls back to the last non-empty, non-comment line if there is no general rule. Changed files are not matched against the rules.
 - A comment at the end of the line is ignored. Teams (`@org/team`) and e-mail addresses cannot be assigned: they are skipped with a warning, the users on the same line are still used.
 - Entries of the assignee list (config file or CODEOWNERS) are split on commas and spaces, a leading `@` is removed (`@me` and `@copilot` keep it in the config file), and duplicates are removed ignoring the letter case.
 - An entry with a double quote is dropped whole with a warning. Other values are passed to `gh` as they are.
