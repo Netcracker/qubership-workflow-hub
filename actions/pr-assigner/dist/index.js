@@ -34249,10 +34249,7 @@ function getUsersFromCodeowners(codeownersPath) {
   const cleanedLines = lines.map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
   const generalRule = cleanedLines.findLast((line) => ["*", "**"].includes(line.split(/\s+/, 1)[0]));
   const targetLine = generalRule ?? cleanedLines[cleanedLines.length - 1];
-  if (!targetLine) {
-    action_logger_default.fail(`\u2757\uFE0F No user found in CODEOWNERS file`);
-    return [];
-  }
+  if (!targetLine) return [];
   const tokens = targetLine.split(/\s+/).slice(1);
   const comment = tokens.findIndex((token) => token.startsWith("#"));
   const owners = comment === -1 ? tokens : tokens.slice(0, comment);

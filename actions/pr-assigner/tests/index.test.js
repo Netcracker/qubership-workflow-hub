@@ -419,6 +419,7 @@ describe("PR assignment", () => {
       [["# only a comment", "# another"]],
     ])("%j fails and does not go back to an earlier rule", async lines => {
       await run(lines);
+      expect(log.fail).toHaveBeenCalledTimes(1);
       expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees found in the CODEOWNERS file"));
       expect(addAssignees).not.toHaveBeenCalled();
     });

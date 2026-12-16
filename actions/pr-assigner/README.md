@@ -135,7 +135,7 @@ count: 2
      - The one exception is the default `.qubership/pr-assigner-config.yml` (not set through the input): if it cannot be read, is not valid YAML or does not match the schema, a warning is logged and the action goes on with `.github/pr-assigner-config.yml`, then CODEOWNERS. A file that loads is used, even if no candidate is left after the filtering (then the action fails).
      - If `configuration-path` is set and the file does not exist, the action logs a warning and uses CODEOWNERS. Without the input and without a file it only logs that CODEOWNERS is used.
   3) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
-     - Use the general rule, whose pattern is exactly `*` or `**`; if there are several, the last one. A general rule without owners fails the action.
+     - Use the general rule, whose pattern is exactly `*` or `**`; if there are several, the last one. A general rule without owners fails the action. Earlier versions selected the first rule starting with `*`, so upgrading may change the selected assignees when the file has several such rules.
      - Without a general rule use the last non-empty, non-comment line.
 - How many assignees (`shuffle` and `count` must be whole numbers from 1 to 10, anything else fails the action before `gh` is called):
   - `shuffle` input takes precedence when provided.
