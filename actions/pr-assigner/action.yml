@@ -2,7 +2,7 @@ name: "PR Assigner"
 description: "Assign users to a pull request from a configuration file or CODEOWNERS, choosing them with a random draw."
 inputs:
   assignees:
-    description: "Not used yet: accepted and ignored. List the assignees in the configuration file or CODEOWNERS."
+    description: "Logins to assign from, separated by commas, spaces or new lines. When set, no file is read. Cannot be combined with configuration-path."
     required: false
   shuffle:
     description: "Number of assignees to assign (1 to 10). Overrides count from the configuration file. If neither is set, 1."

@@ -259,6 +259,128 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("assignees input", () => {
+    const use = (value, shuffle = "10") => {
+      inputs.assignees = value;
+      inputs.shuffle = shuffle;
+    };
+    const assigned = () => addAssignees.mock.calls[0][1];
+
+    test.each([
+      ["commas", "alice,bob,carol"],
+      ["spaces", "alice bob carol"],
+      ["LF lines", "alice\nbob\ncarol"],
+      ["CRLF lines", "alice\r\nbob\r\ncarol"],
+      ["mixed separators", "alice, bob\r\n  carol,"],
+    ])("reads %s", async (_name, value) => {
+      use(value);
+      await executeAction();
+      expect(assigned()).toHaveLength(3);
+      expect(assigned()).toEqual(expect.arrayContaining(["alice", "bob", "carol"]));
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("reads no file, even when configuration and CODEOWNERS exist", async () => {
+      use("zed");
+      existsSync.mockReturnValue(true);
+      load.mockReturnValue({ assignees: ["alice"], count: 3 });
+      await executeAction();
+      expect(assigned()).toEqual(["zed"]);
+      expect(existsSync).not.toHaveBeenCalled();
+      expect(readFileSync).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    test("does not take the count of an existing configuration file", async () => {
+      use("alice,bob,carol", "");
+      load.mockReturnValue({ assignees: ["x"], count: 3 });
+      await executeAction();
+      expect(assigned()).toHaveLength(1);
+    });
+
+    test.each([[""], ["   "], ["\n \n"]])("the value %p counts as not set and the files are searched", async value => {
+      use(value, "");
+      await executeAction();
+      expect(assigned()).toEqual(["alice"]);
+      expect(load).toHaveBeenCalled();
+    });
+
+    test("only separators fail with no candidates and no fallback", async () => {
+      use(",,,");
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith("❗️ No assignees found in the assignees input.");
+      expect(load).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    test("only teams and e-mail addresses warn and fail, with no fallback", async () => {
+      use("org/team,@org/other,a@b.c");
+      await executeAction();
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("Skipped entries"));
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees left in the assignees input"));
+      expect(load).not.toHaveBeenCalled();
+    });
+
+    test.each([["alice"], ["@alice"]])("passes %p to gh as alice", async value => {
+      use(value);
+      await executeAction();
+      expect(assigned()).toEqual(["alice"]);
+    });
+
+    test.each([["@me"], ["@copilot"], ["dependabot[bot]"], ["mona-cat_octo"]])("keeps %p", async value => {
+      use(value);
+      await executeAction();
+      expect(assigned()).toEqual([value]);
+    });
+
+    test("removes duplicates ignoring the letter case", async () => {
+      use("alice, @Alice, ALICE");
+      await executeAction();
+      expect(assigned()).toEqual(["alice"]);
+    });
+
+    test("skips a line with a double quote and keeps the other lines", async () => {
+      use('alice\n"bob"\ncharlie');
+      await executeAction();
+      expect(assigned()).toHaveLength(2);
+      expect(assigned()).toEqual(expect.arrayContaining(["alice", "charlie"]));
+      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("double quote"));
+    });
+
+    test("a single line with one quoted name is dropped whole", async () => {
+      use('alice, "bob", charlie');
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees left"));
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    test("the author as the only candidate assigns nobody and succeeds", async () => {
+      use("author");
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("self-assign true assigns the author from the input", async () => {
+      use("alice,author");
+      inputs["self-assign"] = "true";
+      await executeAction();
+      expect(assigned()).toEqual(["author"]);
+    });
+
+    test.each([["custom.yml"], ["typo.yml"]])("together with configuration-path %p fails before anything else", async file => {
+      use("alice");
+      inputs["configuration-path"] = file;
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith('❗️ Inputs "assignees" and "configuration-path" cannot be used together.');
+      expect(existsSync).not.toHaveBeenCalled();
+      expect(readFileSync).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+  });
+
   test("preserves existing assignees", async () => {
     getAssignees.mockReturnValue("bob");
     await executeAction();

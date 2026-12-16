@@ -4,14 +4,14 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 
 ## Features
 
-- Assigns pull requests to users specified in a configuration file or `CODEOWNERS` file.
+- Assigns pull requests to users given in the `assignees` input, a configuration file or `CODEOWNERS`.
 - Supports shuffling of assignees to distribute assignments evenly with using the Fisher-Yates algorithm.
 
 ## 📌 Inputs
 
 | Name                 | Description                                                                | Required | Default                             |
 | -------------------- | -------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| `assignees`          | Not used yet (accepted and ignored); set the assignees in the config file. | No       | none                                |
+| `assignees`          | Logins to assign from, instead of any file. See the section below.         | No       | none                                |
 | `shuffle`            | Number of assignees to assign (overrides config `count`).                  | No       | none (`1` if `count` is unset)      |
 | `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.            | No       | `false`                             |
 | `configuration-path` | Path to the configuration file.                                            | No       | `.qubership/pr-assigner-config.yml` |
@@ -74,6 +74,37 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
+## Assignees Input
+
+With `assignees` set, no file is read: neither a configuration file nor CODEOWNERS. Logins are separated by commas, spaces or new lines. One line is one entry, so a double quote drops that whole line with a warning.
+
+The other rules are the same as for the configuration file: a leading `@` is removed (`@me` and `@copilot` keep it), teams and e-mail addresses are skipped, duplicates are removed, and `shuffle` and `self-assign` apply. A `count` from a configuration file does not apply. If nothing usable is left, the action fails; it does not fall back to the files.
+
+`assignees` cannot be combined with `configuration-path`. An empty or blank value counts as not set.
+
+No checkout is needed with this input, but `gh` then has to be told the repository with `GH_REPO`. The input comes with the release after v3.1.0, so use its tag:
+
+```yaml
+permissions:
+  pull-requests: write
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assign pull request
+        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+        with:
+          assignees: |
+            alice
+            bob
+            charlie
+          shuffle: 2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+```
+
 ## Configuration File
 
 The configuration file (`pr-assigner-config.yml`) can be defined; by default the action looks for `.qubership/pr-assigner-config.yml`. The old location `.github/pr-assigner-config.yml` is still read when the new file does not exist. Here is an example configuration:
@@ -93,10 +124,11 @@ count: 2
 ## Behavior and Precedence
 
 - Source of assignees:
-  1) If the configuration file exists (`configuration-path`; by default `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS.
+  1) The `assignees` input, when it is set.
+  2) Otherwise, if the configuration file exists (`configuration-path`; by default `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`) — use its `assignees`. An invalid file fails the action; it does not fall back to CODEOWNERS.
      - The one exception is the default `.qubership/pr-assigner-config.yml` (not set through the input): if it cannot be read, is not valid YAML or does not match the schema, a warning is logged and the action goes on with `.github/pr-assigner-config.yml`, then CODEOWNERS. A file that loads is used, even if no candidate is left after the filtering (then the action fails).
      - If `configuration-path` is set and the file does not exist, the action logs a warning and uses CODEOWNERS. Without the input and without a file it only logs that CODEOWNERS is used.
-  2) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
+  3) Otherwise take the owners from CODEOWNERS (`.github/CODEOWNERS`, then `CODEOWNERS`, then `docs/CODEOWNERS`):
      - Prefer the line starting with `*` if present.
      - Otherwise use the last non-empty, non-comment line.
 - How many assignees (`shuffle` and `count` must be whole numbers from 1 to 10, anything else fails the action before `gh` is called):
