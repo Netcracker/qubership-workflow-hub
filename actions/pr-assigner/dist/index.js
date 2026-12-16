@@ -34188,7 +34188,9 @@ var action_logger_default = new Logger();
 // src/loader.js
 var import_ajv = __toESM(require_ajv(), 1);
 var ConfigLoader = class {
-  load(filePath) {
+  // With optional set, an unusable file only gives a warning instead of failing the step.
+  load(filePath, { optional = false } = {}) {
+    const reject = (message) => optional ? action_logger_default.warn(`${message} The file ${filePath} is ignored.`) : action_logger_default.fail(message);
     const configPath = import_node_path.default.resolve(filePath);
     action_logger_default.info(`\u{1F4A1} Reading configuration ${configPath}`);
     if (!import_node_fs.default.existsSync(configPath)) {
@@ -34200,7 +34202,7 @@ var ConfigLoader = class {
     try {
       config = load(fileContent);
     } catch (error2) {
-      action_logger_default.fail(`\u2757\uFE0F Error parsing YAML file: ${error2.message}`);
+      reject(`\u2757\uFE0F Error parsing YAML file: ${error2.message}`);
       return;
     }
     const ajv = new import_ajv.default();
@@ -34208,7 +34210,7 @@ var ConfigLoader = class {
     const valid = validate(config);
     if (!valid) {
       const errors = ajv.errorsText(validate.errors);
-      action_logger_default.fail(`\u2757\uFE0F Configuration validation error: ${errors}`);
+      reject(`\u2757\uFE0F Configuration validation error: ${errors}.`);
       return;
     }
     action_logger_default.success(`\u2705 Configuration file is valid.`);
@@ -34297,7 +34299,6 @@ async function run() {
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const inputPath = getInput("configuration-path");
   const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
-  const configurationPath = candidates.find((file) => import_node_fs2.default.existsSync(file));
   const shuffleInput = getInput("shuffle");
   const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
   if (inputCount === null) {
@@ -34312,12 +34313,24 @@ async function run() {
   let assignees = [];
   let sourceUsed = "CODEOWNERS file";
   let fromCodeowners = true;
-  if (configurationPath) {
+  let config;
+  let configurationPath;
+  let ignored = false;
+  for (const file of candidates) {
+    if (!import_node_fs2.default.existsSync(file)) continue;
+    const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
+    config = new loader_default().load(file, { optional });
+    if (config) {
+      configurationPath = file;
+      break;
+    }
+    if (!optional) return;
+    ignored = true;
+  }
+  if (config) {
     if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
       action_logger_default.info(`\u2139\uFE0F ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
     }
-    const config = new loader_default().load(configurationPath);
-    if (!config) return;
     assignees = config.assignees ?? assignees;
     count = inputCount ?? config.count ?? count;
     sourceUsed = `configuration file: ${configurationPath}`;
@@ -34328,7 +34341,7 @@ async function run() {
     if (inputPath) {
       action_logger_default.warn(`\u26A0\uFE0F Configuration file ${inputPath} not found${next}`);
     } else {
-      action_logger_default.info(`\u2139\uFE0F No configuration file found${next}`);
+      action_logger_default.info(`\u2139\uFE0F No ${ignored ? "usable " : ""}configuration file found${next}`);
     }
     if (!filePath) return action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
     assignees = getUsersFromCodeowners(filePath);

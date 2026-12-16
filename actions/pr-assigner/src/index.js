@@ -84,7 +84,6 @@ async function run() {
     const inputPath = core.getInput("configuration-path");
     // An explicit path is the only candidate; without it the default locations are tried in order.
     const candidates = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
-    const configurationPath = candidates.find(file => fs.existsSync(file));
 
     const shuffleInput = core.getInput("shuffle");
     const inputCount = shuffleInput === "" ? undefined : parseCount(shuffleInput);
@@ -102,12 +101,26 @@ async function run() {
     let sourceUsed = "CODEOWNERS file";
     let fromCodeowners = true;
 
-    if (configurationPath) {
+    let config;
+    let configurationPath;
+    let ignored = false;
+    for (const file of candidates) {
+        if (!fs.existsSync(file)) continue;
+        // The new default location must not break a repository that passed before: an unusable file there is skipped.
+        const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
+        config = new ConfigLoader().load(file, { optional });
+        if (config) {
+            configurationPath = file;
+            break;
+        }
+        if (!optional) return;
+        ignored = true;
+    }
+
+    if (config) {
         if (!inputPath && configurationPath === LEGACY_CONFIG_PATH) {
             log.info(`ℹ️ ${LEGACY_CONFIG_PATH} is used. The default location is now ${DEFAULT_CONFIG_PATH}.`);
         }
-        const config = new ConfigLoader().load(configurationPath);
-        if (!config) return;
         assignees = config.assignees ?? assignees;
         count = inputCount ?? config.count ?? count;
         sourceUsed = `configuration file: ${configurationPath}`;
@@ -119,7 +132,7 @@ async function run() {
         if (inputPath) {
             log.warn(`⚠️ Configuration file ${inputPath} not found${next}`);
         } else {
-            log.info(`ℹ️ No configuration file found${next}`);
+            log.info(`ℹ️ No ${ignored ? "usable " : ""}configuration file found${next}`);
         }
         if (!filePath) return log.fail(`❗️ Can't find CODEOWNERS file.`);
         assignees = getUsersFromCodeowners(filePath);

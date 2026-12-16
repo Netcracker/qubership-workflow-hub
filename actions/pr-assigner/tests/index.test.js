@@ -46,7 +46,7 @@ describe("PR assignment", () => {
 
   test("assigns a user from the configuration", async () => {
     await executeAction();
-    expect(load).toHaveBeenCalledWith(".github/pr-assigner-config.yml");
+    expect(load).toHaveBeenCalledWith(".github/pr-assigner-config.yml", { optional: false });
     expect(getAssignees).toHaveBeenCalledWith(42);
     expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     expect(log.fail).not.toHaveBeenCalled();
@@ -165,14 +165,14 @@ describe("PR assignment", () => {
     test("reads the .qubership file by default, also when the old one exists", async () => {
       existsSync.mockImplementation(file => file === NEW_PATH || file === OLD_PATH);
       await executeAction();
-      expect(load).toHaveBeenCalledWith(NEW_PATH);
+      expect(load).toHaveBeenCalledWith(NEW_PATH, { optional: true });
       expect(log.warn).not.toHaveBeenCalled();
     });
 
     test("still reads the old .github file and says where the default is now", async () => {
       existsSync.mockImplementation(file => file === OLD_PATH);
       await executeAction();
-      expect(load).toHaveBeenCalledWith(OLD_PATH);
+      expect(load).toHaveBeenCalledWith(OLD_PATH, { optional: false });
       expect(log.info).toHaveBeenCalledWith(expect.stringContaining(NEW_PATH));
       expect(log.warn).not.toHaveBeenCalled();
     });
@@ -198,12 +198,30 @@ describe("PR assignment", () => {
       expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     });
 
-    test("an invalid .qubership file does not fall back to a valid old one", async () => {
+    test("an invalid .qubership file falls back to a valid old one", async () => {
       existsSync.mockImplementation(file => file === NEW_PATH || file === OLD_PATH);
+      load.mockImplementation(file => (file === OLD_PATH ? { assignees: ["bob"] } : undefined));
+      await executeAction();
+      expect(load).toHaveBeenNthCalledWith(1, NEW_PATH, { optional: true });
+      expect(load).toHaveBeenNthCalledWith(2, OLD_PATH, { optional: false });
+      expect(addAssignees).toHaveBeenCalledWith(42, ["bob"]);
+    });
+
+    test("an invalid .qubership file alone falls back to CODEOWNERS", async () => {
+      existsSync.mockImplementation(file => file === NEW_PATH || file.endsWith(codeowners));
+      readFileSync.mockReturnValue("* @alice");
       load.mockReturnValue(undefined);
       await executeAction();
-      expect(load).toHaveBeenCalledTimes(1);
-      expect(load).toHaveBeenCalledWith(NEW_PATH);
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+      expect(log.info).toHaveBeenCalledWith("ℹ️ No usable configuration file found, using CODEOWNERS.");
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("an invalid old file still stops the action", async () => {
+      existsSync.mockImplementation(file => file === OLD_PATH || file.endsWith(codeowners));
+      load.mockReturnValue(undefined);
+      await executeAction();
+      expect(load).toHaveBeenCalledWith(OLD_PATH, { optional: false });
       expect(addAssignees).not.toHaveBeenCalled();
     });
 
@@ -212,7 +230,7 @@ describe("PR assignment", () => {
       existsSync.mockReturnValue(true);
       await executeAction();
       expect(load).toHaveBeenCalledTimes(1);
-      expect(load).toHaveBeenCalledWith(explicit);
+      expect(load).toHaveBeenCalledWith(explicit, { optional: false });
     });
 
     test("a missing explicit path does not try the default files: warns and fails without CODEOWNERS", async () => {
@@ -236,7 +254,7 @@ describe("PR assignment", () => {
       inputs["configuration-path"] = "custom.yml";
       existsSync.mockImplementation(file => file === "custom.yml");
       await executeAction();
-      expect(load).toHaveBeenCalledWith("custom.yml");
+      expect(load).toHaveBeenCalledWith("custom.yml", { optional: false });
       expect(log.warn).not.toHaveBeenCalled();
     });
   });
