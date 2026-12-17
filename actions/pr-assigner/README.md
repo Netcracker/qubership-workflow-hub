@@ -197,6 +197,24 @@ env:
 
 For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assignment may fail if the token lacks write permissions. The action does not automatically skip fork pull requests. Skip such pull requests in the workflow if you do not want the possible error.
 
+## Job Summary
+
+The action writes a job summary to the run page (a table), once it has got as far as reading the candidates, and a short one when the pull request already has an assignee:
+
+| Row        | Content                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------- |
+| Mode       | `assignment` or `dry run`                                                                                           |
+| Source     | The `assignees` input, the configuration file or CODEOWNERS, with the path                                          |
+| Candidates | The logins left after the filtering                                                                                 |
+| Skipped    | Each skipped entry with the reason: a team, an e-mail address or a double quote                                     |
+| Excluded   | The author, when `self-assign` is false and the author was in the list                                              |
+| Result     | Who was assigned, who would be assigned (dry run), who is already assigned, or why nobody was assigned or it failed |
+
+- It is written always, there is no input for it, and it needs no extra permission. Without `GITHUB_STEP_SUMMARY` (a local run) nothing is written, and a failing write only logs a warning.
+- It is not written when an input is invalid or the event has no pull request: the error in the log is enough.
+- The values come from files and inputs, so they are escaped as text, long entries are cut and a long list ends with `and N more`.
+- The log lines are the same as before.
+
 ## Outputs
 
 - This action does not expose outputs.

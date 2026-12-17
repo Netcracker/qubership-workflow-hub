@@ -4853,8 +4853,8 @@ var require_util2 = __commonJS({
       }
       return values;
     }
-    function getDecodeSplit(name, list) {
-      const value = list.get(name, true);
+    function getDecodeSplit(name, list2) {
+      const value = list2.get(name, true);
       if (value === null) {
         return null;
       }
@@ -12301,9 +12301,9 @@ var require_headers = __commonJS({
       // https://fetch.spec.whatwg.org/#dom-headers-getsetcookie
       getSetCookie() {
         webidl.brandCheck(this, _Headers);
-        const list = this.#headersList.cookies;
-        if (list) {
-          return [...list];
+        const list2 = this.#headersList.cookies;
+        if (list2) {
+          return [...list2];
         }
         return [];
       }
@@ -12343,8 +12343,8 @@ var require_headers = __commonJS({
       static getHeadersList(o) {
         return o.#headersList;
       }
-      static setHeadersList(o, list) {
-        o.#headersList = list;
+      static setHeadersList(o, list2) {
+        o.#headersList = list2;
       }
     };
     var { getHeadersGuard, setHeadersGuard, getHeadersList, setHeadersList } = Headers2;
@@ -13312,13 +13312,13 @@ var require_request2 = __commonJS({
         if (this.signal.aborted) {
           ac.abort(this.signal.reason);
         } else {
-          let list = dependentControllerMap.get(this.signal);
-          if (list === void 0) {
-            list = /* @__PURE__ */ new Set();
-            dependentControllerMap.set(this.signal, list);
+          let list2 = dependentControllerMap.get(this.signal);
+          if (list2 === void 0) {
+            list2 = /* @__PURE__ */ new Set();
+            dependentControllerMap.set(this.signal, list2);
           }
           const acRef = new WeakRef(ac);
-          list.add(acRef);
+          list2.add(acRef);
           util.addAbortListener(
             ac.signal,
             buildAbort(acRef)
@@ -27293,6 +27293,7 @@ var Summary = class {
   }
 };
 var _summary = new Summary();
+var summary = _summary;
 
 // node_modules/@actions/core/lib/platform.js
 var import_os2 = __toESM(require("os"), 1);
@@ -34316,6 +34317,40 @@ function readCandidates({ assigneesInput, inputPath }) {
   return config.found ? config.source : fromCodeowners(inputPath, config.ignored);
 }
 
+// src/summary.js
+var import_node_process2 = __toESM(require("node:process"), 1);
+var MAX_ENTRIES = 20;
+var MAX_TEXT = 200;
+function escapeCell(value) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  const cut = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\u2026` : text;
+  return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function list(items) {
+  if (items.length === 0) return "none";
+  const shown = items.slice(0, MAX_ENTRIES).map(escapeCell).join(", ");
+  return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
+}
+async function writeSummary(report) {
+  if (!import_node_process2.default.env.GITHUB_STEP_SUMMARY) return;
+  try {
+    const rows = [
+      ["Mode", report.dryRun ? "dry run" : "assignment"],
+      ["Source", report.source ? escapeCell(report.source.label) : "not read"],
+      ["Candidates", list(report.candidates)],
+      ["Skipped", list(report.skipped)],
+      ["Excluded", report.excluded ? "the author (self-assign is off)" : "none"],
+      ["Result", escapeCell(report.result)]
+    ];
+    await summary.addHeading("PR Assigner", 2).addTable([
+      [{ data: "Item", header: true }, { data: "Content", header: true }],
+      ...rows.map(([item, content]) => [item, content])
+    ]).write();
+  } catch (error2) {
+    action_logger_default.warn(`\u26A0\uFE0F Could not write the job summary: ${error2.message}`);
+  }
+}
+
 // src/command.js
 var import_node_child_process = require("node:child_process");
 function toPrNumber(value) {
@@ -34387,6 +34422,11 @@ async function run() {
   if (dryRun === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "dry-run" must be "true" or "false".`);
   }
+  const report = { dryRun, source: null, candidates: [], skipped: [], excluded: false, result: "" };
+  const finish = async (result) => {
+    report.result = result;
+    await writeSummary(report);
+  };
   const ghCommand = new command_default();
   let currentAssignees;
   try {
@@ -34395,23 +34435,28 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
   }
   if (currentAssignees && currentAssignees.length > 0) {
+    await finish(`already assigned: ${currentAssignees}`);
     return action_logger_default.success(`\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
   }
   const source = readCandidates({ assigneesInput, inputPath });
   if (!source) return;
+  report.source = source;
   let assignees = source.entries;
   count = inputCount ?? source.count ?? count;
   action_logger_default.dim(`Count for shuffle: ${count}`);
   action_logger_default.dim(`Assignees: ${assignees}`);
   action_logger_default.dim(`Source used: ${source.label}`);
-  const skipped = [];
+  const skipped = report.skipped;
   assignees = assignees.filter((entry) => {
     const text = String(entry ?? "");
     if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
     return !text.includes('"');
   });
   assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
-  if (assignees.length === 0 && skipped.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees found in the ${source.name}.`);
+  if (assignees.length === 0 && skipped.length === 0) {
+    await finish("failed: no assignees in the source");
+    return action_logger_default.fail(`\u2757\uFE0F No assignees found in the ${source.name}.`);
+  }
   assignees = assignees.filter((user) => {
     const reason = skipReason(user);
     if (reason) skipped.push(`${user} (${reason})`);
@@ -34420,7 +34465,10 @@ async function run() {
   if (skipped.length > 0) {
     action_logger_default.warn(`\u26A0\uFE0F Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
   }
-  if (assignees.length === 0) return action_logger_default.fail(`\u2757\uFE0F No assignees left in the ${source.name}: every entry was skipped.`);
+  if (assignees.length === 0) {
+    await finish("failed: every entry was skipped");
+    return action_logger_default.fail(`\u2757\uFE0F No assignees left in the ${source.name}: every entry was skipped.`);
+  }
   const seen = /* @__PURE__ */ new Set();
   assignees = assignees.filter((user) => {
     const key = user.toLowerCase();
@@ -34428,6 +34476,7 @@ async function run() {
     seen.add(key);
     return true;
   });
+  report.candidates = [...assignees];
   const author = pullRequest.user.login;
   action_logger_default.dim(`Pull request author: ${author}`);
   const authorLogin = author.toLowerCase();
@@ -34439,8 +34488,10 @@ async function run() {
   } else {
     if (!selfAssign && authorAssignee.length > 0) {
       assignees = assignees.filter((user) => !isAuthor(user));
+      report.excluded = true;
       action_logger_default.dim(`self-assign is off, the author is excluded: ${assignees}`);
       if (assignees.length === 0) {
+        await finish("nobody: the author is the only candidate and self-assign is off");
         return action_logger_default.info(`\u2139\uFE0F The author is the only candidate and self-assign is off, nobody is assigned.`);
       }
     }
@@ -34456,11 +34507,14 @@ async function run() {
   try {
     action_logger_default.dim(`Final assignees to assign: ${assignees}`);
     if (dryRun) {
+      await finish(`would assign ${assignees.join(", ")}`);
       return action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
     }
     ghCommand.addAssigneesCommand(pullRequest.number, assignees);
+    await finish(`assigned ${assignees.join(", ")}`);
     action_logger_default.success(`\u2714\uFE0F Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
   } catch (error2) {
+    await finish("failed to assign, see the log");
     action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
   }
 }

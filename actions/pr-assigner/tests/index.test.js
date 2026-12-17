@@ -11,7 +11,9 @@ const log = { info: jest.fn(), warn: jest.fn(), dim: jest.fn(), fail: jest.fn(),
 const context = { payload: {} };
 let inputs;
 
+const writeSummary = jest.fn();
 jest.unstable_mockModule("@actions/core", () => ({ getInput }));
+jest.unstable_mockModule("../src/summary.js", () => ({ writeSummary }));
 jest.unstable_mockModule("@actions/github", () => ({ context }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({ default: log }));
 jest.unstable_mockModule("node:fs", () => ({ default: { existsSync, readFileSync } }));
@@ -387,6 +389,91 @@ describe("PR assignment", () => {
       expect(load).not.toHaveBeenCalled();
       expect(getAssignees).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("job summary", () => {
+    const report = () => writeSummary.mock.calls.at(-1)[0];
+
+    test("an assignment: source, candidates and the assigned users", async () => {
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(writeSummary).toHaveBeenCalledTimes(1);
+      expect(report()).toMatchObject({
+        dryRun: false,
+        source: { label: expect.stringContaining("pr-assigner-config.yml") },
+        candidates: ["alice"],
+        skipped: [],
+        excluded: false,
+        result: "assigned alice",
+      });
+    });
+
+    test("a dry run says what would be assigned", async () => {
+      inputs["dry-run"] = "true";
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(report()).toMatchObject({ dryRun: true, result: "would assign alice" });
+    });
+
+    test("skipped entries come with their reasons", async () => {
+      load.mockReturnValue({ assignees: ["alice", "org/team", "a@b.c", '"x"'] });
+      await executeAction();
+      expect(report().skipped).toEqual(expect.arrayContaining([
+        expect.stringContaining("org/team (a team"),
+        expect.stringContaining("a@b.c (an e-mail"),
+        expect.stringContaining("double quote"),
+      ]));
+      expect(report().candidates).toEqual(["alice"]);
+    });
+
+    test("the excluded author is shown", async () => {
+      load.mockReturnValue({ assignees: ["alice", "author"] });
+      await executeAction();
+      expect(report()).toMatchObject({ excluded: true, candidates: ["alice", "author"], result: "assigned alice" });
+    });
+
+    test("an existing assignee gives a short summary without a source", async () => {
+      getAssignees.mockReturnValue("bob");
+      await executeAction();
+      expect(report()).toMatchObject({ source: null, candidates: [], result: "already assigned: bob" });
+    });
+
+    test("the author as the only candidate", async () => {
+      load.mockReturnValue({ assignees: ["Author"] });
+      await executeAction();
+      expect(report().result).toContain("the author is the only candidate");
+      expect(report().excluded).toBe(true);
+    });
+
+    test.each([
+      ["no assignees in the source", { assignees: ["", " "] }, "failed: no assignees in the source"],
+      ["every entry skipped", { assignees: ["org/team"] }, "failed: every entry was skipped"],
+    ])("%s", async (_name, config, result) => {
+      load.mockReturnValue(config);
+      await executeAction();
+      expect(report().result).toBe(result);
+    });
+
+    test("a failing assignment", async () => {
+      addAssignees.mockImplementation(() => { throw new Error("denied"); });
+      await executeAction();
+      expect(report().result).toBe("failed to assign, see the log");
+    });
+
+    test.each([
+      ["invalid shuffle", { shuffle: "abc" }],
+      ["the conflict of inputs", { assignees: "a", "configuration-path": "c.yml" }],
+    ])("is not written for %s", async (_name, extra) => {
+      Object.assign(inputs, extra);
+      await executeAction();
+      expect(writeSummary).not.toHaveBeenCalled();
+    });
+
+    test("is not written without a pull request", async () => {
+      context.payload = {};
+      await executeAction();
+      expect(writeSummary).not.toHaveBeenCalled();
     });
   });
 

@@ -87,6 +87,8 @@ count: 2
 | `configuration-path` | Path to config file. Default: `.qubership/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Only `true` or `false` are accepted, anything else fails the action. With `false` the author is never assigned (if they are the only candidate, nobody is). Default: `false` |
 
+From the release after v3.1.0 the action also writes a job summary on the run page: the source, the candidates, the skipped entries with reasons and the result. No input or permission is needed.
+
 ### Pipeline
 
 ```text
