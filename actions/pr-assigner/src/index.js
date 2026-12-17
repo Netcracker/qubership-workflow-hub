@@ -57,6 +57,18 @@ async function run() {
     }
     const selfAssign = selfAssignInput === "true";
 
+    // A pull request that already has an assignee needs nothing: no source is read and nothing is drawn.
+    const ghCommand = new GhCommand();
+    let currentAssignees;
+    try {
+        currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
+    } catch (error) {
+        return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
+    }
+    if (currentAssignees && currentAssignees.length > 0) {
+        return log.success(`✔️ PR already has assignees: ${currentAssignees}`);
+    }
+
     const source = readCandidates({ assigneesInput, inputPath });
     if (!source) return;
     let assignees = source.entries;
@@ -132,14 +144,6 @@ async function run() {
     }
 
     try {
-        const ghCommand = new GhCommand();
-        const currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
-
-        if (currentAssignees && currentAssignees.length > 0) {
-            log.success(`✔️ PR already has assignees: ${currentAssignees}`);
-            return;
-        }
-
         log.dim(`Final assignees to assign: ${assignees}`);
         ghCommand.addAssigneesCommand(pullRequest.number, assignees);
 

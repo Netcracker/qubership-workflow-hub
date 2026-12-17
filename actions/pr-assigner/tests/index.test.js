@@ -486,7 +486,7 @@ describe("PR assignment", () => {
       load.mockReturnValue({ assignees: ["Author"] });
       await executeAction();
       expect(addAssignees).not.toHaveBeenCalled();
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getAssignees).toHaveBeenCalledTimes(1);
       expect(log.fail).not.toHaveBeenCalled();
       expect(log.info).toHaveBeenCalledWith(expect.stringContaining("nobody is assigned"));
     });
@@ -745,14 +745,78 @@ describe("PR assignment", () => {
     load.mockReturnValue(undefined);
     await executeAction();
     expect(readFileSync).not.toHaveBeenCalled();
-    expect(getAssignees).not.toHaveBeenCalled();
+    expect(getAssignees).toHaveBeenCalledTimes(1);
     expect(addAssignees).not.toHaveBeenCalled();
   });
 
   test("stops when configuration validation fails", async () => {
     load.mockReturnValue(undefined);
     await executeAction();
-    expect(getAssignees).not.toHaveBeenCalled();
+    expect(getAssignees).toHaveBeenCalledTimes(1);
     expect(addAssignees).not.toHaveBeenCalled();
+  });
+
+  describe("a pull request that already has an assignee", () => {
+    beforeEach(() => {
+      getAssignees.mockReturnValue("bob");
+      jest.spyOn(Math, "random");
+    });
+
+    test("succeeds without reading any source, drawing or assigning", async () => {
+      existsSync.mockReturnValue(true);
+      await executeAction();
+      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(getAssignees).toHaveBeenCalledWith(42);
+      expect(existsSync).not.toHaveBeenCalled();
+      expect(readFileSync).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(Math.random).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("bob"));
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ["an unusable assignees input", "org/team,,,"],
+      ["a list of only separators", ",,,"],
+    ])("does not check %s", async (_name, value) => {
+      inputs.assignees = value;
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(log.fail).not.toHaveBeenCalled();
+      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("bob"));
+    });
+
+    test("does not notice a missing source", async () => {
+      existsSync.mockReturnValue(false);
+      await executeAction();
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ["the conflict of inputs", { assignees: "alice", "configuration-path": "c.yml" }, "cannot be used together"],
+      ["an invalid shuffle", { shuffle: "abc" }, "shuffle"],
+      ["an invalid self-assign", { "self-assign": "maybe" }, "self-assign"],
+    ])("still fails on %s, before gh is called", async (_name, extra, text) => {
+      Object.assign(inputs, extra);
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining(text));
+      expect(getAssignees).not.toHaveBeenCalled();
+    });
+  });
+
+  test("a failing gh pr view fails the step with a message and assigns nobody", async () => {
+    getAssignees.mockImplementation(() => { throw new Error("Bad credentials"); });
+    await executeAction();
+    expect(log.fail).toHaveBeenCalledTimes(1);
+    expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Bad credentials"));
+    expect(load).not.toHaveBeenCalled();
+    expect(addAssignees).not.toHaveBeenCalled();
+  });
+
+  test("without an assignee the source is read and gh pr view is called once", async () => {
+    await executeAction();
+    expect(getAssignees).toHaveBeenCalledTimes(1);
+    expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
   });
 });

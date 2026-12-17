@@ -88,7 +88,7 @@ count: 2
 
 ```text
 pull_request → pr-assigner
-               reads the input, else config or CODEOWNERS, assigns users
+               skips a PR that already has an assignee, else reads the input, config or CODEOWNERS and assigns users
 ```
 
 Action ref (from Pin table):

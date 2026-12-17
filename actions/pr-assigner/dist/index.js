@@ -34378,6 +34378,16 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
   }
   const selfAssign = selfAssignInput === "true";
+  const ghCommand = new command_default();
+  let currentAssignees;
+  try {
+    currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
+  } catch (error2) {
+    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
+  }
+  if (currentAssignees && currentAssignees.length > 0) {
+    return action_logger_default.success(`\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
+  }
   const source = readCandidates({ assigneesInput, inputPath });
   if (!source) return;
   let assignees = source.entries;
@@ -34435,12 +34445,6 @@ async function run() {
     assignees = assignees.slice(0, count);
   }
   try {
-    const ghCommand = new command_default();
-    const currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
-    if (currentAssignees && currentAssignees.length > 0) {
-      action_logger_default.success(`\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
-      return;
-    }
     action_logger_default.dim(`Final assignees to assign: ${assignees}`);
     ghCommand.addAssigneesCommand(pullRequest.number, assignees);
     action_logger_default.success(`\u2714\uFE0F Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
