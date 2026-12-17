@@ -69,7 +69,7 @@ async function run() {
         return log.fail(`❗️ Input "dry-run" must be "true" or "false".`);
     }
 
-    const report = { dryRun, source: null, candidates: [], skipped: [], excluded: false, result: "" };
+    const report = { dryRun, source: null, candidates: [], skipped: [], excluded: "", short: false, result: "" };
     const finish = async result => {
         report.result = result;
         await writeSummary(report);
@@ -84,12 +84,16 @@ async function run() {
         return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
     }
     if (currentAssignees && currentAssignees.length > 0) {
+        report.short = true;
         await finish(`already assigned: ${currentAssignees}`);
         return log.success(`✔️ PR already has assignees: ${currentAssignees}`);
     }
 
     const source = readCandidates({ assigneesInput, inputPath });
-    if (!source) return;
+    if (!source) {
+        await finish("failed: no usable source, see the log");
+        return;
+    }
     report.source = source;
     let assignees = source.entries;
     count = inputCount ?? source.count ?? count;
@@ -138,8 +142,6 @@ async function run() {
         return true;
     });
 
-    report.candidates = [...assignees];
-
     const author = pullRequest.user.login;
     log.dim(`Pull request author: ${author}`);
 
@@ -149,18 +151,21 @@ async function run() {
 
     if (selfAssign && authorAssignee.length > 0) {
         assignees = authorAssignee;
+        report.candidates = [...assignees];
         log.dim(`The author is in the list, assigning to self: ${assignees}`);
     }
     else {
         if (!selfAssign && authorAssignee.length > 0) {
             assignees = assignees.filter(user => !isAuthor(user));
-            report.excluded = true;
+            report.excluded = author;
             log.dim(`self-assign is off, the author is excluded: ${assignees}`);
             if (assignees.length === 0) {
                 await finish("nobody: the author is the only candidate and self-assign is off");
                 return log.info(`ℹ️ The author is the only candidate and self-assign is off, nobody is assigned.`);
             }
         }
+
+        report.candidates = [...assignees];
 
         if (count > assignees.length) {
             log.warn(`⚠️ Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`);

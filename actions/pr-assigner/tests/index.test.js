@@ -401,10 +401,10 @@ describe("PR assignment", () => {
       expect(writeSummary).toHaveBeenCalledTimes(1);
       expect(report()).toMatchObject({
         dryRun: false,
-        source: { label: expect.stringContaining("pr-assigner-config.yml") },
+        source: { name: "configuration file", path: expect.stringContaining("pr-assigner-config.yml") },
         candidates: ["alice"],
         skipped: [],
-        excluded: false,
+        excluded: "",
         result: "assigned alice",
       });
     });
@@ -430,20 +430,20 @@ describe("PR assignment", () => {
     test("the excluded author is shown", async () => {
       load.mockReturnValue({ assignees: ["alice", "author"] });
       await executeAction();
-      expect(report()).toMatchObject({ excluded: true, candidates: ["alice", "author"], result: "assigned alice" });
+      expect(report()).toMatchObject({ excluded: "author", candidates: ["alice"], result: "assigned alice" });
     });
 
     test("an existing assignee gives a short summary without a source", async () => {
       getAssignees.mockReturnValue("bob");
       await executeAction();
-      expect(report()).toMatchObject({ source: null, candidates: [], result: "already assigned: bob" });
+      expect(report()).toMatchObject({ short: true, source: null, candidates: [], result: "already assigned: bob" });
     });
 
     test("the author as the only candidate", async () => {
       load.mockReturnValue({ assignees: ["Author"] });
       await executeAction();
       expect(report().result).toContain("the author is the only candidate");
-      expect(report().excluded).toBe(true);
+      expect(report().excluded).toBe("author");
     });
 
     test.each([
@@ -453,6 +453,19 @@ describe("PR assignment", () => {
       load.mockReturnValue(config);
       await executeAction();
       expect(report().result).toBe(result);
+    });
+
+    test("a missing CODEOWNERS still gives a summary", async () => {
+      existsSync.mockReturnValue(false);
+      await executeAction();
+      expect(report()).toMatchObject({ source: null, result: "failed: no usable source, see the log" });
+    });
+
+    test("the CODEOWNERS path is part of the source", async () => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue("* @alice");
+      await executeAction();
+      expect(report().source).toMatchObject({ name: "CODEOWNERS file", path: expect.stringContaining("CODEOWNERS") });
     });
 
     test("a failing assignment", async () => {

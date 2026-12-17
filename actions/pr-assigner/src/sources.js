@@ -66,6 +66,7 @@ function fromConfiguration(inputPath) {
             source: {
                 name: "configuration file",
                 label: `configuration file: ${file}`,
+                path: file,
                 entries: config.assignees ?? [],
                 count: config.count,
                 ghValues: true,
@@ -90,6 +91,7 @@ function fromCodeowners(inputPath, ignored) {
     return {
         name: "CODEOWNERS file",
         label: "CODEOWNERS file",
+        path: filePath,
         entries: getUsersFromCodeowners(filePath),
         ghValues: false,
     };

@@ -199,15 +199,15 @@ For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assign
 
 ## Job Summary
 
-The action writes a job summary to the run page (a table), once it has got as far as reading the candidates, and a short one when the pull request already has an assignee:
+The action writes a job summary to the run page (a table), once it has got as far as reading the candidates, and a short one (only the mode and the result) when the pull request already has an assignee. It is also written when no source can be used:
 
 | Row        | Content                                                                                                             |
 | ---------- | ------------------------------------------------------------------------------------------------------------------- |
 | Mode       | `assignment` or `dry run`                                                                                           |
 | Source     | The `assignees` input, the configuration file or CODEOWNERS, with the path                                          |
-| Candidates | The logins left after the filtering                                                                                 |
+| Candidates | The pool the draw is made from: the logins left after the filtering and the `self-assign` handling                  |
 | Skipped    | Each skipped entry with the reason: a team, an e-mail address or a double quote                                     |
-| Excluded   | The author, when `self-assign` is false and the author was in the list                                              |
+| Excluded   | The login of the author, when `self-assign` is false and the author was in the list                                 |
 | Result     | Who was assigned, who would be assigned (dry run), who is already assigned, or why nobody was assigned or it failed |
 
 - It is written always, there is no input for it, and it needs no extra permission. Without `GITHUB_STEP_SUMMARY` (a local run) nothing is written, and a failing write only logs a warning.

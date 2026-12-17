@@ -34276,6 +34276,7 @@ function fromConfiguration(inputPath) {
       source: {
         name: "configuration file",
         label: `configuration file: ${file}`,
+        path: file,
         entries: config.assignees ?? [],
         count: config.count,
         ghValues: true
@@ -34299,6 +34300,7 @@ function fromCodeowners(inputPath, ignored) {
   return {
     name: "CODEOWNERS file",
     label: "CODEOWNERS file",
+    path: filePath,
     entries: getUsersFromCodeowners(filePath),
     ghValues: false
   };
@@ -34321,26 +34323,30 @@ function readCandidates({ assigneesInput, inputPath }) {
 var import_node_process2 = __toESM(require("node:process"), 1);
 var MAX_ENTRIES = 20;
 var MAX_TEXT = 200;
-function escapeCell(value) {
+var MAX_RESULT = 1e3;
+function escapeCell(value, limit = MAX_TEXT) {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
-  const cut = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}\u2026` : text;
+  const cut = text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
   return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function list(items) {
   if (items.length === 0) return "none";
-  const shown = items.slice(0, MAX_ENTRIES).map(escapeCell).join(", ");
+  const shown = items.slice(0, MAX_ENTRIES).map((item) => escapeCell(item)).join(", ");
   return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
 }
 async function writeSummary(report) {
   if (!import_node_process2.default.env.GITHUB_STEP_SUMMARY) return;
   try {
-    const rows = [
+    const rows = report.short ? [
       ["Mode", report.dryRun ? "dry run" : "assignment"],
-      ["Source", report.source ? escapeCell(report.source.label) : "not read"],
+      ["Result", escapeCell(report.result, MAX_RESULT)]
+    ] : [
+      ["Mode", report.dryRun ? "dry run" : "assignment"],
+      ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
       ["Candidates", list(report.candidates)],
       ["Skipped", list(report.skipped)],
-      ["Excluded", report.excluded ? "the author (self-assign is off)" : "none"],
-      ["Result", escapeCell(report.result)]
+      ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
+      ["Result", escapeCell(report.result, MAX_RESULT)]
     ];
     await summary.addHeading("PR Assigner", 2).addTable([
       [{ data: "Item", header: true }, { data: "Content", header: true }],
@@ -34422,7 +34428,7 @@ async function run() {
   if (dryRun === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "dry-run" must be "true" or "false".`);
   }
-  const report = { dryRun, source: null, candidates: [], skipped: [], excluded: false, result: "" };
+  const report = { dryRun, source: null, candidates: [], skipped: [], excluded: "", short: false, result: "" };
   const finish = async (result) => {
     report.result = result;
     await writeSummary(report);
@@ -34435,11 +34441,15 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
   }
   if (currentAssignees && currentAssignees.length > 0) {
+    report.short = true;
     await finish(`already assigned: ${currentAssignees}`);
     return action_logger_default.success(`\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
   }
   const source = readCandidates({ assigneesInput, inputPath });
-  if (!source) return;
+  if (!source) {
+    await finish("failed: no usable source, see the log");
+    return;
+  }
   report.source = source;
   let assignees = source.entries;
   count = inputCount ?? source.count ?? count;
@@ -34476,7 +34486,6 @@ async function run() {
     seen.add(key);
     return true;
   });
-  report.candidates = [...assignees];
   const author = pullRequest.user.login;
   action_logger_default.dim(`Pull request author: ${author}`);
   const authorLogin = author.toLowerCase();
@@ -34484,17 +34493,19 @@ async function run() {
   const authorAssignee = assignees.filter(isAuthor);
   if (selfAssign && authorAssignee.length > 0) {
     assignees = authorAssignee;
+    report.candidates = [...assignees];
     action_logger_default.dim(`The author is in the list, assigning to self: ${assignees}`);
   } else {
     if (!selfAssign && authorAssignee.length > 0) {
       assignees = assignees.filter((user) => !isAuthor(user));
-      report.excluded = true;
+      report.excluded = author;
       action_logger_default.dim(`self-assign is off, the author is excluded: ${assignees}`);
       if (assignees.length === 0) {
         await finish("nobody: the author is the only candidate and self-assign is off");
         return action_logger_default.info(`\u2139\uFE0F The author is the only candidate and self-assign is off, nobody is assigned.`);
       }
     }
+    report.candidates = [...assignees];
     if (count > assignees.length) {
       action_logger_default.warn(`\u26A0\uFE0F Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`);
       count = assignees.length;

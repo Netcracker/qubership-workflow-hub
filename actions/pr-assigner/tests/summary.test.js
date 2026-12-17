@@ -1,3 +1,4 @@
+import process from "node:process";
 import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const tables = [];
@@ -16,10 +17,11 @@ const { writeSummary, escapeCell } = await import("../src/summary.js");
 
 const base = {
   dryRun: false,
-  source: { label: "configuration file: .qubership/pr-assigner-config.yml" },
+  source: { name: "configuration file", path: ".qubership/pr-assigner-config.yml" },
   candidates: ["alice", "bob"],
   skipped: ["org/team (a team, not a user)"],
-  excluded: true,
+  excluded: "nookyo",
+  short: false,
   result: "assigned alice",
 };
 const rowOf = (item, table = tables.at(-1)) => table.slice(1).find(row => row[0] === item)[1];
@@ -41,18 +43,29 @@ describe("writeSummary", () => {
     expect(rowOf("Source")).toContain(".qubership/pr-assigner-config.yml");
     expect(rowOf("Candidates")).toBe("alice, bob");
     expect(rowOf("Skipped")).toBe("org/team (a team, not a user)");
-    expect(rowOf("Excluded")).toContain("author");
+    expect(rowOf("Excluded")).toBe("nookyo (PR author, self-assign is off)");
     expect(rowOf("Result")).toBe("assigned alice");
     expect(write).toHaveBeenCalledTimes(1);
   });
 
   test("a dry run, an empty source and nothing excluded", async () => {
-    await writeSummary({ ...base, dryRun: true, source: null, candidates: [], skipped: [], excluded: false, result: "already assigned: bob" });
+    await writeSummary({ ...base, dryRun: true, source: null, candidates: [], skipped: [], excluded: "", result: "already assigned: bob" });
     expect(rowOf("Mode")).toBe("dry run");
     expect(rowOf("Source")).toBe("not read");
     expect(rowOf("Candidates")).toBe("none");
     expect(rowOf("Skipped")).toBe("none");
     expect(rowOf("Excluded")).toBe("none");
+  });
+
+  test("the short form for an assigned pull request has only the mode and the result", async () => {
+    await writeSummary({ ...base, short: true, result: "already assigned: bob" });
+    expect(tables.at(-1).slice(1).map(row => row[0])).toEqual(["Mode", "Result"]);
+  });
+
+  test("a long result keeps every assigned login", async () => {
+    const logins = Array.from({ length: 10 }, (_, i) => `${"u".repeat(36)}${String(i).padStart(3, "0")}`);
+    await writeSummary({ ...base, result: `assigned ${logins.join(", ")}` });
+    for (const login of logins) expect(rowOf("Result")).toContain(login);
   });
 
   test("does nothing without GITHUB_STEP_SUMMARY", async () => {

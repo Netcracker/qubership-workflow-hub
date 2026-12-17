@@ -4,17 +4,19 @@ import log from "@qubership/action-logger";
 
 const MAX_ENTRIES = 20;
 const MAX_TEXT = 200;
+// A result lists at most ten logins of 39 characters, so it is cut only as a safety net.
+const MAX_RESULT = 1000;
 
 // The values come from files and inputs: keep them as plain text in an HTML table cell.
-export function escapeCell(value) {
+export function escapeCell(value, limit = MAX_TEXT) {
     const text = String(value ?? "").replace(/\s+/g, " ").trim();
-    const cut = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text;
+    const cut = text.length > limit ? `${text.slice(0, limit)}…` : text;
     return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function list(items) {
     if (items.length === 0) return "none";
-    const shown = items.slice(0, MAX_ENTRIES).map(escapeCell).join(", ");
+    const shown = items.slice(0, MAX_ENTRIES).map(item => escapeCell(item)).join(", ");
     return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
 }
 
@@ -23,14 +25,19 @@ function list(items) {
 export async function writeSummary(report) {
     if (!process.env.GITHUB_STEP_SUMMARY) return;
     try {
-        const rows = [
-            ["Mode", report.dryRun ? "dry run" : "assignment"],
-            ["Source", report.source ? escapeCell(report.source.label) : "not read"],
-            ["Candidates", list(report.candidates)],
-            ["Skipped", list(report.skipped)],
-            ["Excluded", report.excluded ? "the author (self-assign is off)" : "none"],
-            ["Result", escapeCell(report.result)],
-        ];
+        const rows = report.short
+            ? [
+                ["Mode", report.dryRun ? "dry run" : "assignment"],
+                ["Result", escapeCell(report.result, MAX_RESULT)],
+            ]
+            : [
+                ["Mode", report.dryRun ? "dry run" : "assignment"],
+                ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
+                ["Candidates", list(report.candidates)],
+                ["Skipped", list(report.skipped)],
+                ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
+                ["Result", escapeCell(report.result, MAX_RESULT)],
+            ];
         await core.summary
             .addHeading("PR Assigner", 2)
             .addTable([
