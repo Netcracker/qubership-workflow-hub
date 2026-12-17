@@ -152,12 +152,30 @@ With `dry-run: true` the action goes through every step of a real run and does n
 - A dry run does not prove that the assignment works: GitHub can refuse a login that does not exist or cannot be assigned, and no request checks the users.
 - The draw is random, so a real run can pick other people from the same pool.
 
+A preview without a checkout, with the least rights. The input `dry-run` comes with the release after v3.1.0, so use its tag: an older release ignores it and really assigns.
+
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
-  with:
-    dry-run: "true"
-  env:
-    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+name: Preview PR assignment
+
+on:
+  pull_request:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+        with:
+          assignees: alice,bob,charlie
+          shuffle: 2
+          dry-run: "true"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
 ```
 
 ## Permissions

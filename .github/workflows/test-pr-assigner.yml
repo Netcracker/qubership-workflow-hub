@@ -161,7 +161,8 @@ jobs:
 
   test-dry-run:
     name: Dry run changes nothing
-    needs: [unit-tests, commit-bundle]
+    # After test-assign: both work with the assignees of the same pull request.
+    needs: [unit-tests, commit-bundle, test-assign]
     if: >-
       needs.commit-bundle.outputs.ready == 'true' &&
       (github.event_name == 'pull_request' &&

@@ -7,6 +7,8 @@ Trigger and runner are inferred per `workflow-patterns.md` â†’ *Trigger rules* â
 
 If the user names the people to assign in the request, use the `assignees` input (no file is needed or read, do not combine it with `configuration-path`). First check the version you pin: `assignees` works only in a release after v3.1.0, older ones ignore it. If the latest release is v3.1.0 or older, do not generate `assignees`: tell the user and use a configuration file or CODEOWNERS instead.
 
+The same goes for `dry-run`, and it is more dangerous: a release up to v3.1.0 ignores `dry-run: true` and really assigns people. Never generate a workflow with `dry-run` for such a release; tell the user that a preview is not available there. For a release that has it, grant only `pull-requests: read` (add `contents: read` only if a file is read).
+
 Otherwise, before asking, check the repository in this order, because the action uses the first source that exists:
 
 1. A configuration file. With `configuration-path` only that file is checked (if it is missing, CODEOWNERS is used); without it `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`. If a file exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
