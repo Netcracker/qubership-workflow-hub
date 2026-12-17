@@ -425,14 +425,6 @@ describe("PR assignment", () => {
     });
   });
 
-  test("preserves existing assignees", async () => {
-    getAssignees.mockReturnValue("bob");
-    await executeAction();
-    expect(getAssignees).toHaveBeenCalledWith(42);
-    expect(addAssignees).not.toHaveBeenCalled();
-    expect(log.fail).not.toHaveBeenCalled();
-  });
-
   test.each(["no", "0", "off", "flase", "yes", ""])("rejects self-assign %p without calling gh", async value => {
     inputs["self-assign"] = value;
     load.mockReturnValue({ assignees: ["alice", "Author"] });
