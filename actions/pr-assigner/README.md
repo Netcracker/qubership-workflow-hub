@@ -217,7 +217,45 @@ The action writes a job summary to the run page (a table), once it has got as fa
 
 ## Outputs
 
-- This action does not expose outputs.
+The outputs are set at every successful end of the action. When the step fails (invalid input, no usable source, a failing `gh` call), none of them is set.
+
+| Output      | Description                                                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `assignees` | The logins passed to `gh pr edit`, separated by commas without spaces, in the order of the draw. Empty when nobody was chosen. |
+| `source`    | Where the candidates came from: `input`, `configuration` or `codeowners`. Empty when no source was read.                       |
+| `assigned`  | `true` only when this run assigned somebody through `gh pr edit`, otherwise `false`.                                           |
+
+| Case                                                   | `assigned` | `assignees`     | `source`        |
+| ------------------------------------------------------ | ---------- | --------------- | --------------- |
+| Assigned                                               | `true`     | the logins      | the real source |
+| Dry run                                                | `false`    | the chosen ones | the real source |
+| The pull request already has an assignee               | `false`    | empty           | empty           |
+| The author is the only candidate, `self-assign: false` | `false`    | empty           | the real source |
+
+- `assignees` holds the values given to `gh`, so `@me` and `@copilot` stay as they are (for example `alice,@copilot`): the action does not learn the real login. A dry run follows the same rule.
+- Outputs are strings. Compare `assigned` as a string; a bare `if: steps.assign.outputs.assigned` is always true, because `"false"` is not empty. This matters after a dry run, which sets `assignees` and `assigned: false`.
+- The values come from files and inputs, so treat them as untrusted: pass them through `env:`, never straight into a `run:` script.
+
+```yaml
+- name: Assign pull request
+  id: assign
+  uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+  with:
+    assignees: alice,bob,charlie
+    shuffle: 2
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    GH_REPO: ${{ github.repository }}
+
+- name: Process assignment
+  if: steps.assign.outputs.assigned == 'true'
+  env:
+    ASSIGNEES: ${{ steps.assign.outputs.assignees }}
+    SOURCE: ${{ steps.assign.outputs.source }}
+  run: |
+    printf 'Assigned users: %s\n' "$ASSIGNEES"
+    printf 'Source: %s\n' "$SOURCE"
+```
 
 ## Additional Information
 

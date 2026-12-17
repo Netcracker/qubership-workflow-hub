@@ -89,6 +89,8 @@ count: 2
 
 From the release after v3.1.0 the action also writes a job summary on the run page: the source, the candidates, the skipped entries with reasons and the result. No input or permission is needed.
 
+From the same release the outputs `assignees` (comma-separated, `@me` and `@copilot` kept), `source` (`input`, `configuration` or `codeowners`) and `assigned` are set. Compare as a string, `steps.<id>.outputs.assigned == 'true'`, and pass the values through `env:`, never straight into a `run:` script.
+
 ### Pipeline
 
 ```text
