@@ -34352,6 +34352,12 @@ function parseCount(value) {
   const count = Number(text);
   return count >= 1 && count <= MAX_ASSIGNEES ? count : null;
 }
+function parseBoolean(value) {
+  const normalized = String(value).toLowerCase();
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  return null;
+}
 function shuffleArray(array) {
   for (let i = array.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -34373,11 +34379,14 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
   }
   let count = inputCount ?? 1;
-  const selfAssignInput = getInput("self-assign").toLowerCase();
-  if (selfAssignInput !== "true" && selfAssignInput !== "false") {
+  const selfAssign = parseBoolean(getInput("self-assign"));
+  if (selfAssign === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
   }
-  const selfAssign = selfAssignInput === "true";
+  const dryRun = parseBoolean(getInput("dry-run"));
+  if (dryRun === null) {
+    return action_logger_default.fail(`\u2757\uFE0F Input "dry-run" must be "true" or "false".`);
+  }
   const ghCommand = new command_default();
   let currentAssignees;
   try {
@@ -34446,6 +34455,9 @@ async function run() {
   }
   try {
     action_logger_default.dim(`Final assignees to assign: ${assignees}`);
+    if (dryRun) {
+      return action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+    }
     ghCommand.addAssigneesCommand(pullRequest.number, assignees);
     action_logger_default.success(`\u2714\uFE0F Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
   } catch (error2) {

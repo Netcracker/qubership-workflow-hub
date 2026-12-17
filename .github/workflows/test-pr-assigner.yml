@@ -139,6 +139,66 @@ jobs:
             exit 1
           fi
 
+  test-dry-run-read:
+    name: Read the PR with a read-only token, no checkout
+    needs: [unit-tests, commit-bundle]
+    if: >-
+      needs.commit-bundle.outputs.ready == 'true' &&
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Run gh pr view as a dry run does
+        run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          gh pr view "$PR_NUMBER" --json assignees --jq '.assignees | map(.login) | join(" ")'
+
+  test-dry-run:
+    name: Dry run changes nothing
+    # After test-assign: both work with the assignees of the same pull request.
+    needs: [unit-tests, commit-bundle, test-assign]
+    if: >-
+      needs.commit-bundle.outputs.ready == 'true' &&
+      (github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Remember the assignees
+        id: before
+        run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.assignees[].login] | sort' > "$RUNNER_TEMP/assignees-before.json"
+          echo "candidate=$(gh api "repos/$GITHUB_REPOSITORY/assignees?per_page=1" --jq '.[0].login')" >> "$GITHUB_OUTPUT"
+
+      - name: Run PR Assigner as a dry run
+        uses: $/actions/pr-assigner
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          assignees: ${{ steps.before.outputs.candidate }}
+          dry-run: "true"
+
+      - name: Verify that nothing changed
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '[.assignees[].login] | sort' > "$RUNNER_TEMP/assignees-after.json"
+          diff "$RUNNER_TEMP/assignees-before.json" "$RUNNER_TEMP/assignees-after.json"
+
   commit-bundle:
     name: Commit pr-assigner bundle
     needs: unit-tests
@@ -215,7 +275,7 @@ jobs:
   report:
     name: pr-assigner Report
     if: ${{ always() && !cancelled() }}
-    needs: [unit-tests, commit-bundle, test-assign]
+    needs: [unit-tests, commit-bundle, test-assign, test-dry-run-read, test-dry-run]
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write

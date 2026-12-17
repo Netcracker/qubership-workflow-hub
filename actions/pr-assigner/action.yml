@@ -14,6 +14,10 @@ inputs:
     description: "true: assign the PR author alone if they are in the list. false: never assign the author."
     default: "false"
     required: false
+  dry-run:
+    description: "true: only log who would be assigned, do not change the pull request. Reads the pull request, so it needs read access to it. false: assign."
+    default: "false"
+    required: false
 runs:
   using: "node24"
   main: "dist/index.js"
