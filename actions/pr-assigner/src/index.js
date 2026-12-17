@@ -1,6 +1,7 @@
 import * as core from "@actions/core";
 import * as github from "@actions/github";
 import { readCandidates } from "./sources.js";
+import { writeSummary } from "./summary.js";
 import GhCommand from "./command.js";
 import log from "@qubership/action-logger";
 
@@ -68,6 +69,12 @@ async function run() {
         return log.fail(`❗️ Input "dry-run" must be "true" or "false".`);
     }
 
+    const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
+    const finish = async result => {
+        report.result = result;
+        await writeSummary(report);
+    };
+
     // A pull request that already has an assignee needs nothing: no source is read and nothing is drawn.
     const ghCommand = new GhCommand();
     let currentAssignees;
@@ -77,11 +84,19 @@ async function run() {
         return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
     }
     if (currentAssignees && currentAssignees.length > 0) {
+        report.short = true;
+        await finish(`already assigned: ${currentAssignees}`);
         return log.success(`✔️ PR already has assignees: ${currentAssignees}`);
     }
 
-    const source = readCandidates({ assigneesInput, inputPath });
-    if (!source) return;
+    const tried = {};
+    const source = readCandidates({ assigneesInput, inputPath, tried });
+    if (!source) {
+        if (tried.name) report.source = tried;
+        await finish("failed to load the source, see the log");
+        return;
+    }
+    report.source = source;
     let assignees = source.entries;
     count = inputCount ?? source.count ?? count;
 
@@ -92,10 +107,13 @@ async function run() {
 
     // One entry must be one login: gh reads a comma-separated value as several users.
     // An entry with a double quote is dropped whole: gh reads the value as CSV, so the quotes change how it is split.
-    const skipped = [];
+    const skipped = report.skipped;
     assignees = assignees.filter(entry => {
         const text = String(entry ?? "");
-        if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
+        if (text.includes('"')) {
+            skipped.push(`${text} (contains a double quote)`);
+            report.skippedEntries.push({ value: text, reason: "contains a double quote" });
+        }
         return !text.includes('"');
     });
     assignees = assignees
@@ -103,18 +121,27 @@ async function run() {
         // The leading @ is removed once, after splitting. The configuration file and the input may use the gh values @me and @copilot, CODEOWNERS may not.
         .map(user => (source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")))
         .filter(user => user !== "");
-    if (assignees.length === 0 && skipped.length === 0) return log.fail(`❗️ No assignees found in the ${source.name}.`);
+    if (assignees.length === 0 && skipped.length === 0) {
+        await finish("failed: no assignees in the source");
+        return log.fail(`❗️ No assignees found in the ${source.name}.`);
+    }
 
     // Teams and e-mail addresses cannot be assigned: skip them.
     assignees = assignees.filter(user => {
         const reason = skipReason(user);
-        if (reason) skipped.push(`${user} (${reason})`);
+        if (reason) {
+            skipped.push(`${user} (${reason})`);
+            report.skippedEntries.push({ value: user, reason });
+        }
         return reason === null;
     });
     if (skipped.length > 0) {
         log.warn(`⚠️ Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
     }
-    if (assignees.length === 0) return log.fail(`❗️ No assignees left in the ${source.name}: every entry was skipped.`);
+    if (assignees.length === 0) {
+        await finish("failed: every entry was skipped");
+        return log.fail(`❗️ No assignees left in the ${source.name}: every entry was skipped.`);
+    }
     const seen = new Set();
     assignees = assignees.filter(user => {
         const key = user.toLowerCase();
@@ -132,16 +159,21 @@ async function run() {
 
     if (selfAssign && authorAssignee.length > 0) {
         assignees = authorAssignee;
+        report.candidates = [...assignees];
         log.dim(`The author is in the list, assigning to self: ${assignees}`);
     }
     else {
         if (!selfAssign && authorAssignee.length > 0) {
             assignees = assignees.filter(user => !isAuthor(user));
+            report.excluded = author;
             log.dim(`self-assign is off, the author is excluded: ${assignees}`);
             if (assignees.length === 0) {
+                await finish("nobody: the author is the only candidate and self-assign is off");
                 return log.info(`ℹ️ The author is the only candidate and self-assign is off, nobody is assigned.`);
             }
         }
+
+        report.candidates = [...assignees];
 
         if (count > assignees.length) {
             log.warn(`⚠️ Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`);
@@ -158,12 +190,15 @@ async function run() {
         log.dim(`Final assignees to assign: ${assignees}`);
         // Everything above runs as in a real run; only the write is skipped.
         if (dryRun) {
+            await finish(`would assign ${assignees.join(", ")}`);
             return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
         }
         ghCommand.addAssigneesCommand(pullRequest.number, assignees);
 
+        await finish(`assigned ${assignees.join(", ")}`);
         log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
     } catch (error) {
+        await finish("failed to assign, see the log");
         log.fail(`❗️ Failed to assign users: ${error.message}`);
     }
 }
