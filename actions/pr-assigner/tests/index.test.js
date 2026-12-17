@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globa
 import path from "node:path";
 
 const getInput = jest.fn();
+const setOutput = jest.fn();
 const existsSync = jest.fn();
 const readFileSync = jest.fn();
 const load = jest.fn();
@@ -12,7 +13,7 @@ const context = { payload: {} };
 let inputs;
 
 const writeSummary = jest.fn();
-jest.unstable_mockModule("@actions/core", () => ({ getInput }));
+jest.unstable_mockModule("@actions/core", () => ({ getInput, setOutput }));
 jest.unstable_mockModule("../src/summary.js", () => ({ writeSummary }));
 jest.unstable_mockModule("@actions/github", () => ({ context }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({ default: log }));
@@ -389,6 +390,126 @@ describe("PR assignment", () => {
       expect(load).not.toHaveBeenCalled();
       expect(getAssignees).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("outputs", () => {
+    const outputs = () => Object.fromEntries(setOutput.mock.calls);
+
+    test("a real assignment from the configuration file", async () => {
+      inputs.shuffle = "2";
+      load.mockReturnValue({ assignees: ["alice", "bob", "carol"] });
+      await executeAction();
+      const value = outputs();
+      expect(setOutput).toHaveBeenCalledTimes(3);
+      expect(value.assigned).toBe("true");
+      expect(value.source).toBe("configuration");
+      expect(value.assignees).toBe(addAssignees.mock.calls[0][1].join(","));
+      expect(value.assignees).toMatch(/^\w+,\w+$/);
+    });
+
+    test("the order of the draw is kept", async () => {
+      inputs.shuffle = "3";
+      // With 0 the draw turns [alice, bob, carol] into [bob, carol, alice]: not the order of the file.
+      jest.spyOn(Math, "random").mockReturnValue(0);
+      load.mockReturnValue({ assignees: ["alice", "bob", "carol"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["bob", "carol", "alice"]);
+      expect(outputs().assignees).toBe("bob,carol,alice");
+    });
+
+    test("the input as the source", async () => {
+      inputs.assignees = "alice";
+      await executeAction();
+      expect(outputs()).toEqual({ assignees: "alice", source: "input", assigned: "true" });
+    });
+
+    test("CODEOWNERS as the source", async () => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockReturnValue("* @alice");
+      await executeAction();
+      expect(outputs()).toEqual({ assignees: "alice", source: "codeowners", assigned: "true" });
+    });
+
+    test("@me and @copilot are kept as they are", async () => {
+      inputs.assignees = "@me, @copilot";
+      inputs.shuffle = "2";
+      jest.spyOn(Math, "random").mockReturnValue(0);
+      await executeAction();
+      expect(outputs().assignees.split(",").sort()).toEqual(["@copilot", "@me"]);
+      expect(outputs().assignees).not.toMatch(/ |,$/);
+    });
+
+    test("a dry run returns the chosen logins and assigned false", async () => {
+      inputs["dry-run"] = "true";
+      inputs.assignees = "alice";
+      await executeAction();
+      expect(outputs()).toEqual({ assignees: "alice", source: "input", assigned: "false" });
+    });
+
+    test("the author is assigned with self-assign true", async () => {
+      inputs["self-assign"] = "true";
+      load.mockReturnValue({ assignees: ["alice", "Author"] });
+      await executeAction();
+      expect(outputs()).toEqual({ assignees: "Author", source: "configuration", assigned: "true" });
+    });
+
+    test("an existing assignee gives empty values", async () => {
+      getAssignees.mockReturnValue("bob");
+      await executeAction();
+      expect(outputs()).toEqual({ assignees: "", source: "", assigned: "false" });
+    });
+
+    test("the author as the only candidate keeps the source", async () => {
+      load.mockReturnValue({ assignees: ["Author"] });
+      await executeAction();
+      expect(outputs()).toEqual({ assignees: "", source: "configuration", assigned: "false" });
+    });
+
+    test("the source stays configuration after the fallback to the legacy file", async () => {
+      existsSync.mockImplementation(file => file.replace(/\\/g, "/").endsWith(".github/pr-assigner-config.yml"));
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(outputs().source).toBe("configuration");
+    });
+
+    test.each([
+      ["an invalid input", () => { inputs.shuffle = "abc"; }],
+      ["a conflict of inputs", () => { inputs.assignees = "a"; inputs["configuration-path"] = "c.yml"; }],
+      ["a failing gh pr view", () => getAssignees.mockImplementation(() => { throw new Error("x"); })],
+      ["a missing source", () => existsSync.mockReturnValue(false)],
+      ["an unreadable source", () => { load.mockReturnValue(undefined); }],
+      ["every entry skipped", () => load.mockReturnValue({ assignees: ["org/team"] })],
+      ["a failing gh pr edit", () => addAssignees.mockImplementation(() => { throw new Error("denied"); })],
+    ])("sets nothing after %s", async (_name, setup) => {
+      setup();
+      await executeAction();
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+
+    test("assigned is true only after gh pr edit has succeeded", async () => {
+      const order = [];
+      addAssignees.mockImplementation(() => order.push("edit"));
+      setOutput.mockImplementation(name => { if (name === "assigned") order.push("output"); });
+      await executeAction();
+      expect(order).toEqual(["edit", "output"]);
+    });
+
+    test("a failing setOutput is not reported as a failed assignment", async () => {
+      setOutput.mockImplementation(() => { throw new Error("no file command"); });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("failed to set the outputs"));
+      expect(log.fail).not.toHaveBeenCalledWith(expect.stringContaining("Failed to assign users"));
+    });
+
+    test("the outputs are set before the job summary is written", async () => {
+      const order = [];
+      setOutput.mockImplementation(name => { if (name === "assigned") order.push("output"); });
+      writeSummary.mockImplementation(() => { order.push("summary"); });
+      await executeAction();
+      expect(order).toEqual(["output", "summary"]);
     });
   });
 

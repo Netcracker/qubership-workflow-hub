@@ -65,6 +65,7 @@ function fromConfiguration(inputPath, tried) {
         return {
             found: true,
             source: {
+                kind: "configuration",
                 name: "configuration file",
                 label: `configuration file: ${file}`,
                 path: file,
@@ -98,6 +99,7 @@ function fromCodeowners(inputPath, ignored, tried) {
         return null;
     }
     return {
+        kind: "codeowners",
         name: "CODEOWNERS file",
         label: "CODEOWNERS file",
         path: filePath,
@@ -113,6 +115,7 @@ export function readCandidates({ assigneesInput, inputPath, tried = {} }) {
     if (assigneesInput) {
         // One line is one entry, so a bad line does not take the others with it.
         return {
+            kind: "input",
             name: "assignees input",
             label: "assignees input",
             entries: assigneesInput.split(/\r?\n/),

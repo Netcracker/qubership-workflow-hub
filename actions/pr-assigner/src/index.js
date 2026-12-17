@@ -32,6 +32,14 @@ function parseBoolean(value) {
     return null;
 }
 
+// The outputs are strings. They are set only at a successful end of the action.
+// assignees holds the values passed to gh, so @me and @copilot stay as they are.
+function setOutputs({ assigned, assignees = [], source = "" }) {
+    core.setOutput("assignees", assignees.join(","));
+    core.setOutput("source", source);
+    core.setOutput("assigned", String(assigned));
+}
+
 function shuffleArray(array) {
     for (let i = array.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -85,6 +93,7 @@ async function run() {
     }
     if (currentAssignees && currentAssignees.length > 0) {
         report.short = true;
+        setOutputs({ assigned: false });
         await finish(`already assigned: ${currentAssignees}`);
         return log.success(`✔️ PR already has assignees: ${currentAssignees}`);
     }
@@ -168,6 +177,7 @@ async function run() {
             report.excluded = author;
             log.dim(`self-assign is off, the author is excluded: ${assignees}`);
             if (assignees.length === 0) {
+                setOutputs({ assigned: false, source: source.kind });
                 await finish("nobody: the author is the only candidate and self-assign is off");
                 return log.info(`ℹ️ The author is the only candidate and self-assign is off, nobody is assigned.`);
             }
@@ -186,21 +196,29 @@ async function run() {
         assignees = assignees.slice(0, count);
     }
 
+    log.dim(`Final assignees to assign: ${assignees}`);
+    // Everything above runs as in a real run; only the write is skipped.
+    if (dryRun) {
+        setOutputs({ assigned: false, assignees, source: source.kind });
+        await finish(`would assign ${assignees.join(", ")}`);
+        return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+    }
     try {
-        log.dim(`Final assignees to assign: ${assignees}`);
-        // Everything above runs as in a real run; only the write is skipped.
-        if (dryRun) {
-            await finish(`would assign ${assignees.join(", ")}`);
-            return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
-        }
         ghCommand.addAssigneesCommand(pullRequest.number, assignees);
-
-        await finish(`assigned ${assignees.join(", ")}`);
-        log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
     } catch (error) {
         await finish("failed to assign, see the log");
-        log.fail(`❗️ Failed to assign users: ${error.message}`);
+        return log.fail(`❗️ Failed to assign users: ${error.message}`);
     }
+
+    // The users are assigned by now: a failure here must not be reported as a failed assignment.
+    try {
+        setOutputs({ assigned: true, assignees, source: source.kind });
+    } catch (error) {
+        await finish(`assigned ${assignees.join(", ")}, but the outputs could not be set`);
+        return log.fail(`❗️ Assigned ${assignees.join(", ")}, but failed to set the outputs: ${error.message}`);
+    }
+    await finish(`assigned ${assignees.join(", ")}`);
+    log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
 }
 
 export default run();
