@@ -44,7 +44,7 @@ function getUsersFromCodeowners(codeownersPath) {
 }
 
 // Candidates from the configuration file: { found: false } when no file is used, null when the action must stop.
-function fromConfiguration(inputPath) {
+function fromConfiguration(inputPath, tried) {
     // An explicit path is the only candidate; without it the default locations are tried in order.
     const files = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
     let ignored = false;
@@ -52,6 +52,7 @@ function fromConfiguration(inputPath) {
         if (!fs.existsSync(file)) continue;
         // The new default location must not break a repository that passed before: an unusable file there is skipped.
         const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
+        if (!optional) Object.assign(tried, { name: "configuration file", path: file });
         const config = new ConfigLoader().load(file, { optional });
         if (!config) {
             if (!optional) return null;
@@ -76,7 +77,7 @@ function fromConfiguration(inputPath) {
     return { found: false, ignored };
 }
 
-function fromCodeowners(inputPath, ignored) {
+function fromCodeowners(inputPath, ignored, tried) {
     const filePath = findCodeowners();
     const next = filePath ? ", using CODEOWNERS." : ".";
     if (inputPath) {
@@ -88,18 +89,27 @@ function fromCodeowners(inputPath, ignored) {
         log.fail(`❗️ Can't find CODEOWNERS file.`);
         return null;
     }
+    Object.assign(tried, { name: "CODEOWNERS file", path: filePath });
+    let entries;
+    try {
+        entries = getUsersFromCodeowners(filePath);
+    } catch (error) {
+        log.fail(`❗️ Failed to read ${filePath}: ${error.message}`);
+        return null;
+    }
     return {
         name: "CODEOWNERS file",
         label: "CODEOWNERS file",
         path: filePath,
-        entries: getUsersFromCodeowners(filePath),
+        entries,
         ghValues: false,
     };
 }
 
 // Picks the one source of candidates: the assignees input, a configuration file or CODEOWNERS.
 // Returns null when the action must stop; the reason is already reported.
-export function readCandidates({ assigneesInput, inputPath }) {
+// `tried` receives the source that was attempted, also when it fails, for the job summary.
+export function readCandidates({ assigneesInput, inputPath, tried = {} }) {
     if (assigneesInput) {
         // One line is one entry, so a bad line does not take the others with it.
         return {
@@ -110,7 +120,7 @@ export function readCandidates({ assigneesInput, inputPath }) {
         };
     }
 
-    const config = fromConfiguration(inputPath);
+    const config = fromConfiguration(inputPath, tried);
     if (!config) return null;
-    return config.found ? config.source : fromCodeowners(inputPath, config.ignored);
+    return config.found ? config.source : fromCodeowners(inputPath, config.ignored, tried);
 }

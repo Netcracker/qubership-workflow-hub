@@ -34256,12 +34256,13 @@ function getUsersFromCodeowners(codeownersPath) {
   const owners = comment === -1 ? tokens : tokens.slice(0, comment);
   return owners.filter((user) => user.trim() !== "");
 }
-function fromConfiguration(inputPath) {
+function fromConfiguration(inputPath, tried) {
   const files = inputPath ? [inputPath] : [DEFAULT_CONFIG_PATH, LEGACY_CONFIG_PATH];
   let ignored = false;
   for (const file of files) {
     if (!import_node_fs2.default.existsSync(file)) continue;
     const optional = !inputPath && file === DEFAULT_CONFIG_PATH;
+    if (!optional) Object.assign(tried, { name: "configuration file", path: file });
     const config = new loader_default().load(file, { optional });
     if (!config) {
       if (!optional) return null;
@@ -34285,7 +34286,7 @@ function fromConfiguration(inputPath) {
   }
   return { found: false, ignored };
 }
-function fromCodeowners(inputPath, ignored) {
+function fromCodeowners(inputPath, ignored, tried) {
   const filePath = findCodeowners();
   const next = filePath ? ", using CODEOWNERS." : ".";
   if (inputPath) {
@@ -34297,15 +34298,23 @@ function fromCodeowners(inputPath, ignored) {
     action_logger_default.fail(`\u2757\uFE0F Can't find CODEOWNERS file.`);
     return null;
   }
+  Object.assign(tried, { name: "CODEOWNERS file", path: filePath });
+  let entries;
+  try {
+    entries = getUsersFromCodeowners(filePath);
+  } catch (error2) {
+    action_logger_default.fail(`\u2757\uFE0F Failed to read ${filePath}: ${error2.message}`);
+    return null;
+  }
   return {
     name: "CODEOWNERS file",
     label: "CODEOWNERS file",
     path: filePath,
-    entries: getUsersFromCodeowners(filePath),
+    entries,
     ghValues: false
   };
 }
-function readCandidates({ assigneesInput, inputPath }) {
+function readCandidates({ assigneesInput, inputPath, tried = {} }) {
   if (assigneesInput) {
     return {
       name: "assignees input",
@@ -34314,9 +34323,9 @@ function readCandidates({ assigneesInput, inputPath }) {
       ghValues: true
     };
   }
-  const config = fromConfiguration(inputPath);
+  const config = fromConfiguration(inputPath, tried);
   if (!config) return null;
-  return config.found ? config.source : fromCodeowners(inputPath, config.ignored);
+  return config.found ? config.source : fromCodeowners(inputPath, config.ignored, tried);
 }
 
 // src/summary.js
@@ -34324,14 +34333,15 @@ var import_node_process2 = __toESM(require("node:process"), 1);
 var MAX_ENTRIES = 20;
 var MAX_TEXT = 200;
 var MAX_RESULT = 1e3;
+var MAX_VALUE = 100;
 function escapeCell(value, limit = MAX_TEXT) {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
   const cut = text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
   return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function list(items) {
+function list(items, escape2 = true) {
   if (items.length === 0) return "none";
-  const shown = items.slice(0, MAX_ENTRIES).map((item) => escapeCell(item)).join(", ");
+  const shown = items.slice(0, MAX_ENTRIES).map((item) => escape2 ? escapeCell(item) : item).join(", ");
   return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
 }
 async function writeSummary(report) {
@@ -34344,7 +34354,7 @@ async function writeSummary(report) {
       ["Mode", report.dryRun ? "dry run" : "assignment"],
       ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
       ["Candidates", list(report.candidates)],
-      ["Skipped", list(report.skipped)],
+      ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
       ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
       ["Result", escapeCell(report.result, MAX_RESULT)]
     ];
@@ -34428,7 +34438,7 @@ async function run() {
   if (dryRun === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "dry-run" must be "true" or "false".`);
   }
-  const report = { dryRun, source: null, candidates: [], skipped: [], excluded: "", short: false, result: "" };
+  const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
   const finish = async (result) => {
     report.result = result;
     await writeSummary(report);
@@ -34445,9 +34455,11 @@ async function run() {
     await finish(`already assigned: ${currentAssignees}`);
     return action_logger_default.success(`\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
   }
-  const source = readCandidates({ assigneesInput, inputPath });
+  const tried = {};
+  const source = readCandidates({ assigneesInput, inputPath, tried });
   if (!source) {
-    await finish("failed: no usable source, see the log");
+    if (tried.name) report.source = tried;
+    await finish("failed to load the source, see the log");
     return;
   }
   report.source = source;
@@ -34459,7 +34471,10 @@ async function run() {
   const skipped = report.skipped;
   assignees = assignees.filter((entry) => {
     const text = String(entry ?? "");
-    if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
+    if (text.includes('"')) {
+      skipped.push(`${text} (contains a double quote)`);
+      report.skippedEntries.push({ value: text, reason: "contains a double quote" });
+    }
     return !text.includes('"');
   });
   assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
@@ -34469,7 +34484,10 @@ async function run() {
   }
   assignees = assignees.filter((user) => {
     const reason = skipReason(user);
-    if (reason) skipped.push(`${user} (${reason})`);
+    if (reason) {
+      skipped.push(`${user} (${reason})`);
+      report.skippedEntries.push({ value: user, reason });
+    }
     return reason === null;
   });
   if (skipped.length > 0) {

@@ -6,6 +6,8 @@ const MAX_ENTRIES = 20;
 const MAX_TEXT = 200;
 // A result lists at most ten logins of 39 characters, so it is cut only as a safety net.
 const MAX_RESULT = 1000;
+// A skipped value is cut before its reason is added, so the reason is never lost.
+const MAX_VALUE = 100;
 
 // The values come from files and inputs: keep them as plain text in an HTML table cell.
 export function escapeCell(value, limit = MAX_TEXT) {
@@ -14,9 +16,9 @@ export function escapeCell(value, limit = MAX_TEXT) {
     return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function list(items) {
+function list(items, escape = true) {
     if (items.length === 0) return "none";
-    const shown = items.slice(0, MAX_ENTRIES).map(item => escapeCell(item)).join(", ");
+    const shown = items.slice(0, MAX_ENTRIES).map(item => (escape ? escapeCell(item) : item)).join(", ");
     return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
 }
 
@@ -34,7 +36,7 @@ export async function writeSummary(report) {
                 ["Mode", report.dryRun ? "dry run" : "assignment"],
                 ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
                 ["Candidates", list(report.candidates)],
-                ["Skipped", list(report.skipped)],
+                ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
                 ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
                 ["Result", escapeCell(report.result, MAX_RESULT)],
             ];

@@ -19,7 +19,7 @@ const base = {
   dryRun: false,
   source: { name: "configuration file", path: ".qubership/pr-assigner-config.yml" },
   candidates: ["alice", "bob"],
-  skipped: ["org/team (a team, not a user)"],
+  skippedEntries: [{ value: "org/team", reason: "a team, not a user" }],
   excluded: "nookyo",
   short: false,
   result: "assigned alice",
@@ -49,7 +49,7 @@ describe("writeSummary", () => {
   });
 
   test("a dry run, an empty source and nothing excluded", async () => {
-    await writeSummary({ ...base, dryRun: true, source: null, candidates: [], skipped: [], excluded: "", result: "already assigned: bob" });
+    await writeSummary({ ...base, dryRun: true, source: null, candidates: [], skippedEntries: [], excluded: "", result: "already assigned: bob" });
     expect(rowOf("Mode")).toBe("dry run");
     expect(rowOf("Source")).toBe("not read");
     expect(rowOf("Candidates")).toBe("none");
@@ -82,14 +82,19 @@ describe("writeSummary", () => {
   });
 
   test("escapes HTML, quotes and line breaks of the entries", async () => {
-    await writeSummary({ ...base, skipped: ['<img src=x onerror=1> & "q"\n|pipe'] });
+    await writeSummary({ ...base, skippedEntries: [{ value: '<img src=x onerror=1> & "q"\n|pipe', reason: "a team" }] });
     const cell = rowOf("Skipped");
-    expect(cell).toBe("&lt;img src=x onerror=1&gt; &amp; &quot;q&quot; |pipe");
+    expect(cell).toBe("&lt;img src=x onerror=1&gt; &amp; &quot;q&quot; |pipe (a team)");
     expect(cell).not.toMatch(/[<>\n]/);
   });
 
+  test("a long skipped value is cut and keeps its reason", async () => {
+    await writeSummary({ ...base, skippedEntries: [{ value: "x".repeat(500), reason: "contains a double quote" }] });
+    expect(rowOf("Skipped")).toMatch(/^x{100}… \(contains a double quote\)$/);
+  });
+
   test("cuts a long entry and a long list", async () => {
-    await writeSummary({ ...base, skipped: Array.from({ length: 25 }, (_, i) => `entry${i}`) });
+    await writeSummary({ ...base, skippedEntries: Array.from({ length: 25 }, (_, i) => ({ value: `entry${i}`, reason: "a team" })) });
     expect(rowOf("Skipped")).toContain("and 5 more");
     expect(escapeCell("x".repeat(500))).toHaveLength(201);
   });

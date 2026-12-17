@@ -69,7 +69,7 @@ async function run() {
         return log.fail(`❗️ Input "dry-run" must be "true" or "false".`);
     }
 
-    const report = { dryRun, source: null, candidates: [], skipped: [], excluded: "", short: false, result: "" };
+    const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
     const finish = async result => {
         report.result = result;
         await writeSummary(report);
@@ -89,9 +89,11 @@ async function run() {
         return log.success(`✔️ PR already has assignees: ${currentAssignees}`);
     }
 
-    const source = readCandidates({ assigneesInput, inputPath });
+    const tried = {};
+    const source = readCandidates({ assigneesInput, inputPath, tried });
     if (!source) {
-        await finish("failed: no usable source, see the log");
+        if (tried.name) report.source = tried;
+        await finish("failed to load the source, see the log");
         return;
     }
     report.source = source;
@@ -108,7 +110,10 @@ async function run() {
     const skipped = report.skipped;
     assignees = assignees.filter(entry => {
         const text = String(entry ?? "");
-        if (text.includes('"')) skipped.push(`${text} (contains a double quote)`);
+        if (text.includes('"')) {
+            skipped.push(`${text} (contains a double quote)`);
+            report.skippedEntries.push({ value: text, reason: "contains a double quote" });
+        }
         return !text.includes('"');
     });
     assignees = assignees
@@ -124,7 +129,10 @@ async function run() {
     // Teams and e-mail addresses cannot be assigned: skip them.
     assignees = assignees.filter(user => {
         const reason = skipReason(user);
-        if (reason) skipped.push(`${user} (${reason})`);
+        if (reason) {
+            skipped.push(`${user} (${reason})`);
+            report.skippedEntries.push({ value: user, reason });
+        }
         return reason === null;
     });
     if (skipped.length > 0) {

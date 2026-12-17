@@ -403,7 +403,7 @@ describe("PR assignment", () => {
         dryRun: false,
         source: { name: "configuration file", path: expect.stringContaining("pr-assigner-config.yml") },
         candidates: ["alice"],
-        skipped: [],
+        skippedEntries: [],
         excluded: "",
         result: "assigned alice",
       });
@@ -419,10 +419,10 @@ describe("PR assignment", () => {
     test("skipped entries come with their reasons", async () => {
       load.mockReturnValue({ assignees: ["alice", "org/team", "a@b.c", '"x"'] });
       await executeAction();
-      expect(report().skipped).toEqual(expect.arrayContaining([
-        expect.stringContaining("org/team (a team"),
-        expect.stringContaining("a@b.c (an e-mail"),
-        expect.stringContaining("double quote"),
+      expect(report().skippedEntries).toEqual(expect.arrayContaining([
+        { value: "org/team", reason: expect.stringContaining("a team") },
+        { value: "a@b.c", reason: expect.stringContaining("an e-mail") },
+        { value: '"x"', reason: expect.stringContaining("double quote") },
       ]));
       expect(report().candidates).toEqual(["alice"]);
     });
@@ -458,7 +458,30 @@ describe("PR assignment", () => {
     test("a missing CODEOWNERS still gives a summary", async () => {
       existsSync.mockReturnValue(false);
       await executeAction();
-      expect(report()).toMatchObject({ source: null, result: "failed: no usable source, see the log" });
+      expect(report()).toMatchObject({ source: null, result: "failed to load the source, see the log" });
+    });
+
+    test("an unreadable CODEOWNERS fails with a summary naming the file", async () => {
+      existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+      readFileSync.mockImplementation(() => { throw new Error("EACCES"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("EACCES"));
+      expect(report()).toMatchObject({
+        source: { name: "CODEOWNERS file", path: expect.stringContaining("CODEOWNERS") },
+        result: "failed to load the source, see the log",
+      });
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    test("an invalid explicit configuration is named in the summary", async () => {
+      inputs["configuration-path"] = "my.yml";
+      existsSync.mockReturnValue(true);
+      load.mockReturnValue(undefined);
+      await executeAction();
+      expect(report()).toMatchObject({
+        source: { name: "configuration file", path: "my.yml" },
+        result: "failed to load the source, see the log",
+      });
     });
 
     test("the CODEOWNERS path is part of the source", async () => {
