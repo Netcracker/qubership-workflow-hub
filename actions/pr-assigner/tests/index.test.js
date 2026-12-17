@@ -410,10 +410,12 @@ describe("PR assignment", () => {
 
     test("the order of the draw is kept", async () => {
       inputs.shuffle = "3";
-      jest.spyOn(Math, "random").mockReturnValue(0.99);
+      // With 0 the draw turns [alice, bob, carol] into [bob, carol, alice]: not the order of the file.
+      jest.spyOn(Math, "random").mockReturnValue(0);
       load.mockReturnValue({ assignees: ["alice", "bob", "carol"] });
       await executeAction();
-      expect(outputs().assignees).toBe(addAssignees.mock.calls[0][1].join(","));
+      expect(addAssignees).toHaveBeenCalledWith(42, ["bob", "carol", "alice"]);
+      expect(outputs().assignees).toBe("bob,carol,alice");
     });
 
     test("the input as the source", async () => {
@@ -491,6 +493,15 @@ describe("PR assignment", () => {
       setOutput.mockImplementation(name => { if (name === "assigned") order.push("output"); });
       await executeAction();
       expect(order).toEqual(["edit", "output"]);
+    });
+
+    test("a failing setOutput is not reported as a failed assignment", async () => {
+      setOutput.mockImplementation(() => { throw new Error("no file command"); });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("failed to set the outputs"));
+      expect(log.fail).not.toHaveBeenCalledWith(expect.stringContaining("Failed to assign users"));
     });
 
     test("the outputs are set before the job summary is written", async () => {

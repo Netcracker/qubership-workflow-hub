@@ -196,23 +196,29 @@ async function run() {
         assignees = assignees.slice(0, count);
     }
 
+    log.dim(`Final assignees to assign: ${assignees}`);
+    // Everything above runs as in a real run; only the write is skipped.
+    if (dryRun) {
+        setOutputs({ assigned: false, assignees, source: source.kind });
+        await finish(`would assign ${assignees.join(", ")}`);
+        return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+    }
     try {
-        log.dim(`Final assignees to assign: ${assignees}`);
-        // Everything above runs as in a real run; only the write is skipped.
-        if (dryRun) {
-            setOutputs({ assigned: false, assignees, source: source.kind });
-            await finish(`would assign ${assignees.join(", ")}`);
-            return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
-        }
         ghCommand.addAssigneesCommand(pullRequest.number, assignees);
-        setOutputs({ assigned: true, assignees, source: source.kind });
-
-        await finish(`assigned ${assignees.join(", ")}`);
-        log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
     } catch (error) {
         await finish("failed to assign, see the log");
-        log.fail(`❗️ Failed to assign users: ${error.message}`);
+        return log.fail(`❗️ Failed to assign users: ${error.message}`);
     }
+
+    // The users are assigned by now: a failure here must not be reported as a failed assignment.
+    try {
+        setOutputs({ assigned: true, assignees, source: source.kind });
+    } catch (error) {
+        await finish(`assigned ${assignees.join(", ")}, but the outputs could not be set`);
+        return log.fail(`❗️ Assigned ${assignees.join(", ")}, but failed to set the outputs: ${error.message}`);
+    }
+    await finish(`assigned ${assignees.join(", ")}`);
+    log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
 }
 
 export default run();

@@ -34579,21 +34579,26 @@ async function run() {
     }
     assignees = assignees.slice(0, count);
   }
+  action_logger_default.dim(`Final assignees to assign: ${assignees}`);
+  if (dryRun) {
+    setOutputs({ assigned: false, assignees, source: source.kind });
+    await finish(`would assign ${assignees.join(", ")}`);
+    return action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+  }
   try {
-    action_logger_default.dim(`Final assignees to assign: ${assignees}`);
-    if (dryRun) {
-      setOutputs({ assigned: false, assignees, source: source.kind });
-      await finish(`would assign ${assignees.join(", ")}`);
-      return action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
-    }
     ghCommand.addAssigneesCommand(pullRequest.number, assignees);
-    setOutputs({ assigned: true, assignees, source: source.kind });
-    await finish(`assigned ${assignees.join(", ")}`);
-    action_logger_default.success(`\u2714\uFE0F Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
   } catch (error2) {
     await finish("failed to assign, see the log");
-    action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
+    return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
   }
+  try {
+    setOutputs({ assigned: true, assignees, source: source.kind });
+  } catch (error2) {
+    await finish(`assigned ${assignees.join(", ")}, but the outputs could not be set`);
+    return action_logger_default.fail(`\u2757\uFE0F Assigned ${assignees.join(", ")}, but failed to set the outputs: ${error2.message}`);
+  }
+  await finish(`assigned ${assignees.join(", ")}`);
+  action_logger_default.success(`\u2714\uFE0F Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
 }
 var index_default = run();
 /*! Bundled license information:
