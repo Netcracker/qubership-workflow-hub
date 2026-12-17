@@ -34247,12 +34247,9 @@ function getUsersFromCodeowners(codeownersPath) {
   const codeownersContent = import_node_fs2.default.readFileSync(codeownersPath, "utf8");
   const lines = codeownersContent.split("\n");
   const cleanedLines = lines.map((line) => line.trim()).filter((line) => line && !line.startsWith("#"));
-  const userLine = cleanedLines.find((line) => line.startsWith("*"));
-  const targetLine = userLine ?? cleanedLines[cleanedLines.length - 1];
-  if (!targetLine) {
-    action_logger_default.fail(`\u2757\uFE0F No user found in CODEOWNERS file`);
-    return [];
-  }
+  const generalRule = cleanedLines.findLast((line) => ["*", "**"].includes(line.split(/\s+/, 1)[0]));
+  const targetLine = generalRule ?? cleanedLines[cleanedLines.length - 1];
+  if (!targetLine) return [];
   const tokens = targetLine.split(/\s+/).slice(1);
   const comment = tokens.findIndex((token) => token.startsWith("#"));
   const owners = comment === -1 ? tokens : tokens.slice(0, comment);
