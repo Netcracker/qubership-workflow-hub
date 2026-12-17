@@ -81,6 +81,7 @@ count: 2
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
 | `assignees` | Logins separated by commas, spaces or new lines; no file is read. Not with `configuration-path`. Without a checkout also set `GH_REPO: ${{ github.repository }}` in `env`. Needs the release after v3.1.0 |
+| `dry-run` | `true` logs who would be assigned and changes nothing; reads the PR, so `pull-requests: read` is enough. Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
 | `configuration-path` | Path to config file. Default: `.qubership/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Only `true` or `false` are accepted, anything else fails the action. With `false` the author is never assigned (if they are the only candidate, nobody is). Default: `false` |
 

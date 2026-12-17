@@ -35,7 +35,7 @@ describe("PR assignment", () => {
     jest.resetModules();
     jest.resetAllMocks();
     context.payload = { pull_request: { number: 42, user: { login: "author" } } };
-    inputs = { shuffle: "1", "self-assign": "false" };
+    inputs = { shuffle: "1", "self-assign": "false", "dry-run": "false" };
     getInput.mockImplementation(name => inputs[name] || "");
     existsSync.mockImplementation(file => file === ".github/pr-assigner-config.yml");
     load.mockReturnValue({ assignees: ["alice"] });
@@ -422,6 +422,108 @@ describe("PR assignment", () => {
       expect(log.fail).toHaveBeenCalledTimes(1);
       expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("No assignees found in the CODEOWNERS file"));
       expect(addAssignees).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("dry-run", () => {
+    const users = ["alice", "bob", "carol", "dave"];
+    const sources = {
+      assignees: () => { inputs.assignees = users.join(","); },
+      configuration: () => { load.mockReturnValue({ assignees: users }); },
+      codeowners: () => {
+        existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
+        readFileSync.mockReturnValue("* @alice @bob @carol @dave");
+      },
+    };
+
+    test.each(["true", "TRUE", "True"])("%p assigns nobody and logs the chosen users", async value => {
+      inputs["dry-run"] = value;
+      inputs.shuffle = "2";
+      sources.configuration();
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(log.success).toHaveBeenCalledTimes(1);
+      expect(log.success).toHaveBeenCalledWith(expect.stringMatching(/^🔎 Dry run: would assign \w+, \w+ to PR #42$/));
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test.each(["false", "FALSE", "False"])("%p assigns as usual", async value => {
+      inputs["dry-run"] = value;
+      sources.configuration();
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(log.success).not.toHaveBeenCalledWith(expect.stringContaining("Dry run"));
+    });
+
+    test.each(["yes", "no", "0", "1", "off", ""])("rejects %p before gh is called", async value => {
+      inputs["dry-run"] = value;
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith('❗️ Input "dry-run" must be "true" or "false".');
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    test.each(Object.keys(sources))("works with the %s source and shows who a real run assigns", async name => {
+      for (const random of [0, 0.3, 0.7, 0.99]) {
+        jest.resetModules();
+        jest.spyOn(Math, "random").mockReturnValue(random);
+        addAssignees.mockClear();
+        log.success.mockClear();
+        inputs["dry-run"] = "false";
+        inputs.shuffle = "2";
+        sources[name]();
+        await executeAction();
+        const real = addAssignees.mock.calls[0][1];
+
+        jest.resetModules();
+        jest.spyOn(Math, "random").mockReturnValue(random);
+        addAssignees.mockClear();
+        log.success.mockClear();
+        inputs["dry-run"] = "true";
+        await executeAction();
+        expect(addAssignees).not.toHaveBeenCalled();
+        expect(log.success).toHaveBeenCalledWith(`🔎 Dry run: would assign ${real.join(", ")} to PR #42`);
+      }
+    });
+
+    test("an existing assignee is reported as usual and nothing is read", async () => {
+      inputs["dry-run"] = "true";
+      getAssignees.mockReturnValue("bob");
+      await executeAction();
+      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(existsSync).not.toHaveBeenCalled();
+      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("already has assignees"));
+      expect(log.success).not.toHaveBeenCalledWith(expect.stringContaining("Dry run"));
+    });
+
+    test("the author as the only candidate gives the usual message", async () => {
+      inputs["dry-run"] = "true";
+      load.mockReturnValue({ assignees: ["Author"] });
+      await executeAction();
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining("nobody is assigned"));
+      expect(log.success).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ["a missing source", () => existsSync.mockReturnValue(false), "Can't find CODEOWNERS"],
+      ["only teams", () => { inputs.assignees = "org/team"; }, "No assignees left"],
+      ["a conflict of inputs", () => { inputs.assignees = "alice"; inputs["configuration-path"] = "c.yml"; }, "cannot be used together"],
+      ["an invalid shuffle", () => { inputs.shuffle = "abc"; }, "shuffle"],
+    ])("keeps failing on %s", async (_name, setup, text) => {
+      inputs["dry-run"] = "true";
+      setup();
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining(text));
+      expect(addAssignees).not.toHaveBeenCalled();
+    });
+
+    test("a failing gh pr view still fails the step", async () => {
+      inputs["dry-run"] = "true";
+      getAssignees.mockImplementation(() => { throw new Error("Bad credentials"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Bad credentials"));
+      expect(log.success).not.toHaveBeenCalled();
     });
   });
 

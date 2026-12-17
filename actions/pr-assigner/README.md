@@ -9,12 +9,13 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 
 ## 📌 Inputs
 
-| Name                 | Description                                                                | Required | Default                             |
-| -------------------- | -------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| `assignees`          | Logins to assign from, instead of any file. See the section below.         | No       | none                                |
-| `shuffle`            | Number of assignees to assign (overrides config `count`).                  | No       | none (`1` if `count` is unset)      |
-| `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.            | No       | `false`                             |
-| `configuration-path` | Path to the configuration file.                                            | No       | `.qubership/pr-assigner-config.yml` |
+| Name                 | Description                                                        | Required | Default                             |
+| -------------------- | ------------------------------------------------------------------ | -------- | ----------------------------------- |
+| `assignees`          | Logins to assign from, instead of any file. See the section below. | No       | none                                |
+| `shuffle`            | Number of assignees to assign (overrides config `count`).          | No       | none (`1` if `count` is unset)      |
+| `dry-run`            | Log who would be assigned, change nothing: `true` or `false`.      | No       | `false`                             |
+| `self-assign`        | Assign the PR to its author alone if listed: `true` or `false`.    | No       | `false`                             |
+| `configuration-path` | Path to the configuration file.                                    | No       | `.qubership/pr-assigner-config.yml` |
 
 ## Usage Example
 
@@ -143,6 +144,22 @@ count: 2
   - If neither provided, defaults to `1`.
 - Selection is randomized using the Fisher–Yates shuffle for fair distribution.
 
+## Dry Run
+
+With `dry-run: true` the action goes through every step of a real run and does not call `gh pr edit`: it logs `Dry run: would assign alice, bob to PR #N` and succeeds. A pull request that already has an assignee, or an author who is the only candidate with `self-assign: false`, gives the usual message. The errors of a real run stay errors, including a failing `gh pr view`.
+
+- The action still reads the pull request (`gh pr view`), so a token is needed, but only read access: `pull-requests: read`, plus `contents: read` when a file is read.
+- A dry run does not prove that the assignment works: GitHub can refuse a login that does not exist or cannot be assigned, and no request checks the users.
+- The draw is random, so a real run can pick other people from the same pool.
+
+```yaml
+- uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+  with:
+    dry-run: "true"
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
 ## Permissions
 
 Minimum recommended permissions for the job:
@@ -174,7 +191,7 @@ For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assign
 - This is simpler than GitHub's matching: GitHub applies the last matching rule to each changed file, while the action picks one common pool of assignees and does not look at the changed files.
 - The assignees array is shuffled using the Fisher-Yates algorithm to ensure even distribution of assignments.
 - The action first checks whether the pull request already has an assignee. If it has, the step succeeds and nothing else is read or drawn, so a missing CODEOWNERS or a broken configuration or `assignees` list is not reported on such a pull request.
-- Before the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle` and `self-assign`. The content of the `assignees` list is checked later, only when somebody has to be assigned. The check itself needs one `gh` call, also when the author is the only candidate.
+- Before the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle`, `self-assign` and `dry-run`. The content of the `assignees` list is checked later, only when somebody has to be assigned. The check itself needs one `gh` call, also when the author is the only candidate.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 - With `self-assign: false` the PR author is removed from the candidates before the draw, so the author never gets their own pull request. If the author is the only candidate, nobody is assigned and the step still succeeds (an info message is logged).
 - An entry that holds several logins separated by commas or spaces is split into single logins, a leading `@` is removed (`@alice` becomes `alice`), and duplicates are removed ignoring the letter case (the first spelling stays).

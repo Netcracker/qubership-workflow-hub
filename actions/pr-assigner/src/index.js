@@ -23,6 +23,14 @@ function parseCount(value) {
     return count >= 1 && count <= MAX_ASSIGNEES ? count : null;
 }
 
+// true or false in any letter case; null for anything else.
+function parseBoolean(value) {
+    const normalized = String(value).toLowerCase();
+    if (normalized === "true") return true;
+    if (normalized === "false") return false;
+    return null;
+}
+
 function shuffleArray(array) {
     for (let i = array.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -51,11 +59,14 @@ async function run() {
         return log.fail(`❗️ Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
     }
     let count = inputCount ?? 1;
-    const selfAssignInput = core.getInput("self-assign").toLowerCase();
-    if (selfAssignInput !== "true" && selfAssignInput !== "false") {
+    const selfAssign = parseBoolean(core.getInput("self-assign"));
+    if (selfAssign === null) {
         return log.fail(`❗️ Input "self-assign" must be "true" or "false".`);
     }
-    const selfAssign = selfAssignInput === "true";
+    const dryRun = parseBoolean(core.getInput("dry-run"));
+    if (dryRun === null) {
+        return log.fail(`❗️ Input "dry-run" must be "true" or "false".`);
+    }
 
     // A pull request that already has an assignee needs nothing: no source is read and nothing is drawn.
     const ghCommand = new GhCommand();
@@ -145,6 +156,10 @@ async function run() {
 
     try {
         log.dim(`Final assignees to assign: ${assignees}`);
+        // Everything above runs as in a real run; only the write is skipped.
+        if (dryRun) {
+            return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+        }
         ghCommand.addAssigneesCommand(pullRequest.number, assignees);
 
         log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
