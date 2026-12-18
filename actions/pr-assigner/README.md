@@ -178,6 +178,8 @@ With `request-review: true` the users chosen by the draw are also requested as r
 - The author is never requested, because GitHub does not allow it: with `self-assign: true` the author is assigned and nobody is requested, which is logged. `@me` is not requested, `@copilot` is. Teams stay skipped, as for assignees.
 - If the assignment succeeded and the review request failed, the step fails and says so; the outputs and the summary show what was really done (`assigned: true`, `reviewers` empty). Nothing is logged as a success for the review.
 - A chosen user without access to the repository makes GitHub refuse the request; that is the failure above.
+- The action does not read the review requests again after a failure, so it cannot say whether GitHub added some of the reviewers before it refused the rest. The report (`reviewers` empty) assumes that nobody was added; look at the pull request if it matters.
+- The review request has not been run against a real repository by the tests of this action (they check the commands and the logic); `@copilot` and a user without access are worth a manual check in your repository.
 - The state is read in the same single `gh pr view` call; the summary gets a `Reviewers` row. Without the input nothing changes.
 
 ```yaml
@@ -264,7 +266,7 @@ The action writes a job summary to the run page (a table), once it has got as fa
 
 ## Outputs
 
-The outputs are set at every successful end of the action. When the step fails (invalid input, no usable source, a failing `gh` call), none of them is set.
+The outputs are set at every successful end of the action. When the step fails (invalid input, no usable source, a failing `gh` call), none of them is set. The one exception is `request-review: true` when the assignment succeeded and the review request failed: then the outputs report what was done (`assigned: true`, `reviewers` empty) and the step still fails.
 
 | Output      | Description                                                                                                                                     |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -317,6 +319,7 @@ The outputs are set at every successful end of the action. When the step fails (
 - With `skip-drafts: true` a draft pull request is skipped, and with `skip-bots: true` so is one opened by a bot (the author account type is `Bot`, not a login pattern). Both are decided from the event, before any `gh` call, and a draft is reported first. A skipped run succeeds, logs the reason, writes the short summary and sets `assigned: false`.
 - A field missing in the event never skips. A draft skipped on `opened` is not assigned later unless the workflow also runs on `ready_for_review` (`types: [opened, reopened, ready_for_review]`).
 - Next the action checks whether the pull request already has an assignee. If it has, the step succeeds and nothing else is read or drawn, so a missing CODEOWNERS or a broken configuration or `assignees` list is not reported on such a pull request.
+- With `request-review: true` this is so only when the pull request also has a review request. If it has an assignee but no review request, the source is read and the users are drawn for the review request alone.
 - Before the skips and the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle`, `self-assign`, `dry-run`, `request-review`, `skip-drafts` and `skip-bots`. The content of the `assignees` list is checked later, only when somebody has to be assigned.
 - The check itself needs one `gh` call, also when the author is the only candidate. If the author cannot be read from the event when the draw needs it, the action fails with a clear message.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
