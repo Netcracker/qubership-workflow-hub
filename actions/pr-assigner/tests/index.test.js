@@ -416,6 +416,7 @@ describe("PR assignment", () => {
 
     test.each([
       [true, "Bot", "true", "true", D],
+      [true, "Bot", "true", "false", D],
       [true, "Bot", "false", "true", B],
       [true, "User", "false", "true", null],
       [false, "Bot", "true", "false", null],

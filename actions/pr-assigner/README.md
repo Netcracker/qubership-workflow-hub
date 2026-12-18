@@ -157,7 +157,7 @@ jobs:
   assign:
     runs-on: ubuntu-latest
     permissions:
-      pull-requests: read
+      pull-requests: write
     steps:
       - uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
         with:
