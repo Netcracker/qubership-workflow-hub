@@ -1,0 +1,67 @@
+name: 'PR body lint'
+description: 'Validates a pull request description against a strict markdown template and blocks merge until it matches'
+author: 'pr-body-lint contributors'
+
+branding:
+  icon: 'check-square'
+  color: 'blue'
+
+inputs:
+  github-token:
+    description: 'Token used to post the report comment and labels. Needs pull-requests: write (issues: write for labels).'
+    required: false
+    default: ${{ github.token }}
+  config:
+    description: 'Path to the lint config, relative to the repository root.'
+    required: false
+    default: '.github/pr-lint.config.json'
+  template:
+    description: 'Path to the pull request template. Defaults to the "template" field of the config.'
+    required: false
+    default: ''
+  body:
+    description: 'Explicit PR body. When empty, the body is taken from the event payload or the API.'
+    required: false
+    default: ''
+  pr-number:
+    description: 'PR number for workflow_dispatch or workflow_run runs when no pull_request payload is available.'
+    required: false
+    default: ''
+  mode:
+    description: 'lint — validate the PR body; verify-template — only check that the template matches the config.'
+    required: false
+    default: 'lint'
+  comment:
+    description: 'Post or update a sticky report comment. For fork PRs GITHUB_TOKEN is read-only, so disable it via a workflow expression.'
+    required: false
+    default: 'true'
+  labels:
+    description: 'Comma-separated labels to add on violations and remove when the PR is clean, e.g. "needs-template-fix".'
+    required: false
+    default: ''
+  fail-on-violation:
+    description: 'Exit with a non-zero code when there are blocking violations.'
+    required: false
+    default: 'true'
+  skip-bots:
+    description: 'Skip pull requests opened by bots (dependabot, renovate, ...).'
+    required: false
+    default: 'true'
+  skip-drafts:
+    description: 'Skip draft pull requests.'
+    required: false
+    default: 'false'
+  skip-labels:
+    description: 'Comma-separated labels that opt a PR out of linting, e.g. "skip-pr-lint".'
+    required: false
+    default: ''
+
+outputs:
+  result:
+    description: '"pass" or "fail"'
+  violations:
+    description: 'Number of blocking violations'
+
+runs:
+  using: 'node24'
+  main: 'src/cli.js'

@@ -37,6 +37,7 @@ Always check that document before modifying or depending on a deprecated compone
 | [poetry-publisher](../actions/poetry-publisher/README.md)                       | Build, test, and publish a Poetry Python package to Test PyPI                          |
 | [pr-add-messages](../actions/pr-add-messages/README.md)                         | Append commit messages from a PR into the PR description                               |
 | [pr-assigner](../actions/pr-assigner/README.md)                                 | Auto-assign PR reviewers from config or CODEOWNERS with random shuffle                 |
+| [pr-body-lint](../actions/pr-body-lint/README.md)                               | Lint PR descriptions against a strict template with sticky reports and labels          |
 | [renovate-lookup](../actions/renovate-lookup/README.md)                         | Check Renovate dependency lookups and retry soft failures once                         |
 | [renovate-monitor](../actions/renovate-monitor/README.md)                       | Combine Renovate job results with the Dependency Dashboard and manage a health issue   |
 | [renovate-validate](../actions/renovate-validate/README.md)                     | Validate renovate.json and resolve inherited presets                                   |
