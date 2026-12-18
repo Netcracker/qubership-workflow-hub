@@ -34453,6 +34453,11 @@ function setOutputs({ assigned, assignees = [], source = "" }) {
   setOutput("source", source);
   setOutput("assigned", String(assigned));
 }
+function getSkipReason(pullRequest, skipDrafts, skipBots) {
+  if (skipDrafts && pullRequest.draft === true) return "the pull request is a draft";
+  if (skipBots && pullRequest.user?.type === "Bot") return "the pull request was opened by a bot";
+  return null;
+}
 function shuffleArray(array) {
   for (let i = array.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -34482,11 +34487,26 @@ async function run() {
   if (dryRun === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "dry-run" must be "true" or "false".`);
   }
+  const skipDrafts = parseBoolean(getInput("skip-drafts"));
+  if (skipDrafts === null) {
+    return action_logger_default.fail(`\u2757\uFE0F Input "skip-drafts" must be "true" or "false".`);
+  }
+  const skipBots = parseBoolean(getInput("skip-bots"));
+  if (skipBots === null) {
+    return action_logger_default.fail(`\u2757\uFE0F Input "skip-bots" must be "true" or "false".`);
+  }
   const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
   const finish = async (result) => {
     report.result = result;
     await writeSummary(report);
   };
+  const whySkipped = getSkipReason(pullRequest, skipDrafts, skipBots);
+  if (whySkipped) {
+    report.short = true;
+    setOutputs({ assigned: false });
+    await finish(`skipped: ${whySkipped}`);
+    return action_logger_default.info(`\u2139\uFE0F Skipped: ${whySkipped}.`);
+  }
   const ghCommand = new command_default();
   let currentAssignees;
   try {
@@ -34549,7 +34569,11 @@ async function run() {
     seen.add(key);
     return true;
   });
-  const author = pullRequest.user.login;
+  const author = pullRequest.user?.login;
+  if (!author) {
+    await finish("failed: the author of the pull request is unknown");
+    return action_logger_default.fail("\u2757\uFE0F Can't read the author of the pull request.");
+  }
   action_logger_default.dim(`Pull request author: ${author}`);
   const authorLogin = author.toLowerCase();
   const isAuthor = (user) => user.toLowerCase() === authorLogin;

@@ -38,7 +38,7 @@ describe("PR assignment", () => {
     jest.resetModules();
     jest.resetAllMocks();
     context.payload = { pull_request: { number: 42, user: { login: "author" } } };
-    inputs = { shuffle: "1", "self-assign": "false", "dry-run": "false" };
+    inputs = { shuffle: "1", "self-assign": "false", "dry-run": "false", "skip-drafts": "false", "skip-bots": "false" };
     getInput.mockImplementation(name => inputs[name] || "");
     existsSync.mockImplementation(file => file === ".github/pr-assigner-config.yml");
     load.mockReturnValue({ assignees: ["alice"] });
@@ -390,6 +390,145 @@ describe("PR assignment", () => {
       expect(load).not.toHaveBeenCalled();
       expect(getAssignees).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("skip-drafts and skip-bots", () => {
+    const setPullRequest = extra => {
+      context.payload = { pull_request: { number: 42, user: { login: "author", type: "User" }, ...extra } };
+    };
+    const assertSkipped = reason => {
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(existsSync).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(log.fail).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining(reason));
+      expect(writeSummary.mock.calls.at(-1)[0]).toMatchObject({ short: true, result: `skipped: ${reason}` });
+      expect(Object.fromEntries(setOutput.mock.calls)).toEqual({ assignees: "", source: "", assigned: "false" });
+    };
+    const assertProcessed = () => {
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(log.info).not.toHaveBeenCalledWith(expect.stringContaining("Skipped"));
+    };
+    const D = "the pull request is a draft";
+    const B = "the pull request was opened by a bot";
+
+    test.each([
+      [true, "Bot", "true", "true", D],
+      [true, "Bot", "true", "false", D],
+      [true, "Bot", "false", "true", B],
+      [true, "User", "false", "true", null],
+      [false, "Bot", "true", "false", null],
+      [false, "Bot", "true", "true", B],
+      [false, "User", "true", "true", null],
+    ])("draft %p, author %p, skip-drafts %p, skip-bots %p", async (draft, type, drafts, bots, reason) => {
+      setPullRequest({ draft, user: { login: "author", type } });
+      inputs["skip-drafts"] = drafts;
+      inputs["skip-bots"] = bots;
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      if (reason) assertSkipped(reason);
+      else assertProcessed();
+    });
+
+    test("without the inputs a draft and a bot are processed as before", async () => {
+      setPullRequest({ draft: true, user: { login: "renovate[bot]", type: "Bot" } });
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      assertProcessed();
+    });
+
+    test("a human with bot in the login is not skipped", async () => {
+      setPullRequest({ user: { login: "robot-fan", type: "User" } });
+      inputs["skip-bots"] = "true";
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      assertProcessed();
+    });
+
+    test.each(["TRUE", "True"])("accepts %p in any letter case", async value => {
+      setPullRequest({ draft: true });
+      inputs["skip-drafts"] = value;
+      await executeAction();
+      assertSkipped(D);
+    });
+
+    test.each(
+      ["skip-drafts", "skip-bots"].flatMap(name => ["yes", "no", "0", "1", "off", ""].map(value => [name, value])),
+    )("%s rejects %p before gh is called", async (name, value) => {
+      inputs[name] = value;
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(`❗️ Input "${name}" must be "true" or "false".`);
+      expect(getAssignees).not.toHaveBeenCalled();
+    });
+
+    test("an invalid skip-bots fails even for a draft with skip-drafts true", async () => {
+      setPullRequest({ draft: true });
+      inputs["skip-drafts"] = "true";
+      inputs["skip-bots"] = "maybe";
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("skip-bots"));
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+
+    test("a draft that already has an assignee is skipped without a gh call", async () => {
+      setPullRequest({ draft: true });
+      inputs["skip-drafts"] = "true";
+      getAssignees.mockReturnValue("bob");
+      await executeAction();
+      assertSkipped(D);
+    });
+
+    test("a dry run is skipped in the same way", async () => {
+      setPullRequest({ draft: true });
+      inputs["skip-drafts"] = "true";
+      inputs["dry-run"] = "true";
+      await executeAction();
+      assertSkipped(D);
+      expect(log.success).not.toHaveBeenCalled();
+    });
+
+    test("the conflict of inputs is reported before a skip", async () => {
+      setPullRequest({ draft: true });
+      inputs["skip-drafts"] = "true";
+      inputs.assignees = "a";
+      inputs["configuration-path"] = "c.yml";
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("cannot be used together"));
+    });
+
+    test.each([
+      ["draft", { draft: undefined }, "skip-drafts"],
+      ["user.type", { user: { login: "author" } }, "skip-bots"],
+      ["user", { user: undefined }, "skip-bots"],
+    ])("a missing %s does not skip", async (_name, extra, input) => {
+      setPullRequest(extra);
+      inputs[input] = "true";
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      if (extra.user === undefined && "user" in extra) {
+        expect(log.fail).toHaveBeenCalledWith("❗️ Can't read the author of the pull request.");
+      } else {
+        assertProcessed();
+      }
+    });
+
+    test("a skip condition that holds skips even without the user", async () => {
+      setPullRequest({ draft: true, user: undefined });
+      inputs["skip-drafts"] = "true";
+      inputs["skip-bots"] = "true";
+      await executeAction();
+      assertSkipped(D);
+    });
+
+    test("a missing author at the draw is a controlled error", async () => {
+      setPullRequest({ user: {} });
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith("❗️ Can't read the author of the pull request.");
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
     });
   });
 

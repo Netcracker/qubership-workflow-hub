@@ -40,6 +40,13 @@ function setOutputs({ assigned, assignees = [], source = "" }) {
     core.setOutput("assigned", String(assigned));
 }
 
+// Skips only on an explicit match: a missing field never skips a pull request.
+function getSkipReason(pullRequest, skipDrafts, skipBots) {
+    if (skipDrafts && pullRequest.draft === true) return "the pull request is a draft";
+    if (skipBots && pullRequest.user?.type === "Bot") return "the pull request was opened by a bot";
+    return null;
+}
+
 function shuffleArray(array) {
     for (let i = array.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -76,12 +83,29 @@ async function run() {
     if (dryRun === null) {
         return log.fail(`❗️ Input "dry-run" must be "true" or "false".`);
     }
+    const skipDrafts = parseBoolean(core.getInput("skip-drafts"));
+    if (skipDrafts === null) {
+        return log.fail(`❗️ Input "skip-drafts" must be "true" or "false".`);
+    }
+    const skipBots = parseBoolean(core.getInput("skip-bots"));
+    if (skipBots === null) {
+        return log.fail(`❗️ Input "skip-bots" must be "true" or "false".`);
+    }
 
     const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
     const finish = async result => {
         report.result = result;
         await writeSummary(report);
     };
+
+    // Nothing to do for a draft or a bot: decided from the event, before any gh call.
+    const whySkipped = getSkipReason(pullRequest, skipDrafts, skipBots);
+    if (whySkipped) {
+        report.short = true;
+        setOutputs({ assigned: false });
+        await finish(`skipped: ${whySkipped}`);
+        return log.info(`ℹ️ Skipped: ${whySkipped}.`);
+    }
 
     // A pull request that already has an assignee needs nothing: no source is read and nothing is drawn.
     const ghCommand = new GhCommand();
@@ -159,7 +183,11 @@ async function run() {
         return true;
     });
 
-    const author = pullRequest.user.login;
+    const author = pullRequest.user?.login;
+    if (!author) {
+        await finish("failed: the author of the pull request is unknown");
+        return log.fail("❗️ Can't read the author of the pull request.");
+    }
     log.dim(`Pull request author: ${author}`);
 
     const authorLogin = author.toLowerCase();
