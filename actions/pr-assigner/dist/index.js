@@ -34394,6 +34394,7 @@ async function writeSummary(report) {
       ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
       ["Candidates", list(report.candidates)],
       ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
+      ...report.requestReview ? [["Reviewers", list(report.reviewers ?? [])]] : [],
       ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
       ["Result", escapeCell(report.result, MAX_RESULT)]
     ];
@@ -34420,8 +34421,22 @@ var GhCommand = class {
     const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
     return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
   }
+  // The assignees and the review requests in one call: { assignees: [logins], reviewRequests: number }.
+  // A request for a user or for a team counts as one.
+  getStateCommand(prNumber) {
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
+    const state = JSON.parse((0, import_node_child_process.execFileSync)("gh", args).toString());
+    return {
+      assignees: (state.assignees ?? []).map((user) => user.login),
+      reviewRequests: (state.reviewRequests ?? []).length
+    };
+  }
   addAssigneesCommand(prNumber, assignees) {
     const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
+    return (0, import_node_child_process.execFileSync)("gh", args);
+  }
+  addReviewersCommand(prNumber, reviewers) {
+    const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map((user) => `--add-reviewer=${user}`)];
     return (0, import_node_child_process.execFileSync)("gh", args);
   }
 };
@@ -34448,8 +34463,9 @@ function parseBoolean(value) {
   if (normalized === "false") return false;
   return null;
 }
-function setOutputs({ assigned, assignees = [], source = "" }) {
+function setOutputs({ assigned, assignees = [], reviewers = [], source = "" }) {
   setOutput("assignees", assignees.join(","));
+  setOutput("reviewers", reviewers.join(","));
   setOutput("source", source);
   setOutput("assigned", String(assigned));
 }
@@ -34491,11 +34507,15 @@ async function run() {
   if (skipDrafts === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "skip-drafts" must be "true" or "false".`);
   }
+  const requestReview = parseBoolean(getInput("request-review"));
+  if (requestReview === null) {
+    return action_logger_default.fail(`\u2757\uFE0F Input "request-review" must be "true" or "false".`);
+  }
   const skipBots = parseBoolean(getInput("skip-bots"));
   if (skipBots === null) {
     return action_logger_default.fail(`\u2757\uFE0F Input "skip-bots" must be "true" or "false".`);
   }
-  const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
+  const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
   const finish = async (result) => {
     report.result = result;
     await writeSummary(report);
@@ -34509,16 +34529,25 @@ async function run() {
   }
   const ghCommand = new command_default();
   let currentAssignees;
+  let hasReviewRequests = false;
   try {
-    currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
+    if (requestReview) {
+      const state = ghCommand.getStateCommand(pullRequest.number);
+      currentAssignees = state.assignees.join(" ");
+      hasReviewRequests = state.reviewRequests > 0;
+    } else {
+      currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
+    }
   } catch (error2) {
     return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
   }
-  if (currentAssignees && currentAssignees.length > 0) {
+  const needAssignees = !(currentAssignees && currentAssignees.length > 0);
+  const needReviewers = requestReview && !hasReviewRequests;
+  if (!needAssignees && !needReviewers) {
     report.short = true;
     setOutputs({ assigned: false });
     await finish(`already assigned: ${currentAssignees}`);
-    return action_logger_default.success(`\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
+    return action_logger_default.success(requestReview ? `\u2714\uFE0F PR already has assignees (${currentAssignees}) and review requests` : `\u2714\uFE0F PR already has assignees: ${currentAssignees}`);
   }
   const tried = {};
   const source = readCandidates({ assigneesInput, inputPath, tried });
@@ -34603,26 +34632,63 @@ async function run() {
     }
     assignees = assignees.slice(0, count);
   }
+  let reviewers = [];
+  if (needReviewers) {
+    reviewers = assignees.filter((user) => !isAuthor(user) && user !== "@me");
+    if (reviewers.length === 0) action_logger_default.info("\u2139\uFE0F Nobody to ask for a review: the author cannot review their own pull request.");
+  }
+  report.reviewers = reviewers;
+  const number = pullRequest.number;
+  const summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
   action_logger_default.dim(`Final assignees to assign: ${assignees}`);
   if (dryRun) {
-    setOutputs({ assigned: false, assignees, source: source.kind });
-    await finish(`would assign ${assignees.join(", ")}`);
-    return action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+    setOutputs({ assigned: false, assignees: needAssignees ? assignees : [], reviewers, source: source.kind });
+    await finish(summaryOf(
+      needAssignees ? `would assign ${assignees.join(", ")}` : "",
+      reviewers.length > 0 ? `would request review from ${reviewers.join(", ")}` : ""
+    ));
+    if (needAssignees) action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${number}`);
+    if (reviewers.length > 0) action_logger_default.success(`\u{1F50E} Dry run: would request review from ${reviewers.join(", ")} on PR #${number}`);
+    return;
+  }
+  if (needAssignees) {
+    try {
+      ghCommand.addAssigneesCommand(number, assignees);
+    } catch (error2) {
+      await finish("failed to assign, see the log");
+      return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
+    }
+  }
+  const assigned = needAssignees ? assignees : [];
+  let requested = [];
+  if (reviewers.length > 0) {
+    try {
+      ghCommand.addReviewersCommand(number, reviewers);
+      requested = reviewers;
+    } catch (error2) {
+      const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
+      try {
+        setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
+      } catch (outputError) {
+        action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
+      }
+      report.reviewers = [];
+      await finish(`${done}, but the review request failed`);
+      return action_logger_default.fail(`\u2757\uFE0F ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error2.message}`);
+    }
   }
   try {
-    ghCommand.addAssigneesCommand(pullRequest.number, assignees);
+    setOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
   } catch (error2) {
-    await finish("failed to assign, see the log");
-    return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
+    await finish(summaryOf(assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "", requested.length > 0 ? `requested review from ${requested.join(", ")}` : "") + ", but the outputs could not be set");
+    return action_logger_default.fail(`\u2757\uFE0F The pull request is updated, but failed to set the outputs: ${error2.message}`);
   }
-  try {
-    setOutputs({ assigned: true, assignees, source: source.kind });
-  } catch (error2) {
-    await finish(`assigned ${assignees.join(", ")}, but the outputs could not be set`);
-    return action_logger_default.fail(`\u2757\uFE0F Assigned ${assignees.join(", ")}, but failed to set the outputs: ${error2.message}`);
-  }
-  await finish(`assigned ${assignees.join(", ")}`);
-  action_logger_default.success(`\u2714\uFE0F Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
+  await finish(summaryOf(
+    assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "",
+    requested.length > 0 ? `requested review from ${requested.join(", ")}` : ""
+  ));
+  if (assigned.length > 0) action_logger_default.success(`\u2714\uFE0F Assigned ${assigned.length} user(s) to PR #${number}: ${assigned.join(", ")}`);
+  if (requested.length > 0) action_logger_default.success(`\u2714\uFE0F Requested review from ${requested.length} user(s) on PR #${number}: ${requested.join(", ")}`);
 }
 var index_default = run();
 /*! Bundled license information:

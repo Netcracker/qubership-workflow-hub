@@ -14,8 +14,24 @@ class GhCommand {
         return execFileSync("gh", args).toString().trim();
     }
 
+    // The assignees and the review requests in one call: { assignees: [logins], reviewRequests: number }.
+    // A request for a user or for a team counts as one.
+    getStateCommand(prNumber) {
+        const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
+        const state = JSON.parse(execFileSync("gh", args).toString());
+        return {
+            assignees: (state.assignees ?? []).map(user => user.login),
+            reviewRequests: (state.reviewRequests ?? []).length,
+        };
+    }
+
     addAssigneesCommand(prNumber, assignees) {
         const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map(user => `--add-assignee=${user}`)];
+        return execFileSync("gh", args);
+    }
+
+    addReviewersCommand(prNumber, reviewers) {
+        const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map(user => `--add-reviewer=${user}`)];
         return execFileSync("gh", args);
     }
 }

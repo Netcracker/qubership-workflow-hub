@@ -34,8 +34,9 @@ function parseBoolean(value) {
 
 // The outputs are strings. They are set only at a successful end of the action.
 // assignees holds the values passed to gh, so @me and @copilot stay as they are.
-function setOutputs({ assigned, assignees = [], source = "" }) {
+function setOutputs({ assigned, assignees = [], reviewers = [], source = "" }) {
     core.setOutput("assignees", assignees.join(","));
+    core.setOutput("reviewers", reviewers.join(","));
     core.setOutput("source", source);
     core.setOutput("assigned", String(assigned));
 }
@@ -87,12 +88,16 @@ async function run() {
     if (skipDrafts === null) {
         return log.fail(`❗️ Input "skip-drafts" must be "true" or "false".`);
     }
+    const requestReview = parseBoolean(core.getInput("request-review"));
+    if (requestReview === null) {
+        return log.fail(`❗️ Input "request-review" must be "true" or "false".`);
+    }
     const skipBots = parseBoolean(core.getInput("skip-bots"));
     if (skipBots === null) {
         return log.fail(`❗️ Input "skip-bots" must be "true" or "false".`);
     }
 
-    const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], excluded: "", short: false, result: "" };
+    const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
     const finish = async result => {
         report.result = result;
         await writeSummary(report);
@@ -107,19 +112,31 @@ async function run() {
         return log.info(`ℹ️ Skipped: ${whySkipped}.`);
     }
 
-    // A pull request that already has an assignee needs nothing: no source is read and nothing is drawn.
+    // What is needed: the assignees when there is none, the review request when asked for and there is none yet.
+    // Without request-review the state is read as before, with the same single call.
     const ghCommand = new GhCommand();
     let currentAssignees;
+    let hasReviewRequests = false;
     try {
-        currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
+        if (requestReview) {
+            const state = ghCommand.getStateCommand(pullRequest.number);
+            currentAssignees = state.assignees.join(" ");
+            hasReviewRequests = state.reviewRequests > 0;
+        } else {
+            currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
+        }
     } catch (error) {
         return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
     }
-    if (currentAssignees && currentAssignees.length > 0) {
+    const needAssignees = !(currentAssignees && currentAssignees.length > 0);
+    const needReviewers = requestReview && !hasReviewRequests;
+    if (!needAssignees && !needReviewers) {
         report.short = true;
         setOutputs({ assigned: false });
         await finish(`already assigned: ${currentAssignees}`);
-        return log.success(`✔️ PR already has assignees: ${currentAssignees}`);
+        return log.success(requestReview
+            ? `✔️ PR already has assignees (${currentAssignees}) and review requests`
+            : `✔️ PR already has assignees: ${currentAssignees}`);
     }
 
     const tried = {};
@@ -224,29 +241,72 @@ async function run() {
         assignees = assignees.slice(0, count);
     }
 
-    log.dim(`Final assignees to assign: ${assignees}`);
-    // Everything above runs as in a real run; only the write is skipped.
-    if (dryRun) {
-        setOutputs({ assigned: false, assignees, source: source.kind });
-        await finish(`would assign ${assignees.join(", ")}`);
-        return log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${pullRequest.number}`);
+    // The reviewers are drawn from the same pool, never taken from the existing assignees.
+    // GitHub does not allow a review from the author; @me would be the account of the token.
+    let reviewers = [];
+    if (needReviewers) {
+        reviewers = assignees.filter(user => !isAuthor(user) && user !== "@me");
+        if (reviewers.length === 0) log.info("ℹ️ Nobody to ask for a review: the author cannot review their own pull request.");
     }
-    try {
-        ghCommand.addAssigneesCommand(pullRequest.number, assignees);
-    } catch (error) {
-        await finish("failed to assign, see the log");
-        return log.fail(`❗️ Failed to assign users: ${error.message}`);
+    report.reviewers = reviewers;
+    const number = pullRequest.number;
+    const summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
+
+    log.dim(`Final assignees to assign: ${assignees}`);
+    // Everything above runs as in a real run; only the writes are skipped.
+    if (dryRun) {
+        setOutputs({ assigned: false, assignees: needAssignees ? assignees : [], reviewers, source: source.kind });
+        await finish(summaryOf(
+            needAssignees ? `would assign ${assignees.join(", ")}` : "",
+            reviewers.length > 0 ? `would request review from ${reviewers.join(", ")}` : "",
+        ));
+        if (needAssignees) log.success(`🔎 Dry run: would assign ${assignees.join(", ")} to PR #${number}`);
+        if (reviewers.length > 0) log.success(`🔎 Dry run: would request review from ${reviewers.join(", ")} on PR #${number}`);
+        return;
     }
 
-    // The users are assigned by now: a failure here must not be reported as a failed assignment.
-    try {
-        setOutputs({ assigned: true, assignees, source: source.kind });
-    } catch (error) {
-        await finish(`assigned ${assignees.join(", ")}, but the outputs could not be set`);
-        return log.fail(`❗️ Assigned ${assignees.join(", ")}, but failed to set the outputs: ${error.message}`);
+    if (needAssignees) {
+        try {
+            ghCommand.addAssigneesCommand(number, assignees);
+        } catch (error) {
+            await finish("failed to assign, see the log");
+            return log.fail(`❗️ Failed to assign users: ${error.message}`);
+        }
     }
-    await finish(`assigned ${assignees.join(", ")}`);
-    log.success(`✔️ Assigned ${assignees.length} user(s) to PR #${pullRequest.number}: ${assignees.join(", ")}`);
+    const assigned = needAssignees ? assignees : [];
+
+    let requested = [];
+    if (reviewers.length > 0) {
+        try {
+            ghCommand.addReviewersCommand(number, reviewers);
+            requested = reviewers;
+        } catch (error) {
+            // Part of the work is done: the outputs and the summary tell what really happened, and the step fails.
+            const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
+            try {
+                setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
+            } catch (outputError) {
+                log.warn(`⚠️ Could not set the outputs: ${outputError.message}`);
+            }
+            report.reviewers = [];
+            await finish(`${done}, but the review request failed`);
+            return log.fail(`❗️ ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error.message}`);
+        }
+    }
+
+    // The work is done by now: a failure here must not be reported as a failed assignment.
+    try {
+        setOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
+    } catch (error) {
+        await finish(summaryOf(assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "", requested.length > 0 ? `requested review from ${requested.join(", ")}` : "") + ", but the outputs could not be set");
+        return log.fail(`❗️ The pull request is updated, but failed to set the outputs: ${error.message}`);
+    }
+    await finish(summaryOf(
+        assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "",
+        requested.length > 0 ? `requested review from ${requested.join(", ")}` : "",
+    ));
+    if (assigned.length > 0) log.success(`✔️ Assigned ${assigned.length} user(s) to PR #${number}: ${assigned.join(", ")}`);
+    if (requested.length > 0) log.success(`✔️ Requested review from ${requested.length} user(s) on PR #${number}: ${requested.join(", ")}`);
 }
 
 export default run();

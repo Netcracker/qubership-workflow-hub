@@ -7,6 +7,8 @@ const existsSync = jest.fn();
 const readFileSync = jest.fn();
 const load = jest.fn();
 const getAssignees = jest.fn();
+const getState = jest.fn();
+const addReviewers = jest.fn();
 const addAssignees = jest.fn();
 const log = { info: jest.fn(), warn: jest.fn(), dim: jest.fn(), fail: jest.fn(), success: jest.fn() };
 const context = { payload: {} };
@@ -24,6 +26,8 @@ jest.unstable_mockModule("../src/loader.js", () => ({
 jest.unstable_mockModule("../src/command.js", () => ({
   default: jest.fn().mockImplementation(() => ({
     getAssigneesCommand: getAssignees,
+    getStateCommand: getState,
+    addReviewersCommand: addReviewers,
     addAssigneesCommand: addAssignees,
   })),
 }));
@@ -38,11 +42,12 @@ describe("PR assignment", () => {
     jest.resetModules();
     jest.resetAllMocks();
     context.payload = { pull_request: { number: 42, user: { login: "author" } } };
-    inputs = { shuffle: "1", "self-assign": "false", "dry-run": "false", "skip-drafts": "false", "skip-bots": "false" };
+    inputs = { shuffle: "1", "self-assign": "false", "dry-run": "false", "skip-drafts": "false", "skip-bots": "false", "request-review": "false" };
     getInput.mockImplementation(name => inputs[name] || "");
     existsSync.mockImplementation(file => file === ".github/pr-assigner-config.yml");
     load.mockReturnValue({ assignees: ["alice"] });
     getAssignees.mockReturnValue("");
+    getState.mockReturnValue({ assignees: [], reviewRequests: 0 });
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -405,7 +410,7 @@ describe("PR assignment", () => {
       expect(log.fail).not.toHaveBeenCalled();
       expect(log.info).toHaveBeenCalledWith(expect.stringContaining(reason));
       expect(writeSummary.mock.calls.at(-1)[0]).toMatchObject({ short: true, result: `skipped: ${reason}` });
-      expect(Object.fromEntries(setOutput.mock.calls)).toEqual({ assignees: "", source: "", assigned: "false" });
+      expect(Object.fromEntries(setOutput.mock.calls)).toEqual({ assignees: "", reviewers: "", source: "", assigned: "false" });
     };
     const assertProcessed = () => {
       expect(addAssignees).toHaveBeenCalledTimes(1);
@@ -532,6 +537,160 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("request-review", () => {
+    const pool = { assignees: ["alice", "bob", "carol"] };
+    const out = () => Object.fromEntries(setOutput.mock.calls);
+    const last = () => writeSummary.mock.calls.at(-1)[0];
+
+    beforeEach(() => {
+      inputs["request-review"] = "true";
+      load.mockReturnValue(pool);
+    });
+
+    test.each([["yes"], ["no"], ["0"], ["1"], ["off"], [""]])("rejects %p before gh is called", async value => {
+      inputs["request-review"] = value;
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith('❗️ Input "request-review" must be "true" or "false".');
+      expect(getState).not.toHaveBeenCalled();
+      expect(getAssignees).not.toHaveBeenCalled();
+    });
+
+    test("false keeps the old single call and requests nobody", async () => {
+      inputs["request-review"] = "false";
+      await executeAction();
+      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(getState).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(out().reviewers).toBe("");
+      expect(last().requestReview).toBe(false);
+    });
+
+    test("assigns first, then requests the review from the same users, with one read", async () => {
+      const order = [];
+      addAssignees.mockImplementation(() => order.push("assign"));
+      addReviewers.mockImplementation(() => order.push("review"));
+      inputs.shuffle = "2";
+      jest.spyOn(Math, "random").mockReturnValue(0);
+      await executeAction();
+      expect(order).toEqual(["assign", "review"]);
+      expect(getState).toHaveBeenCalledTimes(1);
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["bob", "carol"]);
+      expect(addReviewers).toHaveBeenCalledWith(42, ["bob", "carol"]);
+      expect(out()).toEqual({ assignees: "bob,carol", reviewers: "bob,carol", source: "configuration", assigned: "true" });
+      expect(last()).toMatchObject({ requestReview: true, reviewers: ["bob", "carol"], result: "assigned bob, carol; requested review from bob, carol" });
+      expect(log.fail).not.toHaveBeenCalled();
+    });
+
+    test("an assignee exists, no review request: only the review is requested, drawn from the pool", async () => {
+      getState.mockReturnValue({ assignees: ["zed"], reviewRequests: 0 });
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).toHaveBeenCalledTimes(1);
+      expect(addReviewers.mock.calls[0][1]).not.toContain("zed");
+      expect(load).toHaveBeenCalled();
+      expect(out()).toMatchObject({ assignees: "", assigned: "false", source: "configuration" });
+      expect(out().reviewers).toBe(addReviewers.mock.calls[0][1].join(","));
+    });
+
+    test("no assignee, a review request exists: only the assignment", async () => {
+      getState.mockReturnValue({ assignees: [], reviewRequests: 1 });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(out().reviewers).toBe("");
+    });
+
+    test("both exist: nothing is done, short summary", async () => {
+      getState.mockReturnValue({ assignees: ["zed"], reviewRequests: 2 });
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(last()).toMatchObject({ short: true });
+      expect(out()).toEqual({ assignees: "", reviewers: "", source: "", assigned: "false" });
+    });
+
+    test("the author is never requested; with self-assign true nobody is", async () => {
+      inputs["self-assign"] = "true";
+      load.mockReturnValue({ assignees: ["alice", "Author"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["Author"]);
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining("cannot review"));
+      expect(out()).toMatchObject({ assignees: "Author", reviewers: "", assigned: "true" });
+    });
+
+    test("@me is not requested, @copilot is", async () => {
+      inputs.assignees = "@me, @copilot";
+      load.mockReturnValue(undefined);
+      inputs.shuffle = "2";
+      await executeAction();
+      expect(addReviewers).toHaveBeenCalledWith(42, expect.arrayContaining(["@copilot"]));
+      expect(addReviewers.mock.calls[0][1]).not.toContain("@me");
+    });
+
+    test("a failed review request fails the step, the real state is reported", async () => {
+      addReviewers.mockImplementation(() => { throw new Error("not a collaborator"); });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringMatching(/Assigned .*, but failed to request the review: not a collaborator/));
+      expect(log.success).not.toHaveBeenCalled();
+      expect(out()).toMatchObject({ assigned: "true", reviewers: "" });
+      expect(out().assignees).toBe(addAssignees.mock.calls[0][1].join(","));
+      expect(last().result).toMatch(/^assigned .*, but the review request failed$/);
+      expect(last().reviewers).toEqual([]);
+    });
+
+    test("a failed review request without an assignment", async () => {
+      getState.mockReturnValue({ assignees: ["zed"], reviewRequests: 0 });
+      addReviewers.mockImplementation(() => { throw new Error("denied"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Failed to request the review: denied"));
+      expect(out()).toMatchObject({ assigned: "false", assignees: "", reviewers: "" });
+    });
+
+    test("a failed assignment does not request the review", async () => {
+      addAssignees.mockImplementation(() => { throw new Error("denied"); });
+      await executeAction();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+
+    test("a failing read fails before anything is written", async () => {
+      getState.mockImplementation(() => { throw new Error("Bad credentials"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Bad credentials"));
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+    });
+
+    test("a dry run changes nothing and names both parts", async () => {
+      inputs["dry-run"] = "true";
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("would assign"));
+      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("would request review from"));
+      expect(out().assigned).toBe("false");
+      expect(out().reviewers).not.toBe("");
+    });
+
+    test("a draft is skipped for both parts, before gh", async () => {
+      context.payload = { pull_request: { number: 42, draft: true, user: { login: "author", type: "User" } } };
+      inputs["skip-drafts"] = "true";
+      await executeAction();
+      expect(getState).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+    });
+
+    test("the summary has the reviewers row only with the input", async () => {
+      await executeAction();
+      expect(last()).toMatchObject({ requestReview: true });
+    });
+  });
+
   describe("outputs", () => {
     const outputs = () => Object.fromEntries(setOutput.mock.calls);
 
@@ -540,7 +699,7 @@ describe("PR assignment", () => {
       load.mockReturnValue({ assignees: ["alice", "bob", "carol"] });
       await executeAction();
       const value = outputs();
-      expect(setOutput).toHaveBeenCalledTimes(3);
+      expect(setOutput).toHaveBeenCalledTimes(4);
       expect(value.assigned).toBe("true");
       expect(value.source).toBe("configuration");
       expect(value.assignees).toBe(addAssignees.mock.calls[0][1].join(","));
@@ -560,14 +719,14 @@ describe("PR assignment", () => {
     test("the input as the source", async () => {
       inputs.assignees = "alice";
       await executeAction();
-      expect(outputs()).toEqual({ assignees: "alice", source: "input", assigned: "true" });
+      expect(outputs()).toEqual({ assignees: "alice", reviewers: "", source: "input", assigned: "true" });
     });
 
     test("CODEOWNERS as the source", async () => {
       existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
       readFileSync.mockReturnValue("* @alice");
       await executeAction();
-      expect(outputs()).toEqual({ assignees: "alice", source: "codeowners", assigned: "true" });
+      expect(outputs()).toEqual({ assignees: "alice", reviewers: "", source: "codeowners", assigned: "true" });
     });
 
     test("@me and @copilot are kept as they are", async () => {
@@ -583,26 +742,26 @@ describe("PR assignment", () => {
       inputs["dry-run"] = "true";
       inputs.assignees = "alice";
       await executeAction();
-      expect(outputs()).toEqual({ assignees: "alice", source: "input", assigned: "false" });
+      expect(outputs()).toEqual({ assignees: "alice", reviewers: "", source: "input", assigned: "false" });
     });
 
     test("the author is assigned with self-assign true", async () => {
       inputs["self-assign"] = "true";
       load.mockReturnValue({ assignees: ["alice", "Author"] });
       await executeAction();
-      expect(outputs()).toEqual({ assignees: "Author", source: "configuration", assigned: "true" });
+      expect(outputs()).toEqual({ assignees: "Author", reviewers: "", source: "configuration", assigned: "true" });
     });
 
     test("an existing assignee gives empty values", async () => {
       getAssignees.mockReturnValue("bob");
       await executeAction();
-      expect(outputs()).toEqual({ assignees: "", source: "", assigned: "false" });
+      expect(outputs()).toEqual({ assignees: "", reviewers: "", source: "", assigned: "false" });
     });
 
     test("the author as the only candidate keeps the source", async () => {
       load.mockReturnValue({ assignees: ["Author"] });
       await executeAction();
-      expect(outputs()).toEqual({ assignees: "", source: "configuration", assigned: "false" });
+      expect(outputs()).toEqual({ assignees: "", reviewers: "", source: "configuration", assigned: "false" });
     });
 
     test("the source stays configuration after the fallback to the legacy file", async () => {

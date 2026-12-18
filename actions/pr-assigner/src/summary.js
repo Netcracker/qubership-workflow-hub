@@ -37,6 +37,7 @@ export async function writeSummary(report) {
                 ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
                 ["Candidates", list(report.candidates)],
                 ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
+                ...(report.requestReview ? [["Reviewers", list(report.reviewers ?? [])]] : []),
                 ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
                 ["Result", escapeCell(report.result, MAX_RESULT)],
             ];

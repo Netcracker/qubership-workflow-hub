@@ -26,9 +26,15 @@ inputs:
     description: "true: do nothing for a pull request opened by a bot (Renovate, Dependabot): the author account type is Bot."
     default: "false"
     required: false
+  request-review:
+    description: "true: also request a review from the chosen users (never from the author). Done when the pull request has no review request yet, also if it already has an assignee. Needs pull-requests: write."
+    default: "false"
+    required: false
 outputs:
   assignees:
     description: "The logins passed to gh pr edit, separated by commas (in a dry run: the logins that would be passed). @me and @copilot stay as they are. Empty when nobody was chosen."
+  reviewers:
+    description: "The logins a review was requested from, separated by commas (in a dry run: the logins that would be asked). Empty when none."
   source:
     description: "Where the candidates came from: input, configuration or codeowners. Empty when no source was read."
   assigned:
