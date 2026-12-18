@@ -18,6 +18,14 @@ inputs:
     description: "true: only log who would be assigned, do not change the pull request. Reads the pull request, so it needs read access to it. false: assign."
     default: "false"
     required: false
+  skip-drafts:
+    description: "true: do nothing for a draft pull request. Add ready_for_review to the workflow triggers to assign it later."
+    default: "false"
+    required: false
+  skip-bots:
+    description: "true: do nothing for a pull request opened by a bot (Renovate, Dependabot): the author account type is Bot."
+    default: "false"
+    required: false
 outputs:
   assignees:
     description: "The logins passed to gh pr edit, separated by commas (in a dry run: the logins that would be passed). @me and @copilot stay as they are. Empty when nobody was chosen."

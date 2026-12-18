@@ -9,6 +9,8 @@ If the user names the people to assign in the request, use the `assignees` input
 
 The same goes for `dry-run`, and it is more dangerous: a release up to v3.1.0 ignores `dry-run: true` and really assigns people. Never generate a workflow with `dry-run` for such a release; tell the user that a preview is not available there. For a release that has it, grant only `pull-requests: read` (add `contents: read` only if a file is read).
 
+The same goes for `skip-drafts` and `skip-bots`: an older release ignores them and assigns drafts and bot PRs. Never generate them for such a release; tell the user.
+
 Otherwise, before asking, check the repository in this order, because the action uses the first source that exists:
 
 1. A configuration file. With `configuration-path` only that file is checked (if it is missing, CODEOWNERS is used); without it `.qubership/pr-assigner-config.yml`, then the old `.github/pr-assigner-config.yml`. If a file exists, the action uses it and ignores CODEOWNERS, so generate the config-file variant and do not ask.
@@ -83,6 +85,8 @@ count: 2
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
 | `assignees` | Logins separated by commas, spaces or new lines; no file is read. Not with `configuration-path`. Without a checkout also set `GH_REPO: ${{ github.repository }}` in `env`. Needs the release after v3.1.0 |
+| `skip-drafts` | `true` does nothing for a draft PR; add `ready_for_review` to the triggers to assign it later. Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
+| `skip-bots` | `true` does nothing for a PR opened by a bot (Renovate, Dependabot). Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
 | `dry-run` | `true` logs who would be assigned and changes nothing; reads the PR, so `pull-requests: read` is enough. Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
 | `configuration-path` | Path to config file. Default: `.qubership/pr-assigner-config.yml` |
 | `self-assign` | `true` — allow PR author to be assigned if they appear in the assignee list. Only `true` or `false` are accepted, anything else fails the action. With `false` the author is never assigned (if they are the only candidate, nobody is). Default: `false` |
@@ -95,7 +99,7 @@ From the same release the outputs `assignees` (comma-separated, `@me` and `@copi
 
 ```text
 pull_request → pr-assigner
-               skips a PR that already has an assignee, else reads the input, config or CODEOWNERS and assigns users
+               skips a draft or a bot PR (if asked), then a PR that already has an assignee, else reads the input, config or CODEOWNERS and assigns users
 ```
 
 Action ref (from Pin table):
