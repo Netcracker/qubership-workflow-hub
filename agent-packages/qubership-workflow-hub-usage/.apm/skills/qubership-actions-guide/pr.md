@@ -9,7 +9,7 @@ If the user names the people to assign in the request, use the `assignees` input
 
 The same goes for `dry-run`, and it is more dangerous: a release up to v3.1.0 ignores `dry-run: true` and really assigns people. Never generate a workflow with `dry-run` for such a release; tell the user that a preview is not available there. For a release that has it, grant only `pull-requests: read` (add `contents: read` only if a file is read).
 
-The same goes for `skip-drafts` and `skip-bots`: an older release ignores them and assigns drafts and bot PRs. Never generate them for such a release; tell the user.
+The same goes for `request-review`, `skip-drafts` and `skip-bots`: an older release ignores them and assigns drafts and bot PRs. Never generate them for such a release; tell the user.
 
 Otherwise, before asking, check the repository in this order, because the action uses the first source that exists:
 
@@ -85,6 +85,7 @@ count: 2
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
 | `assignees` | Logins separated by commas, spaces or new lines; no file is read. Not with `configuration-path`. Without a checkout also set `GH_REPO: ${{ github.repository }}` in `env`. Needs the release after v3.1.0 |
+| `request-review` | `true` also requests a review from the chosen users (never the author), after the assignment; needs `pull-requests: write`. Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
 | `skip-drafts` | `true` does nothing for a draft PR; add `ready_for_review` to the triggers to assign it later. Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
 | `skip-bots` | `true` does nothing for a PR opened by a bot (Renovate, Dependabot). Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
 | `dry-run` | `true` logs who would be assigned and changes nothing; reads the PR, so `pull-requests: read` is enough. Only `true` or `false`. Default: `false`. Needs the release after v3.1.0 |
@@ -93,7 +94,7 @@ count: 2
 
 From the release after v3.1.0 the action also writes a job summary on the run page: the source, the candidates, the skipped entries with reasons and the result. No input or permission is needed.
 
-From the same release the outputs `assignees` (comma-separated, `@me` and `@copilot` kept), `source` (`input`, `configuration` or `codeowners`) and `assigned` are set. Compare as a string, `steps.<id>.outputs.assigned == 'true'`, and pass the values through `env:`, never straight into a `run:` script.
+From the same release the outputs `assignees` (comma-separated, `@me` and `@copilot` kept), `source` (`input`, `configuration` or `codeowners`) and `assigned` are set. Compare as a string, `steps.<id>.outputs.assigned == 'true'`, and pass the values through `env:`, never straight into a `run:` script. The output `reviewers` lists who was asked for a review (with `request-review`).
 
 ### Pipeline
 

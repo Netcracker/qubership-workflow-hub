@@ -68,6 +68,13 @@ describe("writeSummary", () => {
     for (const login of logins) expect(rowOf("Result")).toContain(login);
   });
 
+  test("the Reviewers row is shown only with request-review", async () => {
+    await writeSummary({ ...base, requestReview: true, reviewers: ["bob", "carol"] });
+    expect(rowOf("Reviewers")).toBe("bob, carol");
+    await writeSummary({ ...base, requestReview: false, reviewers: [] });
+    expect(tables.at(-1).slice(1).map(row => row[0])).not.toContain("Reviewers");
+  });
+
   test("does nothing without GITHUB_STEP_SUMMARY", async () => {
     delete process.env.GITHUB_STEP_SUMMARY;
     await writeSummary(base);

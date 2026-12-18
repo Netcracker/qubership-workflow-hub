@@ -43,6 +43,40 @@ describe("GhCommand", () => {
     );
   });
 
+  describe("getStateCommand", () => {
+    test("reads the assignees and counts the review requests in one call", () => {
+      mockExecFileSync.mockReturnValue(Buffer.from(JSON.stringify({
+        assignees: [{ login: "alice" }, { login: "bob" }],
+        reviewRequests: [{ login: "carol" }, { name: "team", slug: "team" }],
+      })));
+      expect(cmd.getStateCommand(42)).toEqual({ assignees: ["alice", "bob"], reviewRequests: 2 });
+      expect(mockExecFileSync).toHaveBeenCalledTimes(1);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"]);
+    });
+
+    test("empty lists", () => {
+      mockExecFileSync.mockReturnValue(Buffer.from("{}"));
+      expect(cmd.getStateCommand(1)).toEqual({ assignees: [], reviewRequests: 0 });
+    });
+
+    test("rejects a bad pull request number without running gh", () => {
+      expect(() => cmd.getStateCommand("1; id")).toThrow("positive integer");
+      expect(mockExecFileSync).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("addReviewersCommand", () => {
+    test("passes every login as its own --add-reviewer argument, no shell", () => {
+      cmd.addReviewersCommand(10, ["alice", "@copilot"]);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "10", "--add-reviewer=alice", "--add-reviewer=@copilot"]);
+    });
+
+    test("rejects a bad pull request number without running gh", () => {
+      expect(() => cmd.addReviewersCommand(0, ["a"])).toThrow("positive integer");
+      expect(mockExecFileSync).not.toHaveBeenCalled();
+    });
+  });
+
   describe("addAssigneesCommand", () => {
     test("passes every login as its own --add-assignee argument", () => {
       mockExecFileSync.mockReturnValue(undefined);
