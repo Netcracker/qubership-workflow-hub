@@ -19,30 +19,6 @@ describe("GhCommand", () => {
     cmd = new GhCommand();
   });
 
-  describe("getAssigneesCommand", () => {
-    test("returns trimmed string of current assignees", () => {
-      mockExecFileSync.mockReturnValue(Buffer.from("  user1 user2  \n"));
-      const result = cmd.getAssigneesCommand(42);
-      expect(result).toBe("user1 user2");
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", [
-        "pr", "view", "42", "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")',
-      ]);
-    });
-
-    test("returns empty string when no assignees", () => {
-      mockExecFileSync.mockReturnValue(Buffer.from(""));
-      expect(cmd.getAssigneesCommand(1)).toBe("");
-    });
-
-    test.each([["1; id"], ["$(id)"], [0], [-3], [1.5], [NaN], [undefined], [null], ["abc"]])(
-      "rejects the pull request number %p without running gh",
-      value => {
-        expect(() => cmd.getAssigneesCommand(value)).toThrow("positive integer");
-        expect(mockExecFileSync).not.toHaveBeenCalled();
-      }
-    );
-  });
-
   describe("getStateCommand", () => {
     test("reads the assignees and counts the review requests in one call", () => {
       mockExecFileSync.mockReturnValue(Buffer.from(JSON.stringify({
@@ -52,6 +28,23 @@ describe("GhCommand", () => {
       expect(cmd.getStateCommand(42)).toEqual({ assignees: ["alice", "bob"], reviewRequests: 2 });
       expect(mockExecFileSync).toHaveBeenCalledTimes(1);
       expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"]);
+    });
+
+    test("the same single call and arguments for every run", () => {
+      mockExecFileSync.mockReturnValue(Buffer.from("{}"));
+      cmd.getStateCommand("42");
+      expect(mockExecFileSync).toHaveBeenCalledTimes(1);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"]);
+    });
+
+    test("output that is not JSON throws, nothing is returned", () => {
+      mockExecFileSync.mockReturnValue(Buffer.from("not json"));
+      expect(() => cmd.getStateCommand(1)).toThrow(SyntaxError);
+    });
+
+    test.each([[0], [-3], [1.5], [NaN], [undefined], [null], ["abc"], ["$(id)"]])("rejects the pull request number %p without running gh", value => {
+      expect(() => cmd.getStateCommand(value)).toThrow("positive integer");
+      expect(mockExecFileSync).not.toHaveBeenCalled();
     });
 
     test("empty lists", () => {

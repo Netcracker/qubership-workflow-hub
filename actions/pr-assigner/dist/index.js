@@ -26847,11 +26847,7 @@ function toPrNumber(value) {
   return String(number);
 }
 var GhCommand = class {
-  getAssigneesCommand(prNumber) {
-    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
-    return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
-  }
-  // The assignees and the review requests in one call: { assignees: [logins], reviewRequests: number }.
+  // The state of the pull request in one call: { assignees: [logins], reviewRequests: number }.
   // A request for a user or for a team counts as one.
   getStateCommand(prNumber) {
     const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
@@ -29783,12 +29779,9 @@ function readCandidates({ assigneesInput, inputPath, tried = {} }) {
 }
 
 // src/run.js
-function readState(gh, number, requestReview) {
-  if (requestReview) {
-    const state = gh.getStateCommand(number);
-    return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
-  }
-  return { currentAssignees: gh.getAssigneesCommand(number), hasReviewRequests: false };
+function readState(gh, number) {
+  const state = gh.getStateCommand(number);
+  return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
 }
 async function run() {
   let pullRequest;
@@ -29813,7 +29806,7 @@ async function run() {
   const ghCommand = new command_default();
   let state;
   try {
-    state = readState(ghCommand, pullRequest.number, requestReview);
+    state = readState(ghCommand, pullRequest.number);
   } catch (error2) {
     return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
   }

@@ -9,12 +9,7 @@ function toPrNumber(value) {
 }
 
 class GhCommand {
-    getAssigneesCommand(prNumber) {
-        const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
-        return execFileSync("gh", args).toString().trim();
-    }
-
-    // The assignees and the review requests in one call: { assignees: [logins], reviewRequests: number }.
+    // The state of the pull request in one call: { assignees: [logins], reviewRequests: number }.
     // A request for a user or for a team counts as one.
     getStateCommand(prNumber) {
         const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];

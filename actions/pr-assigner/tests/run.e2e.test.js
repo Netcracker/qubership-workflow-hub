@@ -12,7 +12,6 @@ const setOutput = jest.fn((name, value) => events.push(["output", name, value]))
 const log = ["info", "warn", "dim", "fail", "success"].reduce((all, level) => ({ ...all, [level]: jest.fn(text => events.push([level, text])) }), {});
 const writeSummary = jest.fn(async report => { events.push(["summary", report.result]); });
 const gh = {
-  getAssigneesCommand: jest.fn(() => ""),
   getStateCommand: jest.fn(() => ({ assignees: [], reviewRequests: 0 })),
   addAssigneesCommand: jest.fn(() => events.push(["gh", "assign"])),
   addReviewersCommand: jest.fn(() => events.push(["gh", "review"])),
@@ -38,7 +37,6 @@ describe("run on a real event file", () => {
     events.length = 0;
     for (const key of Object.keys(inputs)) delete inputs[key];
     Object.assign(inputs, { assignees: "alice", shuffle: "1", "self-assign": "false", "dry-run": "false", "skip-drafts": "false", "skip-bots": "false", "request-review": "false" });
-    gh.getAssigneesCommand.mockReturnValue("");
     gh.getStateCommand.mockReturnValue({ assignees: [], reviewRequests: 0 });
     gh.addAssigneesCommand.mockImplementation(() => events.push(["gh", "assign"]));
     gh.addReviewersCommand.mockImplementation(() => events.push(["gh", "review"]));
@@ -53,7 +51,7 @@ describe("run on a real event file", () => {
   test("one assignment from the event file, end to end", async () => {
     writeEvent({ action: "opened", pull_request: { number: 17, draft: false, user: { login: "dave", type: "User" } } });
     await run();
-    expect(gh.getAssigneesCommand).toHaveBeenCalledWith(17);
+    expect(gh.getStateCommand).toHaveBeenCalledWith(17);
     expect(gh.addAssigneesCommand).toHaveBeenCalledWith(17, ["alice"]);
     expect(setOutput).toHaveBeenCalledWith("assignees", "alice");
     expect(setOutput).toHaveBeenCalledWith("assigned", "true");
@@ -65,7 +63,7 @@ describe("run on a real event file", () => {
     writeEvent({ pull_request: { number: 3, draft: true, user: { login: "dave" } } });
     inputs["skip-drafts"] = "true";
     await run();
-    expect(gh.getAssigneesCommand).not.toHaveBeenCalled();
+    expect(gh.getStateCommand).not.toHaveBeenCalled();
     expect(log.info).toHaveBeenCalledWith(expect.stringContaining("draft"));
   });
 
@@ -73,7 +71,7 @@ describe("run on a real event file", () => {
     process.env.GITHUB_EVENT_PATH = path.join(dir, "missing.json");
     await run();
     expect(log.fail).toHaveBeenCalledWith("❗️ No pull request found in the context.");
-    expect(gh.getAssigneesCommand).not.toHaveBeenCalled();
+    expect(gh.getStateCommand).not.toHaveBeenCalled();
     expect(setOutput).not.toHaveBeenCalled();
   });
 

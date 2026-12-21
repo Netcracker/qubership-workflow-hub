@@ -6,7 +6,6 @@ const setOutput = jest.fn();
 const existsSync = jest.fn();
 const readFileSync = jest.fn();
 const load = jest.fn();
-const getAssignees = jest.fn();
 const getState = jest.fn();
 const addReviewers = jest.fn();
 const addAssignees = jest.fn();
@@ -26,7 +25,6 @@ jest.unstable_mockModule("../src/loader.js", () => ({
 }));
 jest.unstable_mockModule("../src/command.js", () => ({
   default: jest.fn().mockImplementation(() => ({
-    getAssigneesCommand: getAssignees,
     getStateCommand: getState,
     addReviewersCommand: addReviewers,
     addAssigneesCommand: addAssignees,
@@ -48,7 +46,6 @@ describe("PR assignment", () => {
     getInput.mockImplementation(name => inputs[name] || "");
     existsSync.mockImplementation(file => file === ".github/pr-assigner-config.yml");
     load.mockReturnValue({ assignees: ["alice"] });
-    getAssignees.mockReturnValue("");
     getState.mockReturnValue({ assignees: [], reviewRequests: 0 });
   });
 
@@ -57,7 +54,7 @@ describe("PR assignment", () => {
   test("assigns a user from the configuration", async () => {
     await executeAction();
     expect(load).toHaveBeenCalledWith(".github/pr-assigner-config.yml", { optional: false });
-    expect(getAssignees).toHaveBeenCalledWith(42);
+    expect(getState).toHaveBeenCalledWith(42);
     expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     expect(log.fail).not.toHaveBeenCalled();
   });
@@ -113,7 +110,7 @@ describe("PR assignment", () => {
       load.mockReturnValue({ assignees: ["alice", "bob"] });
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith(expect.stringContaining('"shuffle" must be a whole number from 1 to 10'));
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
     }
   );
@@ -395,7 +392,7 @@ describe("PR assignment", () => {
       expect(existsSync).not.toHaveBeenCalled();
       expect(readFileSync).not.toHaveBeenCalled();
       expect(load).not.toHaveBeenCalled();
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
     });
   });
@@ -405,7 +402,7 @@ describe("PR assignment", () => {
       context.payload = { pull_request: { number: 42, user: { login: "author", type: "User" }, ...extra } };
     };
     const assertSkipped = reason => {
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
       expect(existsSync).not.toHaveBeenCalled();
       expect(load).not.toHaveBeenCalled();
@@ -467,7 +464,7 @@ describe("PR assignment", () => {
       inputs[name] = value;
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith(`❗️ Input "${name}" must be "true" or "false".`);
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
     });
 
     test("an invalid skip-bots fails even for a draft with skip-drafts true", async () => {
@@ -482,7 +479,7 @@ describe("PR assignment", () => {
     test("a draft that already has an assignee is skipped without a gh call", async () => {
       setPullRequest({ draft: true });
       inputs["skip-drafts"] = "true";
-      getAssignees.mockReturnValue("bob");
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 0 });
       await executeAction();
       assertSkipped(D);
     });
@@ -554,14 +551,12 @@ describe("PR assignment", () => {
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith('❗️ Input "request-review" must be "true" or "false".');
       expect(getState).not.toHaveBeenCalled();
-      expect(getAssignees).not.toHaveBeenCalled();
     });
 
-    test("false keeps the old single call and requests nobody", async () => {
+    test("false reads the state with the same single call and requests nobody", async () => {
       inputs["request-review"] = "false";
       await executeAction();
-      expect(getAssignees).toHaveBeenCalledTimes(1);
-      expect(getState).not.toHaveBeenCalled();
+      expect(getState).toHaveBeenCalledTimes(1);
       expect(addReviewers).not.toHaveBeenCalled();
       expect(out().reviewers).toBe("");
       expect(last().requestReview).toBe(false);
@@ -576,7 +571,6 @@ describe("PR assignment", () => {
       await executeAction();
       expect(order).toEqual(["assign", "review"]);
       expect(getState).toHaveBeenCalledTimes(1);
-      expect(getAssignees).not.toHaveBeenCalled();
       expect(addAssignees).toHaveBeenCalledWith(42, ["bob", "carol"]);
       expect(addReviewers).toHaveBeenCalledWith(42, ["bob", "carol"]);
       expect(out()).toEqual({ assignees: "bob,carol", reviewers: "bob,carol", source: "configuration", assigned: "true" });
@@ -693,13 +687,56 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("the state of the pull request", () => {
+    test.each([["false"], ["true"]])("is read with exactly one call, request-review %p", async value => {
+      inputs["request-review"] = value;
+      await executeAction();
+      expect(getState).toHaveBeenCalledTimes(1);
+      expect(getState).toHaveBeenCalledWith(42);
+    });
+
+    test("existing review requests do not matter without request-review: the assignees are assigned, nobody is asked", async () => {
+      inputs["request-review"] = "false";
+      getState.mockReturnValue({ assignees: [], reviewRequests: 2 });
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(setOutput).toHaveBeenCalledWith("assigned", "true");
+      expect(setOutput).toHaveBeenCalledWith("reviewers", "");
+    });
+
+    test("an existing assignee and review requests without request-review: nothing is done", async () => {
+      inputs["request-review"] = "false";
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 2 });
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(log.success).toHaveBeenCalledWith("✔️ PR already has assignees: bob");
+    });
+
+    test("output that is not JSON fails with the usual message and writes nothing", async () => {
+      getState.mockImplementation(() => { throw new SyntaxError("Unexpected token"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith("❗️ Failed to read the assignees of the pull request: Unexpected token");
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+
+    test("the existing assignees are joined with a space in the message", async () => {
+      getState.mockReturnValue({ assignees: ["bob", "carol"], reviewRequests: 0 });
+      await executeAction();
+      expect(log.success).toHaveBeenCalledWith("✔️ PR already has assignees: bob carol");
+    });
+  });
+
   describe("the event", () => {
     test("an unreadable event fails with its own message, before anything else", async () => {
       readPullRequest.mockImplementationOnce(() => { throw new Error("Can't read the event payload: boom"); });
       await executeAction();
       expect(log.fail).toHaveBeenCalledTimes(1);
       expect(log.fail).toHaveBeenCalledWith("❗️ Can't read the event payload: boom");
-      expect(getAssignees).not.toHaveBeenCalled();
       expect(getState).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
       expect(addReviewers).not.toHaveBeenCalled();
@@ -711,7 +748,7 @@ describe("PR assignment", () => {
       context.payload = {};
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith("❗️ No pull request found in the context.");
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
       expect(setOutput).not.toHaveBeenCalled();
       expect(writeSummary).not.toHaveBeenCalled();
     });
@@ -779,7 +816,7 @@ describe("PR assignment", () => {
     });
 
     test("an existing assignee gives empty values", async () => {
-      getAssignees.mockReturnValue("bob");
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 0 });
       await executeAction();
       expect(outputs()).toEqual({ assignees: "", reviewers: "", source: "", assigned: "false" });
     });
@@ -800,7 +837,7 @@ describe("PR assignment", () => {
     test.each([
       ["an invalid input", () => { inputs.shuffle = "abc"; }],
       ["a conflict of inputs", () => { inputs.assignees = "a"; inputs["configuration-path"] = "c.yml"; }],
-      ["a failing gh pr view", () => getAssignees.mockImplementation(() => { throw new Error("x"); })],
+      ["a failing gh pr view", () => getState.mockImplementation(() => { throw new Error("x"); })],
       ["a missing source", () => existsSync.mockReturnValue(false)],
       ["an unreadable source", () => { load.mockReturnValue(undefined); }],
       ["every entry skipped", () => load.mockReturnValue({ assignees: ["org/team"] })],
@@ -879,7 +916,7 @@ describe("PR assignment", () => {
     });
 
     test("an existing assignee gives a short summary without a source", async () => {
-      getAssignees.mockReturnValue("bob");
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 0 });
       await executeAction();
       expect(report()).toMatchObject({ short: true, source: null, candidates: [], result: "already assigned: bob" });
     });
@@ -1010,7 +1047,7 @@ describe("PR assignment", () => {
       sources.configuration();
       await executeAction();
       expect(addAssignees).not.toHaveBeenCalled();
-      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(getState).toHaveBeenCalledTimes(1);
       expect(log.success).toHaveBeenCalledTimes(1);
       expect(log.success).toHaveBeenCalledWith(expect.stringMatching(/^🔎 Dry run: would assign \w+, \w+ to PR #42$/));
       expect(log.fail).not.toHaveBeenCalled();
@@ -1028,7 +1065,7 @@ describe("PR assignment", () => {
       inputs["dry-run"] = value;
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith('❗️ Input "dry-run" must be "true" or "false".');
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
       expect(addAssignees).not.toHaveBeenCalled();
     });
 
@@ -1057,9 +1094,9 @@ describe("PR assignment", () => {
 
     test("an existing assignee is reported as usual and nothing is read", async () => {
       inputs["dry-run"] = "true";
-      getAssignees.mockReturnValue("bob");
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 0 });
       await executeAction();
-      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(getState).toHaveBeenCalledTimes(1);
       expect(existsSync).not.toHaveBeenCalled();
       expect(log.success).toHaveBeenCalledWith(expect.stringContaining("already has assignees"));
       expect(log.success).not.toHaveBeenCalledWith(expect.stringContaining("Dry run"));
@@ -1088,7 +1125,7 @@ describe("PR assignment", () => {
 
     test("a failing gh pr view still fails the step", async () => {
       inputs["dry-run"] = "true";
-      getAssignees.mockImplementation(() => { throw new Error("Bad credentials"); });
+      getState.mockImplementation(() => { throw new Error("Bad credentials"); });
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Bad credentials"));
       expect(log.success).not.toHaveBeenCalled();
@@ -1100,7 +1137,7 @@ describe("PR assignment", () => {
     load.mockReturnValue({ assignees: ["alice", "Author"] });
     await executeAction();
     expect(log.fail).toHaveBeenCalledWith(expect.stringContaining('"self-assign" must be "true" or "false"'));
-    expect(getAssignees).not.toHaveBeenCalled();
+    expect(getState).not.toHaveBeenCalled();
     expect(addAssignees).not.toHaveBeenCalled();
   });
 
@@ -1148,7 +1185,7 @@ describe("PR assignment", () => {
       load.mockReturnValue({ assignees: ["Author"] });
       await executeAction();
       expect(addAssignees).not.toHaveBeenCalled();
-      expect(getAssignees).toHaveBeenCalledTimes(1);
+      expect(getState).toHaveBeenCalledTimes(1);
       expect(log.fail).not.toHaveBeenCalled();
       expect(log.info).toHaveBeenCalledWith(expect.stringContaining("nobody is assigned"));
     });
@@ -1407,28 +1444,28 @@ describe("PR assignment", () => {
     load.mockReturnValue(undefined);
     await executeAction();
     expect(readFileSync).not.toHaveBeenCalled();
-    expect(getAssignees).toHaveBeenCalledTimes(1);
+    expect(getState).toHaveBeenCalledTimes(1);
     expect(addAssignees).not.toHaveBeenCalled();
   });
 
   test("stops when configuration validation fails", async () => {
     load.mockReturnValue(undefined);
     await executeAction();
-    expect(getAssignees).toHaveBeenCalledTimes(1);
+    expect(getState).toHaveBeenCalledTimes(1);
     expect(addAssignees).not.toHaveBeenCalled();
   });
 
   describe("a pull request that already has an assignee", () => {
     beforeEach(() => {
-      getAssignees.mockReturnValue("bob");
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 0 });
       jest.spyOn(Math, "random");
     });
 
     test("succeeds without reading any source, drawing or assigning", async () => {
       existsSync.mockReturnValue(true);
       await executeAction();
-      expect(getAssignees).toHaveBeenCalledTimes(1);
-      expect(getAssignees).toHaveBeenCalledWith(42);
+      expect(getState).toHaveBeenCalledTimes(1);
+      expect(getState).toHaveBeenCalledWith(42);
       expect(existsSync).not.toHaveBeenCalled();
       expect(readFileSync).not.toHaveBeenCalled();
       expect(load).not.toHaveBeenCalled();
@@ -1463,12 +1500,12 @@ describe("PR assignment", () => {
       Object.assign(inputs, extra);
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith(expect.stringContaining(text));
-      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
     });
   });
 
   test("a failing gh pr view fails the step with a message and assigns nobody", async () => {
-    getAssignees.mockImplementation(() => { throw new Error("Bad credentials"); });
+    getState.mockImplementation(() => { throw new Error("Bad credentials"); });
     await executeAction();
     expect(log.fail).toHaveBeenCalledTimes(1);
     expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Bad credentials"));
@@ -1478,7 +1515,7 @@ describe("PR assignment", () => {
 
   test("without an assignee the source is read and gh pr view is called once", async () => {
     await executeAction();
-    expect(getAssignees).toHaveBeenCalledTimes(1);
+    expect(getState).toHaveBeenCalledTimes(1);
     expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
   });
 });
