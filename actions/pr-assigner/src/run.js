@@ -1,6 +1,7 @@
 import * as core from "@actions/core";
 import log from "@qubership/action-logger";
 import { applyChanges } from "./apply.js";
+import { GhClient } from "./gh-client.js";
 import { chooseUsers } from "./choose.js";
 import GhCommand from "./command.js";
 import { decideNeeds, getSkipReason } from "./decide.js";
@@ -10,12 +11,13 @@ import { createFinish, reportApplied, setOutputs } from "./report.js";
 import { readCandidates } from "./sources.js";
 
 // Reads the assignees and the review requests of the pull request: the stage that talks to GitHub before the decision.
-function readState(gh, number) {
-    const state = gh.getStateCommand(number);
+async function readState(gh, number) {
+    const state = await gh.readState(number);
     return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
 }
 
-export async function run() {
+// sleep can be replaced in tests, so that the pauses of the retries take no real time.
+export async function run({ sleep } = {}) {
     // Inputs: the event, then the values, validated in a fixed order.
     let pullRequest;
     try {
@@ -27,7 +29,7 @@ export async function run() {
 
     const inputs = readInputs(name => core.getInput(name));
     if (inputs.error) return log.fail(`❗️ ${inputs.error}`);
-    const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots } = inputs.values;
+    const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout, retries } = inputs.values;
 
     const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
     const finish = createFinish(report);
@@ -42,12 +44,17 @@ export async function run() {
     }
 
     // Decide: what is needed, from the state of the pull request.
-    const ghCommand = new GhCommand();
+    const ghCommand = new GhClient({
+        command: new GhCommand({ timeoutMs: ghTimeout * 1000 }),
+        retries,
+        sleep,
+        warn: text => log.warn(text),
+    });
     let state;
     try {
-        state = readState(ghCommand, pullRequest.number);
+        state = await readState(ghCommand, pullRequest.number);
     } catch (error) {
-        return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
+        return log.fail(`❗️ Failed to read the assignees of the pull request: ${ghCommand.describe(error)}`);
     }
     const { currentAssignees } = state;
     const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });
@@ -90,6 +97,6 @@ export async function run() {
 
     // Apply, then report.
     const plan = { needAssignees, assignees: chosen.assignees, reviewers: chosen.reviewers, source, number: pullRequest.number };
-    const applied = applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
+    const applied = await applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
     await reportApplied({ applied, plan, report, finish });
 }

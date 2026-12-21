@@ -8,26 +8,55 @@ function toPrNumber(value) {
     return String(number);
 }
 
+const DEFAULT_TIMEOUT_MS = 60000;
+
+const isObject = value => typeof value === "object" && value !== null && !Array.isArray(value);
+const invalid = () => new Error("Unexpected response of gh pr view");
+
+// A list of objects that each pass the check, or an error: the structure of the gh JSON is checked, not trusted.
+function list(value, check) {
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value) || !value.every(entry => isObject(entry) && check(entry))) throw invalid();
+    return value;
+}
+
 class GhCommand {
-    // The state of the pull request in one call: { assignees: [logins], reviewRequests: number }.
-    // A request for a user or for a team counts as one.
-    getStateCommand(prNumber) {
-        const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
-        const state = JSON.parse(execFileSync("gh", args).toString());
+    // Every call has a timeout; a call that does not end is killed (SIGKILL) and fails with ETIMEDOUT.
+    constructor({ timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+        this.options = { timeout: timeoutMs, killSignal: "SIGKILL" };
+    }
+
+    run(args) {
+        return execFileSync("gh", args, this.options);
+    }
+
+    // The state of the pull request in one call:
+    // { assignees: [logins], reviewRequests: number, requested: [logins or team slugs], reviewed: [logins] }.
+    // A request for a user or for a team counts as one. reviewed is read only with withReviews.
+    getStateCommand(prNumber, { withReviews = false } = {}) {
+        const fields = withReviews ? "assignees,reviewRequests,reviews" : "assignees,reviewRequests";
+        const args = ["pr", "view", toPrNumber(prNumber), "--json", fields];
+        const state = JSON.parse(this.run(args).toString());
+        if (!isObject(state)) throw invalid();
+        const assignees = list(state.assignees, user => typeof user.login === "string");
+        const requests = list(state.reviewRequests, entry => typeof entry.login === "string" || typeof entry.slug === "string");
+        const reviews = withReviews ? list(state.reviews, review => review.author === null || (isObject(review.author) && typeof review.author.login === "string")) : [];
         return {
-            assignees: (state.assignees ?? []).map(user => user.login),
-            reviewRequests: (state.reviewRequests ?? []).length,
+            assignees: assignees.map(user => user.login),
+            reviewRequests: requests.length,
+            requested: requests.map(entry => entry.login ?? entry.slug),
+            reviewed: reviews.filter(review => review.author).map(review => review.author.login),
         };
     }
 
     addAssigneesCommand(prNumber, assignees) {
         const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map(user => `--add-assignee=${user}`)];
-        return execFileSync("gh", args);
+        return this.run(args);
     }
 
     addReviewersCommand(prNumber, reviewers) {
         const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map(user => `--add-reviewer=${user}`)];
-        return execFileSync("gh", args);
+        return this.run(args);
     }
 }
 

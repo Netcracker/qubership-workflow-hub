@@ -15,6 +15,19 @@ export function parseBoolean(value) {
     return null;
 }
 
+// A whole number in a range; an empty value is the default; null for anything else.
+export function parseRange(value, { min, max, fallback }) {
+    const text = String(value ?? "").trim();
+    if (text === "") return fallback;
+    if (!/^[0-9]+$/.test(text)) return null;
+    const number = Number(text);
+    return number >= min && number <= max ? number : null;
+}
+
+export const DEFAULT_GH_TIMEOUT = 60;
+export const GH_TIMEOUT_RANGE = { min: 5, max: 600 };
+export const RETRIES_RANGE = { min: 0, max: 3 };
+
 // Reads and validates the inputs through getInput, in a fixed order.
 // Returns { error } with the message of the first problem, or { values }.
 export function readInputs(getInput) {
@@ -44,5 +57,14 @@ export function readInputs(getInput) {
         booleans[key] = value;
     }
 
-    return { values: { assigneesInput, inputPath, inputCount, ...booleans } };
+    const ghTimeout = parseRange(getInput("gh-timeout"), { ...GH_TIMEOUT_RANGE, fallback: DEFAULT_GH_TIMEOUT });
+    if (ghTimeout === null) {
+        return { error: `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.` };
+    }
+    const retries = parseRange(getInput("retries"), { ...RETRIES_RANGE, fallback: 0 });
+    if (retries === null) {
+        return { error: `Input "retries" must be a whole number from ${RETRIES_RANGE.min} to ${RETRIES_RANGE.max}.` };
+    }
+
+    return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout, retries } };
 }

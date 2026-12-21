@@ -687,6 +687,117 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("timeouts and uncertain results of gh", () => {
+    const temp = () => Object.assign(new Error("HTTP 502: Bad Gateway (https://api.github.com/graphql)"), {});
+    const empty = { assignees: [], reviewRequests: 0, requested: [], reviewed: [] };
+    const out = () => Object.fromEntries(setOutput.mock.calls);
+    const last = () => writeSummary.mock.calls.at(-1)[0];
+
+    beforeEach(() => {
+      inputs.assignees = "alice,bob";
+      jest.spyOn(Math, "random").mockReturnValue(0.99);
+      load.mockReturnValue(undefined);
+      getState.mockReturnValue(empty);
+    });
+
+    test.each([
+      ["gh-timeout", "4", 'Input "gh-timeout" must be a whole number of seconds from 5 to 600.'],
+      ["gh-timeout", "abc", 'Input "gh-timeout" must be a whole number of seconds from 5 to 600.'],
+      ["retries", "4", 'Input "retries" must be a whole number from 0 to 3.'],
+      ["retries", "-1", 'Input "retries" must be a whole number from 0 to 3.'],
+    ])("an invalid %s %p fails before gh", async (name, value, message) => {
+      inputs[name] = value;
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(`❗️ ${message}`);
+      expect(getState).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+
+    test("the defaults: no repeat of a failed write, the failure is the usual one", async () => {
+      addAssignees.mockImplementation(() => { throw new Error("denied"); });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(getState).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledWith("❗️ Failed to assign users: denied");
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+
+    test("an uncertain write that turns out applied is a success, with one extra read", async () => {
+      addAssignees.mockImplementation(() => { throw temp(); });
+      getState.mockReturnValueOnce(empty).mockReturnValueOnce({ ...empty, assignees: ["alice"] });
+      await executeAction();
+      expect(getState).toHaveBeenCalledTimes(2);
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(log.fail).not.toHaveBeenCalled();
+      expect(log.info).toHaveBeenCalledWith(expect.stringContaining("applied although gh reported an error"));
+      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("Assigned 1 user(s)"));
+      expect(out()).toMatchObject({ assigned: "true", assignees: "alice" });
+    });
+
+    test("an unreadable state after an uncertain assignment: the result is unknown, no output", async () => {
+      addAssignees.mockImplementation(() => { throw temp(); });
+      getState.mockReturnValueOnce(empty).mockImplementationOnce(() => { throw new Error("HTTP 401: Bad credentials"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("result of the assignment is unknown"));
+      expect(log.success).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+      expect(last().result).toBe("the assignment may have been applied, see the log");
+    });
+
+    test("a part of the assignment confirmed: kept in the outputs and the summary, the step fails", async () => {
+      inputs.shuffle = "2";
+      jest.spyOn(Math, "random").mockReturnValue(0.99);
+      addAssignees.mockImplementation(() => { throw temp(); });
+      getState.mockReturnValueOnce(empty).mockReturnValueOnce({ ...empty, assignees: ["alice"] });
+      await executeAction();
+      expect(out()).toMatchObject({ assigned: "true", assignees: "alice", reviewers: "" });
+      expect(last().result).toBe("assigned alice, but the rest of the assignment failed");
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Assigned alice, but failed to assign the rest"));
+      expect(log.success).not.toHaveBeenCalled();
+    });
+
+    test("the assignment done and the review request unknown: the assignment is kept, the review is named as unknown", async () => {
+      inputs["request-review"] = "true";
+      addReviewers.mockImplementation(() => { throw temp(); });
+      getState.mockReturnValueOnce(empty).mockImplementationOnce(() => { throw new Error("HTTP 404: Not Found"); });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledTimes(1);
+      expect(out()).toMatchObject({ assigned: "true", reviewers: "" });
+      expect(out().assignees).toBe(addAssignees.mock.calls[0][1].join(","));
+      expect(last().result).toMatch(/^assigned .*, the review request may have been applied$/);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringMatching(/result of the review request is unknown, it may have been applied/));
+      expect(log.success).not.toHaveBeenCalled();
+    });
+
+    test("a part of the reviewers confirmed is kept in the outputs", async () => {
+      inputs["request-review"] = "true";
+      inputs.shuffle = "2";
+      jest.spyOn(Math, "random").mockReturnValue(0.99);
+      addReviewers.mockImplementation(() => { throw temp(); });
+      getState.mockReturnValueOnce(empty).mockReturnValueOnce({ ...empty, requested: ["alice"], reviewRequests: 1 });
+      await executeAction();
+      expect(out()).toMatchObject({ assigned: "true", assignees: "alice,bob", reviewers: "alice" });
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("requested: alice"));
+      expect(log.success).not.toHaveBeenCalled();
+    });
+
+    test("a token in the error text of gh never reaches the log, the summary or the outputs", async () => {
+      const token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+      addAssignees.mockImplementation(() => { throw new Error(`HTTP 422: bad ${token}`); });
+      await executeAction();
+      const everything = JSON.stringify([log.fail.mock.calls, log.info.mock.calls, log.warn.mock.calls, writeSummary.mock.calls.map(([report]) => report.result), setOutput.mock.calls]);
+      expect(everything).not.toContain(token);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("***"));
+    });
+
+    test("a failing first read names the reason without a token", async () => {
+      getState.mockImplementation(() => { throw new Error("HTTP 401 Bearer ghp_abcdefghijklmnopqrstuvwxyz0123456789"); });
+      await executeAction();
+      expect(log.fail.mock.calls[0][0]).toContain("Failed to read the assignees of the pull request");
+      expect(log.fail.mock.calls[0][0]).not.toContain("ghp_");
+    });
+  });
+
   describe("the state of the pull request", () => {
     test.each([["false"], ["true"]])("is read with exactly one call, request-review %p", async value => {
       inputs["request-review"] = value;

@@ -4848,8 +4848,8 @@ var require_util2 = __commonJS({
       }
       return values;
     }
-    function getDecodeSplit(name, list2) {
-      const value = list2.get(name, true);
+    function getDecodeSplit(name, list3) {
+      const value = list3.get(name, true);
       if (value === null) {
         return null;
       }
@@ -12296,9 +12296,9 @@ var require_headers = __commonJS({
       // https://fetch.spec.whatwg.org/#dom-headers-getsetcookie
       getSetCookie() {
         webidl.brandCheck(this, _Headers);
-        const list2 = this.#headersList.cookies;
-        if (list2) {
-          return [...list2];
+        const list3 = this.#headersList.cookies;
+        if (list3) {
+          return [...list3];
         }
         return [];
       }
@@ -12338,8 +12338,8 @@ var require_headers = __commonJS({
       static getHeadersList(o) {
         return o.#headersList;
       }
-      static setHeadersList(o, list2) {
-        o.#headersList = list2;
+      static setHeadersList(o, list3) {
+        o.#headersList = list3;
       }
     };
     var { getHeadersGuard, setHeadersGuard, getHeadersList, setHeadersList } = Headers2;
@@ -12449,21 +12449,21 @@ var require_response = __commonJS({
         return responseObject;
       }
       // Creates a redirect Response that redirects to url with status status.
-      static redirect(url, status = 302) {
+      static redirect(url, status2 = 302) {
         webidl.argumentLengthCheck(arguments, 1, "Response.redirect");
         url = webidl.converters.USVString(url);
-        status = webidl.converters["unsigned short"](status);
+        status2 = webidl.converters["unsigned short"](status2);
         let parsedURL;
         try {
           parsedURL = new URL(url, relevantRealm.settingsObject.baseUrl);
         } catch (err) {
           throw new TypeError(`Failed to parse URL from ${url}`, { cause: err });
         }
-        if (!redirectStatusSet.has(status)) {
-          throw new RangeError(`Invalid status code ${status}`);
+        if (!redirectStatusSet.has(status2)) {
+          throw new RangeError(`Invalid status code ${status2}`);
         }
         const responseObject = fromInnerResponse(makeResponse({}), "immutable");
-        responseObject[kState].status = status;
+        responseObject[kState].status = status2;
         const value = isomorphicEncode(URLSerializer(parsedURL));
         responseObject[kState].headersList.append("location", value, true);
         return responseObject;
@@ -13307,13 +13307,13 @@ var require_request2 = __commonJS({
         if (this.signal.aborted) {
           ac.abort(this.signal.reason);
         } else {
-          let list2 = dependentControllerMap.get(this.signal);
-          if (list2 === void 0) {
-            list2 = /* @__PURE__ */ new Set();
-            dependentControllerMap.set(this.signal, list2);
+          let list3 = dependentControllerMap.get(this.signal);
+          if (list3 === void 0) {
+            list3 = /* @__PURE__ */ new Set();
+            dependentControllerMap.set(this.signal, list3);
           }
           const acRef = new WeakRef(ac);
-          list2.add(acRef);
+          list3.add(acRef);
           util.addAbortListener(
             ac.signal,
             buildAbort(acRef)
@@ -14355,13 +14355,13 @@ var require_fetch = __commonJS({
         })();
       }
       try {
-        const { body, status, statusText, headersList, socket } = await dispatch({ body: requestBody });
+        const { body, status: status2, statusText, headersList, socket } = await dispatch({ body: requestBody });
         if (socket) {
-          response = makeResponse({ status, statusText, headersList, socket });
+          response = makeResponse({ status: status2, statusText, headersList, socket });
         } else {
           const iterator = body[Symbol.asyncIterator]();
           fetchParams.controller.next = () => iterator.next();
-          response = makeResponse({ status, statusText, headersList });
+          response = makeResponse({ status: status2, statusText, headersList });
         }
       } catch (err) {
         if (err.name === "AbortError") {
@@ -14485,8 +14485,8 @@ var require_fetch = __commonJS({
             onResponseStarted() {
               timingInfo.finalNetworkResponseStartTime = coarsenedSharedCurrentTime(fetchParams.crossOriginIsolatedCapability);
             },
-            onHeaders(status, rawHeaders, resume, statusText) {
-              if (status < 200) {
+            onHeaders(status2, rawHeaders, resume, statusText) {
+              if (status2 < 200) {
                 return;
               }
               let location = "";
@@ -14496,8 +14496,8 @@ var require_fetch = __commonJS({
               }
               location = headersList.get("location", true);
               const decoders = [];
-              const willFollow = location && request.redirect === "follow" && redirectStatusSet.has(status);
-              if (request.method !== "HEAD" && request.method !== "CONNECT" && !nullBodyStatus.includes(status) && !willFollow) {
+              const willFollow = location && request.redirect === "follow" && redirectStatusSet.has(status2);
+              if (request.method !== "HEAD" && request.method !== "CONNECT" && !nullBodyStatus.includes(status2) && !willFollow) {
                 const contentEncoding = headersList.get("content-encoding", true);
                 const codings = contentEncoding ? contentEncoding.toLowerCase().split(",") : [];
                 const maxContentEncodings = 5;
@@ -14535,7 +14535,7 @@ var require_fetch = __commonJS({
               this.body = new Readable({ read: resume });
               const onError = this.onError.bind(this);
               resolve({
-                status,
+                status: status2,
                 statusText,
                 headersList,
                 body: decoders.length ? pipeline(this.body, ...decoders, (err) => {
@@ -14569,8 +14569,8 @@ var require_fetch = __commonJS({
               fetchParams.controller.terminate(error2);
               reject(error2);
             },
-            onUpgrade(status, rawHeaders, socket) {
-              if (status !== 101) {
+            onUpgrade(status2, rawHeaders, socket) {
+              if (status2 !== 101) {
                 return;
               }
               const headersList = new HeadersList();
@@ -14578,8 +14578,8 @@ var require_fetch = __commonJS({
                 headersList.append(bufferToLowerCasedHeaderName(rawHeaders[i]), rawHeaders[i + 1].toString("latin1"), true);
               }
               resolve({
-                status,
-                statusText: STATUS_CODES[status],
+                status: status2,
+                statusText: STATUS_CODES[status2],
                 headersList,
                 socket
               });
@@ -24266,8 +24266,8 @@ var require_multipleOf = __commonJS({
         const { gen, data, schemaCode, it } = cxt;
         const prec = it.opts.multipleOfPrecision;
         const res = gen.let("res");
-        const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
-        cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+        const invalid2 = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
+        cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid2}))`);
       }
     };
     exports2.default = def;
@@ -26714,26 +26714,166 @@ ${formatted}${COLORS.reset}`;
 };
 var action_logger_default = new Logger();
 
-// src/apply.js
-function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun }) {
-  if (dryRun) return { dryRun: true, error: null, assigned: [], requested: [] };
-  if (needAssignees) {
-    try {
-      gh.addAssigneesCommand(number, assignees);
-    } catch (error2) {
-      return { dryRun: false, error: { stage: "assign", message: error2.message }, assigned: [], requested: [] };
-    }
+// src/errors.js
+var import_node_process = __toESM(require("node:process"), 1);
+var MAX_REASON = 200;
+var MAX_WAIT_SECONDS = 10;
+function redact(value, env = import_node_process.default.env) {
+  let text = String(value ?? "");
+  for (const secret of [env.GH_TOKEN, env.GITHUB_TOKEN]) {
+    if (secret && secret.length >= 4) text = text.split(secret).join("***");
   }
-  const assigned = needAssignees ? assignees : [];
-  if (reviewers.length > 0) {
-    try {
-      gh.addReviewersCommand(number, reviewers);
-    } catch (error2) {
-      return { dryRun: false, error: { stage: "review", message: error2.message }, assigned, requested: [] };
-    }
-  }
-  return { dryRun: false, error: null, assigned, requested: reviewers };
+  return text.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "***").replace(/\bBearer\s+\S+/gi, "Bearer ***");
 }
+function textOf(error2) {
+  const stderr = error2?.stderr ? String(error2.stderr) : "";
+  return `${error2?.message ?? ""}
+${stderr}`;
+}
+var status = (code) => new RegExp(`(?:^|\\n)\\s*(?:gh: )?HTTP ${code}\\b`);
+function classifyError(error2) {
+  const text = textOf(error2);
+  const wait = /Retry-After:\s*(\d+)/i.exec(text) ?? /try again in (\d+) seconds?/i.exec(text);
+  const waitSeconds = wait ? Number(wait[1]) : void 0;
+  const tooLong = waitSeconds !== void 0 && waitSeconds > MAX_WAIT_SECONDS;
+  const result = (kind) => ({ kind, waitSeconds, tooLong: kind === "rate-limit" && tooLong });
+  if (error2?.code === "ENOENT") return result("never");
+  if (error2?.code === "ETIMEDOUT") return result("temporary");
+  if (status(429).test(text) || status(403).test(text) && /rate limit/i.test(text)) return result("rate-limit");
+  if (status(401).test(text) || status(403).test(text) || status(404).test(text) || status(422).test(text) || /Could not resolve to a User/i.test(text)) return result("never");
+  if (status("50[0234]").test(text) || /connection reset by peer/i.test(text) || /i\/o timeout/i.test(text) || /TLS handshake timeout/i.test(text) || /unexpected EOF/i.test(text) || /error connecting to api\.github\.com/i.test(text)) return result("temporary");
+  return result("unknown");
+}
+function shortReason(error2, info2 = classifyError(error2)) {
+  const first = redact(error2?.message ?? String(error2)).split("\n").find((line) => line.trim() !== "") ?? "";
+  const cut = first.length > MAX_REASON ? `${first.slice(0, MAX_REASON)}\u2026` : first;
+  return `${info2.kind}: ${cut}`;
+}
+
+// src/apply.js
+var UNCONFIRMABLE = /* @__PURE__ */ new Set(["@me", "@copilot"]);
+function present(kind, state) {
+  const logins = kind === "assign" ? state.assignees : [...state.requested ?? [], ...state.reviewed ?? []];
+  return new Set(logins.map((login) => login.toLowerCase()));
+}
+async function writeWithCheck({ gh, kind, number, wanted }) {
+  const write = kind === "assign" ? (users) => gh.writeAssignees(number, users) : (users) => gh.writeReviewers(number, users);
+  const notes = [];
+  let remaining = wanted;
+  let confirmed = [];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      write(remaining);
+      return { confirmed: wanted, failure: null, notes };
+    } catch (error2) {
+      const message = gh.describe(error2);
+      const info2 = classifyError(error2);
+      if (!gh.canRetry(error2)) return { confirmed, failure: { message, unknown: false }, notes };
+      const last = attempt > gh.retries;
+      if (info2.kind === "rate-limit" && last) return { confirmed, failure: { message, unknown: false }, notes };
+      let state;
+      try {
+        state = await gh.readState(number, { withReviews: kind === "review" });
+      } catch {
+        return { confirmed, failure: { message, unknown: true }, notes };
+      }
+      const there = present(kind, state);
+      confirmed = wanted.filter((user) => !UNCONFIRMABLE.has(user) && there.has(user.toLowerCase()));
+      const missing = wanted.filter((user) => UNCONFIRMABLE.has(user) || !there.has(user.toLowerCase()));
+      if (missing.length === 0) {
+        notes.push(`\u2139\uFE0F The ${kind === "assign" ? "assignment" : "review request"} was applied although gh reported an error.`);
+        return { confirmed: wanted, failure: null, notes };
+      }
+      if (last) {
+        const unconfirmable = missing.some((user) => UNCONFIRMABLE.has(user));
+        return { confirmed, failure: { message, unknown: confirmed.length === 0 && unconfirmable }, notes };
+      }
+      remaining = missing;
+      await gh.backoff(attempt, error2);
+    }
+  }
+}
+async function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun }) {
+  const result = { dryRun: false, error: null, assigned: [], requested: [], notes: [] };
+  if (dryRun) return { ...result, dryRun: true };
+  if (needAssignees) {
+    const done = await writeWithCheck({ gh, kind: "assign", number, wanted: assignees });
+    result.assigned = done.confirmed;
+    result.notes.push(...done.notes);
+    if (done.failure) {
+      result.error = { stage: "assign", ...done.failure };
+      return result;
+    }
+  }
+  if (reviewers.length > 0) {
+    const done = await writeWithCheck({ gh, kind: "review", number, wanted: reviewers });
+    result.requested = done.confirmed;
+    result.notes.push(...done.notes);
+    if (done.failure) result.error = { stage: "review", ...done.failure };
+  }
+  return result;
+}
+
+// src/gh-client.js
+var defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var BASE_DELAY_MS = 1e3;
+var GhClient = class _GhClient {
+  constructor({ command, retries = 0, sleep = defaultSleep, warn = () => {
+  } }) {
+    this.command = command;
+    this.retries = retries;
+    this.sleep = sleep;
+    this.warn = warn;
+    this.calls = 0;
+  }
+  // The upper bound of the gh calls of one run: the first read, then two writes (assign, review), each with at most
+  // retries + 1 attempts and, before each repeat and after the last attempt, one re-read of retries + 1 attempts.
+  static maxCalls(retries) {
+    const attempts = retries + 1;
+    return attempts + 2 * attempts * (attempts + 1);
+  }
+  count() {
+    this.calls += 1;
+    if (this.calls > _GhClient.maxCalls(this.retries)) throw new Error("The number of gh calls is over the limit");
+  }
+  // The pause before the next attempt: 1 s, 2 s, 4 s. The warning names the class and a short reason, never the whole output.
+  async backoff(attempt, error2) {
+    const info2 = classifyError(error2);
+    const delay = BASE_DELAY_MS * 2 ** (attempt - 1);
+    this.warn(`\u26A0\uFE0F gh failed (${shortReason(error2, info2)}); attempt ${attempt} of ${this.retries + 1}, trying again in ${delay / 1e3} s.`);
+    await this.sleep(delay);
+  }
+  // True when the error may be tried again. A stated wait that is too long is never waited for.
+  canRetry(error2) {
+    const info2 = classifyError(error2);
+    return (info2.kind === "temporary" || info2.kind === "rate-limit") && !info2.tooLong;
+  }
+  // A message that says why a rate limit was not waited for.
+  describe(error2) {
+    const info2 = classifyError(error2);
+    const text = redact(error2?.message ?? String(error2));
+    return info2.tooLong ? `${text} (GitHub asks to wait ${info2.waitSeconds} s, more than ${MAX_WAIT_SECONDS} s: not retried)` : text;
+  }
+  async readState(number, { withReviews = false } = {}) {
+    for (let attempt = 1; ; attempt++) {
+      this.count();
+      try {
+        return withReviews ? this.command.getStateCommand(number, { withReviews }) : this.command.getStateCommand(number);
+      } catch (error2) {
+        if (attempt > this.retries || !this.canRetry(error2)) throw error2;
+        await this.backoff(attempt, error2);
+      }
+    }
+  }
+  writeAssignees(number, users) {
+    this.count();
+    return this.command.addAssigneesCommand(number, users);
+  }
+  writeReviewers(number, users) {
+    this.count();
+    return this.command.addReviewersCommand(number, users);
+  }
+};
 
 // src/choose.js
 var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
@@ -26846,24 +26986,47 @@ function toPrNumber(value) {
   }
   return String(number);
 }
+var DEFAULT_TIMEOUT_MS = 6e4;
+var isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var invalid = () => new Error("Unexpected response of gh pr view");
+function list(value, check) {
+  if (value === void 0 || value === null) return [];
+  if (!Array.isArray(value) || !value.every((entry) => isObject(entry) && check(entry))) throw invalid();
+  return value;
+}
 var GhCommand = class {
-  // The state of the pull request in one call: { assignees: [logins], reviewRequests: number }.
-  // A request for a user or for a team counts as one.
-  getStateCommand(prNumber) {
-    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
-    const state = JSON.parse((0, import_node_child_process.execFileSync)("gh", args).toString());
+  // Every call has a timeout; a call that does not end is killed (SIGKILL) and fails with ETIMEDOUT.
+  constructor({ timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+    this.options = { timeout: timeoutMs, killSignal: "SIGKILL" };
+  }
+  run(args) {
+    return (0, import_node_child_process.execFileSync)("gh", args, this.options);
+  }
+  // The state of the pull request in one call:
+  // { assignees: [logins], reviewRequests: number, requested: [logins or team slugs], reviewed: [logins] }.
+  // A request for a user or for a team counts as one. reviewed is read only with withReviews.
+  getStateCommand(prNumber, { withReviews = false } = {}) {
+    const fields = withReviews ? "assignees,reviewRequests,reviews" : "assignees,reviewRequests";
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", fields];
+    const state = JSON.parse(this.run(args).toString());
+    if (!isObject(state)) throw invalid();
+    const assignees = list(state.assignees, (user) => typeof user.login === "string");
+    const requests = list(state.reviewRequests, (entry) => typeof entry.login === "string" || typeof entry.slug === "string");
+    const reviews = withReviews ? list(state.reviews, (review) => review.author === null || isObject(review.author) && typeof review.author.login === "string") : [];
     return {
-      assignees: (state.assignees ?? []).map((user) => user.login),
-      reviewRequests: (state.reviewRequests ?? []).length
+      assignees: assignees.map((user) => user.login),
+      reviewRequests: requests.length,
+      requested: requests.map((entry) => entry.login ?? entry.slug),
+      reviewed: reviews.filter((review) => review.author).map((review) => review.author.login)
     };
   }
   addAssigneesCommand(prNumber, assignees) {
     const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
+    return this.run(args);
   }
   addReviewersCommand(prNumber, reviewers) {
     const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map((user) => `--add-reviewer=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
+    return this.run(args);
   }
 };
 var command_default = GhCommand;
@@ -26883,12 +27046,12 @@ function decideNeeds({ requestReview, currentAssignees, hasReviewRequests }) {
 
 // src/event.js
 var import_node_fs = __toESM(require("node:fs"), 1);
-var import_node_process = __toESM(require("node:process"), 1);
-function isObject(value) {
+var import_node_process2 = __toESM(require("node:process"), 1);
+function isObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readPullRequest() {
-  const eventPath = import_node_process.default.env.GITHUB_EVENT_PATH;
+  const eventPath = import_node_process2.default.env.GITHUB_EVENT_PATH;
   if (!eventPath) return null;
   let content;
   try {
@@ -26903,7 +27066,7 @@ function readPullRequest() {
   } catch (error2) {
     throw new Error(`Can't read the event payload: ${error2.message}`);
   }
-  if (!isObject(payload) || !isObject(payload.pull_request)) return null;
+  if (!isObject2(payload) || !isObject2(payload.pull_request)) return null;
   return payload.pull_request;
 }
 
@@ -26921,6 +27084,16 @@ function parseBoolean(value) {
   if (normalized === "false") return false;
   return null;
 }
+function parseRange(value, { min, max, fallback }) {
+  const text = String(value ?? "").trim();
+  if (text === "") return fallback;
+  if (!/^[0-9]+$/.test(text)) return null;
+  const number = Number(text);
+  return number >= min && number <= max ? number : null;
+}
+var DEFAULT_GH_TIMEOUT = 60;
+var GH_TIMEOUT_RANGE = { min: 5, max: 600 };
+var RETRIES_RANGE = { min: 0, max: 3 };
 function readInputs(getInput2) {
   const assigneesInput = getInput2("assignees").trim();
   const inputPath = getInput2("configuration-path");
@@ -26944,11 +27117,19 @@ function readInputs(getInput2) {
     if (value === null) return { error: `Input "${name}" must be "true" or "false".` };
     booleans[key] = value;
   }
-  return { values: { assigneesInput, inputPath, inputCount, ...booleans } };
+  const ghTimeout = parseRange(getInput2("gh-timeout"), { ...GH_TIMEOUT_RANGE, fallback: DEFAULT_GH_TIMEOUT });
+  if (ghTimeout === null) {
+    return { error: `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.` };
+  }
+  const retries = parseRange(getInput2("retries"), { ...RETRIES_RANGE, fallback: 0 });
+  if (retries === null) {
+    return { error: `Input "retries" must be a whole number from ${RETRIES_RANGE.min} to ${RETRIES_RANGE.max}.` };
+  }
+  return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout, retries } };
 }
 
 // src/summary.js
-var import_node_process2 = __toESM(require("node:process"), 1);
+var import_node_process3 = __toESM(require("node:process"), 1);
 var MAX_ENTRIES = 20;
 var MAX_TEXT = 200;
 var MAX_RESULT = 1e3;
@@ -26958,13 +27139,13 @@ function escapeCell(value, limit = MAX_TEXT) {
   const cut = text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
   return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function list(items, escape2 = true) {
+function list2(items, escape2 = true) {
   if (items.length === 0) return "none";
   const shown = items.slice(0, MAX_ENTRIES).map((item) => escape2 ? escapeCell(item) : item).join(", ");
   return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
 }
 async function writeSummary(report) {
-  if (!import_node_process2.default.env.GITHUB_STEP_SUMMARY) return;
+  if (!import_node_process3.default.env.GITHUB_STEP_SUMMARY) return;
   try {
     const rows = report.short ? [
       ["Mode", report.dryRun ? "dry run" : "assignment"],
@@ -26972,9 +27153,9 @@ async function writeSummary(report) {
     ] : [
       ["Mode", report.dryRun ? "dry run" : "assignment"],
       ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
-      ["Candidates", list(report.candidates)],
-      ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
-      ...report.requestReview ? [["Reviewers", list(report.reviewers ?? [])]] : [],
+      ["Candidates", list2(report.candidates)],
+      ["Skipped", list2(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
+      ...report.requestReview ? [["Reviewers", list2(report.reviewers ?? [])]] : [],
       ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
       ["Result", escapeCell(report.result, MAX_RESULT)]
     ];
@@ -27000,6 +27181,13 @@ function createFinish(report) {
     await writeSummary(report);
   };
 }
+function trySetOutputs(values) {
+  try {
+    setOutputs(values);
+  } catch (outputError) {
+    action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
+  }
+}
 var summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
 async function reportApplied({ applied, plan, report, finish }) {
   const { needAssignees, assignees, reviewers, source, number } = plan;
@@ -27013,19 +27201,34 @@ async function reportApplied({ applied, plan, report, finish }) {
     if (reviewers.length > 0) action_logger_default.success(`\u{1F50E} Dry run: would request review from ${reviewers.join(", ")} on PR #${number}`);
     return;
   }
-  const { assigned, requested, error: error2 } = applied;
+  const { assigned, requested, error: error2, notes = [] } = applied;
+  for (const note of notes) action_logger_default.info(note);
   if (error2?.stage === "assign") {
+    if (assigned.length > 0) {
+      trySetOutputs({ assigned: true, assignees: assigned, source: source.kind });
+      await finish(`assigned ${assigned.join(", ")}, but the rest of the assignment failed`);
+      return action_logger_default.fail(`\u2757\uFE0F Assigned ${assigned.join(", ")}, but failed to assign the rest: ${error2.message}`);
+    }
+    if (error2.unknown) {
+      await finish("the assignment may have been applied, see the log");
+      return action_logger_default.fail(`\u2757\uFE0F The result of the assignment is unknown, it may have been applied: ${error2.message}`);
+    }
     await finish("failed to assign, see the log");
     return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
   }
   if (error2?.stage === "review") {
     const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
-    try {
-      setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
-    } catch (outputError) {
-      action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
+    trySetOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
+    report.reviewers = requested;
+    const had = needAssignees ? `Assigned ${assigned.join(", ")}, but` : "";
+    if (error2.unknown) {
+      await finish(`${done}, the review request may have been applied`);
+      return action_logger_default.fail(`\u2757\uFE0F ${had ? `${had} the` : "The"} result of the review request is unknown, it may have been applied: ${error2.message}`);
     }
-    report.reviewers = [];
+    if (requested.length > 0) {
+      await finish(`${done}, requested review from ${requested.join(", ")}, but the rest of the review request failed`);
+      return action_logger_default.fail(`\u2757\uFE0F ${had ? `${had} failed` : "Failed"} to request the review from the rest (requested: ${requested.join(", ")}): ${error2.message}`);
+    }
     await finish(`${done}, but the review request failed`);
     return action_logger_default.fail(`\u2757\uFE0F ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error2.message}`);
   }
@@ -27044,7 +27247,7 @@ async function reportApplied({ applied, plan, report, finish }) {
 }
 
 // src/sources.js
-var import_node_process3 = __toESM(require("node:process"), 1);
+var import_node_process4 = __toESM(require("node:process"), 1);
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 
@@ -29676,7 +29879,7 @@ var loader_default = ConfigLoader;
 // src/sources.js
 var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
 var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
-function findCodeowners(startDir = import_node_process3.default.cwd()) {
+function findCodeowners(startDir = import_node_process4.default.cwd()) {
   const repoRoot = startDir;
   const candidates = [
     import_node_path2.default.join(repoRoot, ".github", "CODEOWNERS"),
@@ -29779,11 +29982,11 @@ function readCandidates({ assigneesInput, inputPath, tried = {} }) {
 }
 
 // src/run.js
-function readState(gh, number) {
-  const state = gh.getStateCommand(number);
+async function readState(gh, number) {
+  const state = await gh.readState(number);
   return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
 }
-async function run() {
+async function run({ sleep } = {}) {
   let pullRequest;
   try {
     pullRequest = readPullRequest();
@@ -29793,7 +29996,7 @@ async function run() {
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const inputs = readInputs((name) => getInput(name));
   if (inputs.error) return action_logger_default.fail(`\u2757\uFE0F ${inputs.error}`);
-  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots } = inputs.values;
+  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout, retries } = inputs.values;
   const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
   const finish = createFinish(report);
   const whySkipped = getSkipReason(pullRequest, skipDrafts, skipBots);
@@ -29803,12 +30006,17 @@ async function run() {
     await finish(`skipped: ${whySkipped}`);
     return action_logger_default.info(`\u2139\uFE0F Skipped: ${whySkipped}.`);
   }
-  const ghCommand = new command_default();
+  const ghCommand = new GhClient({
+    command: new command_default({ timeoutMs: ghTimeout * 1e3 }),
+    retries,
+    sleep,
+    warn: (text) => action_logger_default.warn(text)
+  });
   let state;
   try {
-    state = readState(ghCommand, pullRequest.number);
+    state = await readState(ghCommand, pullRequest.number);
   } catch (error2) {
-    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
+    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${ghCommand.describe(error2)}`);
   }
   const { currentAssignees } = state;
   const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });
@@ -29843,7 +30051,7 @@ async function run() {
   }
   report.reviewers = chosen.reviewers;
   const plan = { needAssignees, assignees: chosen.assignees, reviewers: chosen.reviewers, source, number: pullRequest.number };
-  const applied = applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
+  const applied = await applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
   await reportApplied({ applied, plan, report, finish });
 }
 
