@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "template": ".github/PULL_REQUEST_TEMPLATE.md",
+  "title_matching": "exact",
+  "sections": [
+    {
+      "id": "change",
+      "titles": ["Change"],
+      "required": true,
+      "min_words": 12,
+      "pattern": "(?s)\\*\\*Why:\\*\\*[\\s\\S]*\\*\\*What:\\*\\*[\\s\\S]*\\*\\*Issue / ticket:\\*\\*",
+      "pattern_message": "Keep the \"**Why:**\", \"**What:**\" and \"**Issue / ticket:**\" fields in this order.",
+      "forbid_patterns": [
+        {
+          "pattern": "(?s)\\*\\*Why:\\*\\*\\s*(?=\\*\\*What:\\*\\*)",
+          "message": "Fill in the **Why:** field."
+        },
+        {
+          "pattern": "(?s)\\*\\*What:\\*\\*\\s*(?=\\*\\*Issue / ticket:\\*\\*)",
+          "message": "Fill in the **What:** field."
+        },
+        {
+          "pattern": "\\*\\*Issue / ticket:\\*\\*\\s*$",
+          "message": "Add a ticket link or ID, or write \"N/A\"."
+        }
+      ]
+    },
+    {
+      "id": "self-validation",
+      "titles": ["Self-Validation"],
+      "required": true,
+      "checkbox": {
+        "required": true,
+        "min_items": 8,
+        "min_checked": 1
+      }
+    },
+    {
+      "id": "test-plan",
+      "titles": ["Test Plan and Verification"],
+      "required": true,
+      "min_words": 3
+    },
+    {
+      "id": "points-of-attention",
+      "titles": ["Points of Attention (optional)", "Points of Attention"],
+      "required": false,
+      "allow_empty": true
+    }
+  ],
+  "document": {
+    "min_words": 30,
+    "must_differ_from_template": true,
+    "forbid_patterns": [
+      {
+        "pattern": "\\{\\{[^}]+\\}\\}",
+        "message": "The description still contains unfilled placeholders {{...}}."
+      },
+      {
+        "pattern": "(?m)^\\s*(TODO|TBD|FIXME)\\b",
+        "message": "The description still contains TODO/TBD/FIXME."
+      }
+    ]
+  },
+  "report": {
+    "include_passed": true
+  }
+}
