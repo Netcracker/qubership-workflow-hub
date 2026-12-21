@@ -12449,21 +12449,21 @@ var require_response = __commonJS({
         return responseObject;
       }
       // Creates a redirect Response that redirects to url with status status.
-      static redirect(url, status2 = 302) {
+      static redirect(url, status = 302) {
         webidl.argumentLengthCheck(arguments, 1, "Response.redirect");
         url = webidl.converters.USVString(url);
-        status2 = webidl.converters["unsigned short"](status2);
+        status = webidl.converters["unsigned short"](status);
         let parsedURL;
         try {
           parsedURL = new URL(url, relevantRealm.settingsObject.baseUrl);
         } catch (err) {
           throw new TypeError(`Failed to parse URL from ${url}`, { cause: err });
         }
-        if (!redirectStatusSet.has(status2)) {
-          throw new RangeError(`Invalid status code ${status2}`);
+        if (!redirectStatusSet.has(status)) {
+          throw new RangeError(`Invalid status code ${status}`);
         }
         const responseObject = fromInnerResponse(makeResponse({}), "immutable");
-        responseObject[kState].status = status2;
+        responseObject[kState].status = status;
         const value = isomorphicEncode(URLSerializer(parsedURL));
         responseObject[kState].headersList.append("location", value, true);
         return responseObject;
@@ -14355,13 +14355,13 @@ var require_fetch = __commonJS({
         })();
       }
       try {
-        const { body, status: status2, statusText, headersList, socket } = await dispatch({ body: requestBody });
+        const { body, status, statusText, headersList, socket } = await dispatch({ body: requestBody });
         if (socket) {
-          response = makeResponse({ status: status2, statusText, headersList, socket });
+          response = makeResponse({ status, statusText, headersList, socket });
         } else {
           const iterator = body[Symbol.asyncIterator]();
           fetchParams.controller.next = () => iterator.next();
-          response = makeResponse({ status: status2, statusText, headersList });
+          response = makeResponse({ status, statusText, headersList });
         }
       } catch (err) {
         if (err.name === "AbortError") {
@@ -14485,8 +14485,8 @@ var require_fetch = __commonJS({
             onResponseStarted() {
               timingInfo.finalNetworkResponseStartTime = coarsenedSharedCurrentTime(fetchParams.crossOriginIsolatedCapability);
             },
-            onHeaders(status2, rawHeaders, resume, statusText) {
-              if (status2 < 200) {
+            onHeaders(status, rawHeaders, resume, statusText) {
+              if (status < 200) {
                 return;
               }
               let location = "";
@@ -14496,8 +14496,8 @@ var require_fetch = __commonJS({
               }
               location = headersList.get("location", true);
               const decoders = [];
-              const willFollow = location && request.redirect === "follow" && redirectStatusSet.has(status2);
-              if (request.method !== "HEAD" && request.method !== "CONNECT" && !nullBodyStatus.includes(status2) && !willFollow) {
+              const willFollow = location && request.redirect === "follow" && redirectStatusSet.has(status);
+              if (request.method !== "HEAD" && request.method !== "CONNECT" && !nullBodyStatus.includes(status) && !willFollow) {
                 const contentEncoding = headersList.get("content-encoding", true);
                 const codings = contentEncoding ? contentEncoding.toLowerCase().split(",") : [];
                 const maxContentEncodings = 5;
@@ -14535,7 +14535,7 @@ var require_fetch = __commonJS({
               this.body = new Readable({ read: resume });
               const onError = this.onError.bind(this);
               resolve({
-                status: status2,
+                status,
                 statusText,
                 headersList,
                 body: decoders.length ? pipeline(this.body, ...decoders, (err) => {
@@ -14569,8 +14569,8 @@ var require_fetch = __commonJS({
               fetchParams.controller.terminate(error2);
               reject(error2);
             },
-            onUpgrade(status2, rawHeaders, socket) {
-              if (status2 !== 101) {
+            onUpgrade(status, rawHeaders, socket) {
+              if (status !== 101) {
                 return;
               }
               const headersList = new HeadersList();
@@ -14578,8 +14578,8 @@ var require_fetch = __commonJS({
                 headersList.append(bufferToLowerCasedHeaderName(rawHeaders[i]), rawHeaders[i + 1].toString("latin1"), true);
               }
               resolve({
-                status: status2,
-                statusText: STATUS_CODES[status2],
+                status,
+                statusText: STATUS_CODES[status],
                 headersList,
                 socket
               });
@@ -26716,38 +26716,12 @@ var action_logger_default = new Logger();
 
 // src/errors.js
 var import_node_process = __toESM(require("node:process"), 1);
-var MAX_REASON = 200;
-var MAX_WAIT_SECONDS = 10;
 function redact(value, env = import_node_process.default.env) {
   let text = String(value ?? "");
   for (const secret of [env.GH_TOKEN, env.GITHUB_TOKEN]) {
     if (secret && secret.length >= 4) text = text.split(secret).join("***");
   }
   return text.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "***").replace(/\bBearer\s+\S+/gi, "Bearer ***");
-}
-function textOf(error2) {
-  const stderr = error2?.stderr ? String(error2.stderr) : "";
-  return `${error2?.message ?? ""}
-${stderr}`;
-}
-var status = (code) => new RegExp(`(?:^|\\n)\\s*(?:gh: )?HTTP ${code}\\b`);
-function classifyError(error2) {
-  const text = textOf(error2);
-  const wait = /Retry-After:\s*(\d+)/i.exec(text) ?? /try again in (\d+) seconds?/i.exec(text);
-  const waitSeconds = wait ? Number(wait[1]) : void 0;
-  const tooLong = waitSeconds !== void 0 && waitSeconds > MAX_WAIT_SECONDS;
-  const result = (kind) => ({ kind, waitSeconds, tooLong: kind === "rate-limit" && tooLong });
-  if (error2?.code === "ENOENT") return result("never");
-  if (error2?.code === "ETIMEDOUT") return result("temporary");
-  if (status(429).test(text) || status(403).test(text) && /rate limit/i.test(text)) return result("rate-limit");
-  if (status(401).test(text) || status(403).test(text) || status(404).test(text) || status(422).test(text) || /Could not resolve to a User/i.test(text)) return result("never");
-  if (status("50[0234]").test(text) || /connection reset by peer/i.test(text) || /i\/o timeout/i.test(text) || /TLS handshake timeout/i.test(text) || /unexpected EOF/i.test(text) || /error connecting to api\.github\.com/i.test(text)) return result("temporary");
-  return result("unknown");
-}
-function shortReason(error2, info2 = classifyError(error2)) {
-  const first = redact(error2?.message ?? String(error2)).split("\n").find((line) => line.trim() !== "") ?? "";
-  const cut = first.length > MAX_REASON ? `${first.slice(0, MAX_REASON)}\u2026` : first;
-  return `${info2.kind}: ${cut}`;
 }
 
 // src/apply.js
@@ -26770,44 +26744,6 @@ function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun 
   }
   return { dryRun: false, error: null, assigned, requested: reviewers };
 }
-
-// src/gh-client.js
-var import_node_timers = require("node:timers");
-var defaultSleep = (ms) => new Promise((resolve) => (0, import_node_timers.setTimeout)(resolve, ms));
-var READ_PAUSES_MS = [1e3, 2e3];
-var GhClient = class {
-  constructor({ command, sleep = defaultSleep, warn = () => {
-  } }) {
-    this.command = command;
-    this.sleep = sleep;
-    this.warn = warn;
-  }
-  isTemporary(error2) {
-    const info2 = classifyError(error2);
-    return (info2.kind === "temporary" || info2.kind === "rate-limit") && !info2.tooLong;
-  }
-  async readState(number) {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return this.command.getStateCommand(number);
-      } catch (error2) {
-        if (attempt >= READ_PAUSES_MS.length || !this.isTemporary(error2)) throw error2;
-        this.warn(`\u26A0\uFE0F gh failed (${shortReason(error2)}); trying again in ${READ_PAUSES_MS[attempt] / 1e3} s.`);
-        await this.sleep(READ_PAUSES_MS[attempt]);
-      }
-    }
-  }
-  addAssigneesCommand(number, users) {
-    return this.command.addAssigneesCommand(number, users);
-  }
-  addReviewersCommand(number, users) {
-    return this.command.addReviewersCommand(number, users);
-  }
-  // The message of an error from gh, without tokens.
-  describe(error2) {
-    return redact(error2?.message ?? String(error2));
-  }
-};
 
 // src/choose.js
 var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
@@ -29885,11 +29821,11 @@ function readCandidates({ assigneesInput, inputPath, tried = {} }) {
 }
 
 // src/run.js
-async function readState(gh, number) {
-  const state = await gh.readState(number);
+function readState(gh, number) {
+  const state = gh.getStateCommand(number);
   return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
 }
-async function run({ sleep } = {}) {
+async function run() {
   let pullRequest;
   try {
     pullRequest = readPullRequest();
@@ -29909,16 +29845,12 @@ async function run({ sleep } = {}) {
     await finish(`skipped: ${whySkipped}`);
     return action_logger_default.info(`\u2139\uFE0F Skipped: ${whySkipped}.`);
   }
-  const ghCommand = new GhClient({
-    command: new command_default({ timeoutMs: ghTimeout * 1e3 }),
-    sleep,
-    warn: (text) => action_logger_default.warn(text)
-  });
+  const ghCommand = new command_default({ timeoutMs: ghTimeout * 1e3 });
   let state;
   try {
-    state = await readState(ghCommand, pullRequest.number);
+    state = readState(ghCommand, pullRequest.number);
   } catch (error2) {
-    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${ghCommand.describe(error2)}`);
+    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${redact(error2.message)}`);
   }
   const { currentAssignees } = state;
   const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });

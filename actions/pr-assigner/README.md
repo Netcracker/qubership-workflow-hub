@@ -171,15 +171,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
 ```
 
-## Timeouts
+## Timeouts and Errors
 
 Every `gh` call has a timeout (`gh-timeout`, 60 s by default); a call that does not end in time is killed and fails. Without it a hung call held the step until the job limit.
 
-- **Reading** the pull request is tried again, up to two more times with pauses of 1 s and 2 s, but only after a temporary failure: the timeout, `HTTP 500`, `502`, `503`, `504` at the start of an error line, `connection reset by peer`, `i/o timeout`, `TLS handshake timeout`, `unexpected EOF`, `error connecting to api.github.com`, or a rate limit (`HTTP 429`, `403` with a rate-limit text) whose stated wait is 10 s or less.
-- **Not repeated:** authorization, validation, `404`, an unknown user, `gh` not installed and any other error.
-- **Writing** (the assignment and the review request) is never repeated: it ends the action with the error, and the workflow can be run again. A repeated review request may notify a person twice, so it is not worth the risk.
-- A response of `gh pr view` with a wrong structure fails with `Unexpected response of gh pr view`. Text taken from `gh` is cleaned of tokens (`ghp_`, `github_pat_`, `Bearer`, the values of `GH_TOKEN` and `GITHUB_TOKEN`) before it is logged or put into the summary.
-- The pauses and the kill of a hung process are checked in the tests with a fake clock and a real child process that never ends; a real GitHub failure cannot be produced there.
+- No call is repeated. Any failure of `gh` ends the action with the error, and the workflow can be run again.
+- If the assignment was done and the review request failed, the assignment stays in the outputs and the summary, and the step fails.
+- A response of `gh pr view` with a wrong structure fails with `Unexpected response of gh pr view`.
+- Text taken from `gh` is cleaned of tokens (`ghp_`, `github_pat_`, `Bearer`, the values of `GH_TOKEN` and `GITHUB_TOKEN`) before it is logged or put into the summary.
+- The kill of a hung process is checked in the tests with a real child process that never ends; a real GitHub failure cannot be produced there.
 
 ## Requesting a Review
 

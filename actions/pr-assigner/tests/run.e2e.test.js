@@ -103,54 +103,43 @@ describe("run on a real event file", () => {
     expect(log.success).toHaveBeenCalledWith(expect.stringContaining("Dry run"));
   });
 
-  describe("timeouts and the repeat of a read", () => {
-    const temp = () => new Error("HTTP 503: Service Unavailable (https://api.github.com/graphql)");
-    const sleeps = [];
-    const runFast = () => run({ sleep: async ms => { sleeps.push(ms); } });
-    beforeEach(() => {
-      sleeps.length = 0;
-      writeEvent({ pull_request: { number: 11, user: { login: "dave" } } });
-    });
+  describe("timeouts and failures of gh", () => {
+    const failure = text => () => { throw new Error(text); };
+    beforeEach(() => writeEvent({ pull_request: { number: 11, user: { login: "dave" } } }));
 
     test("the timeout of gh is 60 s by default and the given number of seconds otherwise", async () => {
-      await runFast();
+      await run();
       expect(GhCommand).toHaveBeenLastCalledWith({ timeoutMs: 60000 });
       inputs["gh-timeout"] = "5";
-      await runFast();
+      await run();
       expect(GhCommand).toHaveBeenLastCalledWith({ timeoutMs: 5000 });
     });
 
-    test("a temporary failure of the read is repeated, then the run goes on", async () => {
-      gh.getStateCommand.mockImplementationOnce(() => { throw temp(); }).mockImplementationOnce(() => { throw temp(); });
-      await runFast();
-      expect(sleeps).toEqual([1000, 2000]);
-      expect(gh.addAssigneesCommand).toHaveBeenCalledWith(11, ["alice"]);
-      expect(log.fail).not.toHaveBeenCalled();
-    });
-
-    test("a read that keeps failing ends the run after three attempts, with no write", async () => {
-      gh.getStateCommand.mockImplementation(() => { throw temp(); });
-      await runFast();
-      expect(gh.getStateCommand).toHaveBeenCalledTimes(3);
+    test("a failed read ends the run at once, with no repeat and no write, and its message holds no token", async () => {
+      gh.getStateCommand.mockImplementation(failure("HTTP 503 ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+      await run();
+      expect(gh.getStateCommand).toHaveBeenCalledTimes(1);
       expect(gh.addAssigneesCommand).not.toHaveBeenCalled();
       expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Failed to read the assignees"));
+      expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
     });
 
-    test("a write that failed is not repeated, and its message holds no token", async () => {
-      gh.addAssigneesCommand.mockImplementation(() => { throw temp(); });
-      gh.addReviewersCommand.mockImplementation(() => { throw new Error("HTTP 502 ghp_abcdefghijklmnopqrstuvwxyz0123456789"); });
-      await runFast();
+    test("a failed assignment is not repeated, and its message holds no token", async () => {
+      gh.addAssigneesCommand.mockImplementation(failure("HTTP 502 ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+      await run();
       expect(gh.addAssigneesCommand).toHaveBeenCalledTimes(1);
-      expect(sleeps).toEqual([]);
-      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Failed to assign users"));
+      expect(gh.addReviewersCommand).not.toHaveBeenCalled();
       expect(setOutput).not.toHaveBeenCalled();
+      expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
     });
 
-    test("a token in the message of a failed review request is removed", async () => {
+    test("a failed review request keeps the assignment in the outputs, and its message holds no token", async () => {
       inputs["request-review"] = "true";
-      gh.addReviewersCommand.mockImplementation(() => { throw new Error("HTTP 422 ghp_abcdefghijklmnopqrstuvwxyz0123456789"); });
-      await runFast();
+      gh.addReviewersCommand.mockImplementation(failure("HTTP 422 ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+      await run();
       expect(gh.addReviewersCommand).toHaveBeenCalledTimes(1);
+      expect(setOutput).toHaveBeenCalledWith("assigned", "true");
+      expect(setOutput).toHaveBeenCalledWith("assignees", "alice");
       expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
     });
   });

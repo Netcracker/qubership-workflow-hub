@@ -1,7 +1,7 @@
 import * as core from "@actions/core";
 import log from "@qubership/action-logger";
 import { applyChanges } from "./apply.js";
-import { GhClient } from "./gh-client.js";
+import { redact } from "./errors.js";
 import { chooseUsers } from "./choose.js";
 import GhCommand from "./command.js";
 import { decideNeeds, getSkipReason } from "./decide.js";
@@ -11,13 +11,12 @@ import { createFinish, reportApplied, setOutputs } from "./report.js";
 import { readCandidates } from "./sources.js";
 
 // Reads the assignees and the review requests of the pull request: the stage that talks to GitHub before the decision.
-async function readState(gh, number) {
-    const state = await gh.readState(number);
+function readState(gh, number) {
+    const state = gh.getStateCommand(number);
     return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
 }
 
-// sleep can be replaced in tests, so that the pauses of the retries take no real time.
-export async function run({ sleep } = {}) {
+export async function run() {
     // Inputs: the event, then the values, validated in a fixed order.
     let pullRequest;
     try {
@@ -44,16 +43,12 @@ export async function run({ sleep } = {}) {
     }
 
     // Decide: what is needed, from the state of the pull request.
-    const ghCommand = new GhClient({
-        command: new GhCommand({ timeoutMs: ghTimeout * 1000 }),
-        sleep,
-        warn: text => log.warn(text),
-    });
+    const ghCommand = new GhCommand({ timeoutMs: ghTimeout * 1000 });
     let state;
     try {
-        state = await readState(ghCommand, pullRequest.number);
+        state = readState(ghCommand, pullRequest.number);
     } catch (error) {
-        return log.fail(`❗️ Failed to read the assignees of the pull request: ${ghCommand.describe(error)}`);
+        return log.fail(`❗️ Failed to read the assignees of the pull request: ${redact(error.message)}`);
     }
     const { currentAssignees } = state;
     const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });

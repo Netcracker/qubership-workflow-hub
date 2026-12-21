@@ -85,7 +85,7 @@ count: 2
 | --- | --- |
 | `shuffle` | Number of assignees to assign, a whole number from 1 to 10 — overrides config `count` |
 | `assignees` | Logins separated by commas, spaces or new lines; no file is read. Not with `configuration-path`. Without a checkout also set `GH_REPO: ${{ github.repository }}` in `env`. Needs v3.2.0 or later |
-| `gh-timeout` | Seconds for one `gh` call, 5 to 600; the read of the pull request is also tried again after a temporary failure, writes are not. Default: `60`. Needs the release after v3.2.0 |
+| `gh-timeout` | Seconds for one `gh` call, 5 to 600; a call that does not end in time is killed and fails, nothing is repeated. Default: `60`. Needs the release after v3.2.0 |
 | `request-review` | `true` also requests a review from the chosen users (never the author), after the assignment; needs `pull-requests: write`. Only `true` or `false`. Default: `false`. Needs v3.2.0 or later |
 | `skip-drafts` | `true` does nothing for a draft PR; add `ready_for_review` to the triggers to assign it later. Only `true` or `false`. Default: `false`. Needs v3.2.0 or later |
 | `skip-bots` | `true` does nothing for a PR opened by a bot (Renovate, Dependabot). Only `true` or `false`. Default: `false`. Needs v3.2.0 or later |

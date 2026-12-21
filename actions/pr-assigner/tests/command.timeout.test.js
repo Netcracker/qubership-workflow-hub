@@ -4,7 +4,6 @@ import path from "node:path";
 import process from "node:process";
 import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
 import GhCommand from "../src/command.js";
-import { classifyError } from "../src/errors.js";
 
 // A real child process that never ends: node preloaded with a script that blocks it for a minute, before it reads its arguments.
 // The executable is node, so the test runs the same on every platform; the arguments are those of a gh call.
@@ -34,7 +33,6 @@ describe("a gh call that hangs", () => {
     const took = Date.now() - started;
     expect(error).toBeDefined();
     expect(error.code).toBe("ETIMEDOUT");
-    expect(classifyError(error).kind).toBe("temporary");
     expect(took).toBeGreaterThanOrEqual(600);
     expect(took).toBeLessThan(8000);
   });
