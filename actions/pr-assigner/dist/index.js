@@ -26759,11 +26759,17 @@ function present(kind, state) {
 async function writeWithCheck({ gh, kind, number, wanted }) {
   const write = kind === "assign" ? (users) => gh.writeAssignees(number, users) : (users) => gh.writeReviewers(number, users);
   const notes = [];
+  const verifiable = wanted.filter((user) => !UNCONFIRMABLE.has(user));
+  const unverifiable = wanted.length > verifiable.length;
   let remaining = wanted;
   let confirmed = [];
+  let lost = false;
   for (let attempt = 1; ; attempt++) {
     try {
       write(remaining);
+      if (lost) {
+        return { confirmed: verifiable, failure: { message: "the result of the first attempt for @me or @copilot cannot be checked", unknown: true }, notes };
+      }
       return { confirmed: wanted, failure: null, notes };
     } catch (error2) {
       const message = gh.describe(error2);
@@ -26771,6 +26777,7 @@ async function writeWithCheck({ gh, kind, number, wanted }) {
       if (!gh.canRetry(error2)) return { confirmed, failure: { message, unknown: false }, notes };
       const last = attempt > gh.retries;
       if (info2.kind === "rate-limit" && last) return { confirmed, failure: { message, unknown: false }, notes };
+      if (remaining.some((user) => UNCONFIRMABLE.has(user))) lost = true;
       let state;
       try {
         state = await gh.readState(number, { withReviews: kind === "review" });
@@ -26778,16 +26785,14 @@ async function writeWithCheck({ gh, kind, number, wanted }) {
         return { confirmed, failure: { message, unknown: true }, notes };
       }
       const there = present(kind, state);
-      confirmed = wanted.filter((user) => !UNCONFIRMABLE.has(user) && there.has(user.toLowerCase()));
-      const missing = wanted.filter((user) => UNCONFIRMABLE.has(user) || !there.has(user.toLowerCase()));
+      confirmed = verifiable.filter((user) => there.has(user.toLowerCase()));
+      const missing = verifiable.filter((user) => !there.has(user.toLowerCase()));
       if (missing.length === 0) {
+        if (unverifiable) return { confirmed, failure: { message, unknown: true }, notes };
         notes.push(`\u2139\uFE0F The ${kind === "assign" ? "assignment" : "review request"} was applied although gh reported an error.`);
         return { confirmed: wanted, failure: null, notes };
       }
-      if (last) {
-        const unconfirmable = missing.some((user) => UNCONFIRMABLE.has(user));
-        return { confirmed, failure: { message, unknown: confirmed.length === 0 && unconfirmable }, notes };
-      }
+      if (last) return { confirmed, failure: { message, unknown: lost && confirmed.length === 0 }, notes };
       remaining = missing;
       await gh.backoff(attempt, error2);
     }
@@ -26815,7 +26820,8 @@ async function applyChanges({ gh, number, assignees, reviewers, needAssignees, d
 }
 
 // src/gh-client.js
-var defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+var import_node_timers = require("node:timers");
+var defaultSleep = (ms) => new Promise((resolve) => (0, import_node_timers.setTimeout)(resolve, ms));
 var BASE_DELAY_MS = 1e3;
 var GhClient = class _GhClient {
   constructor({ command, retries = 0, sleep = defaultSleep, warn = () => {
@@ -26996,11 +27002,12 @@ function list(value, check) {
 }
 var GhCommand = class {
   // Every call has a timeout; a call that does not end is killed (SIGKILL) and fails with ETIMEDOUT.
-  constructor({ timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-    this.options = { timeout: timeoutMs, killSignal: "SIGKILL" };
+  constructor({ timeoutMs = DEFAULT_TIMEOUT_MS, executable = "gh", env } = {}) {
+    this.executable = executable;
+    this.options = { timeout: timeoutMs, killSignal: "SIGKILL", ...env ? { env } : {} };
   }
   run(args) {
-    return (0, import_node_child_process.execFileSync)("gh", args, this.options);
+    return (0, import_node_child_process.execFileSync)(this.executable, args, this.options);
   }
   // The state of the pull request in one call:
   // { assignees: [logins], reviewRequests: number, requested: [logins or team slugs], reviewed: [logins] }.

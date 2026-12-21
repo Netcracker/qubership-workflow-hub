@@ -232,17 +232,44 @@ describe("the review request", () => {
 });
 
 describe("gh values that a read cannot confirm", () => {
-  test("@copilot after an uncertain write and an empty read: the result is unknown", async () => {
-    const { gh } = make({ retries: 0, assign: [temp()] });
+  test("@copilot after an uncertain write: the write is never repeated, the result is unknown", async () => {
+    const { gh, order } = make({ retries: 2, assign: [temp()] });
     const result = await applyChanges({ gh, ...base, assignees: ["@copilot"], reviewers: [] });
+    expect(result.error).toMatchObject({ stage: "assign", unknown: true });
+    expect(order.filter(([kind]) => kind === "assign")).toHaveLength(1);
+  });
+
+  test("@me is treated the same way", async () => {
+    const { gh, order } = make({ retries: 1, assign: [temp()] });
+    const result = await applyChanges({ gh, ...base, assignees: ["@me"], reviewers: [] });
+    expect(result.error).toMatchObject({ unknown: true });
+    expect(order.filter(([kind]) => kind === "assign")).toHaveLength(1);
+  });
+
+  test("a login that is confirmed is kept, @copilot stays unknown and is not written again", async () => {
+    const { gh, order } = make({ retries: 1, assign: [temp()], reads: [withState({ assignees: ["alice"] })] });
+    const result = await applyChanges({ gh, ...base, assignees: ["@copilot", "alice"], reviewers: [] });
+    expect(result.assigned).toEqual(["alice"]);
+    expect(result.error).toMatchObject({ stage: "assign", unknown: true });
+    expect(order.filter(([kind]) => kind === "assign")).toHaveLength(1);
+  });
+
+  test("a login that is missing is written again without @copilot, and the result stays unknown", async () => {
+    const { gh, order } = make({ retries: 1, assign: [temp()] });
+    const result = await applyChanges({ gh, ...base, assignees: ["@copilot", "alice"], reviewers: [] });
+    expect(order.filter(([kind]) => kind === "assign").map(([, users]) => users)).toEqual([["@copilot", "alice"], ["alice"]]);
+    expect(result.assigned).toEqual(["alice"]);
     expect(result.error).toMatchObject({ stage: "assign", unknown: true });
   });
 
-  test("@copilot is repeated, never counted as confirmed", async () => {
-    const { gh, order } = make({ retries: 1, assign: [temp()] });
-    const result = await applyChanges({ gh, ...base, assignees: ["@copilot", "alice"], reviewers: [], });
-    expect(result.error).toBeNull();
-    expect(order.filter(([kind]) => kind === "assign").map(([, users]) => users)).toEqual([["@copilot", "alice"], ["@copilot", "alice"]]);
+  test("a certain failure for @copilot is not unknown", async () => {
+    const { gh } = make({ retries: 2, assign: [err("HTTP 422: Validation Failed")] });
+    expect((await applyChanges({ gh, ...base, assignees: ["@copilot"], reviewers: [] })).error).toMatchObject({ unknown: false });
+  });
+
+  test("a write of @copilot that worked the first time is a success", async () => {
+    const { gh } = make({ retries: 2 });
+    expect(await applyChanges({ gh, ...base, assignees: ["@copilot"], reviewers: [] })).toMatchObject({ error: null, assigned: ["@copilot"] });
   });
 });
 

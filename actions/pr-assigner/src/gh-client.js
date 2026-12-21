@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers";
 import { classifyError, MAX_WAIT_SECONDS, redact, shortReason } from "./errors.js";
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));

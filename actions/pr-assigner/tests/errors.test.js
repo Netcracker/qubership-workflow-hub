@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, test } from "@jest/globals";
 import { classifyError, MAX_WAIT_SECONDS, redact, shortReason } from "../src/errors.js";
 

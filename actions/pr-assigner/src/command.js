@@ -22,12 +22,13 @@ function list(value, check) {
 
 class GhCommand {
     // Every call has a timeout; a call that does not end is killed (SIGKILL) and fails with ETIMEDOUT.
-    constructor({ timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-        this.options = { timeout: timeoutMs, killSignal: "SIGKILL" };
+    constructor({ timeoutMs = DEFAULT_TIMEOUT_MS, executable = "gh", env } = {}) {
+        this.executable = executable;
+        this.options = { timeout: timeoutMs, killSignal: "SIGKILL", ...(env ? { env } : {}) };
     }
 
     run(args) {
-        return execFileSync("gh", args, this.options);
+        return execFileSync(this.executable, args, this.options);
     }
 
     // The state of the pull request in one call:
