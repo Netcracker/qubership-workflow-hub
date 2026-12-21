@@ -1,5 +1,5 @@
 import * as core from "@actions/core";
-import * as github from "@actions/github";
+import { readPullRequest } from "./event.js";
 import { readCandidates } from "./sources.js";
 import { writeSummary } from "./summary.js";
 import GhCommand from "./command.js";
@@ -58,8 +58,12 @@ function shuffleArray(array) {
 
 async function run() {
 
-    const pullRequest = github.context.payload.pull_request;
-
+    let pullRequest;
+    try {
+        pullRequest = readPullRequest();
+    } catch (error) {
+        return log.fail(`❗️ ${error.message}`);
+    }
     if (!pullRequest) return log.fail("❗️ No pull request found in the context.");
 
 

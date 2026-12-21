@@ -17,7 +17,8 @@ let inputs;
 const writeSummary = jest.fn();
 jest.unstable_mockModule("@actions/core", () => ({ getInput, setOutput }));
 jest.unstable_mockModule("../src/summary.js", () => ({ writeSummary }));
-jest.unstable_mockModule("@actions/github", () => ({ context }));
+const readPullRequest = jest.fn(() => context.payload?.pull_request ?? null);
+jest.unstable_mockModule("../src/event.js", () => ({ readPullRequest }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({ default: log }));
 jest.unstable_mockModule("node:fs", () => ({ default: { existsSync, readFileSync } }));
 jest.unstable_mockModule("../src/loader.js", () => ({
@@ -42,6 +43,7 @@ describe("PR assignment", () => {
     jest.resetModules();
     jest.resetAllMocks();
     context.payload = { pull_request: { number: 42, user: { login: "author" } } };
+    readPullRequest.mockImplementation(() => context.payload?.pull_request ?? null);
     inputs = { shuffle: "1", "self-assign": "false", "dry-run": "false", "skip-drafts": "false", "skip-bots": "false", "request-review": "false" };
     getInput.mockImplementation(name => inputs[name] || "");
     existsSync.mockImplementation(file => file === ".github/pr-assigner-config.yml");
@@ -688,6 +690,30 @@ describe("PR assignment", () => {
     test("the summary has the reviewers row only with the input", async () => {
       await executeAction();
       expect(last()).toMatchObject({ requestReview: true });
+    });
+  });
+
+  describe("the event", () => {
+    test("an unreadable event fails with its own message, before anything else", async () => {
+      readPullRequest.mockImplementationOnce(() => { throw new Error("Can't read the event payload: boom"); });
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledTimes(1);
+      expect(log.fail).toHaveBeenCalledWith("❗️ Can't read the event payload: boom");
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(getState).not.toHaveBeenCalled();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+      expect(writeSummary).not.toHaveBeenCalled();
+    });
+
+    test("no pull request in the event keeps the old message and does nothing else", async () => {
+      context.payload = {};
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith("❗️ No pull request found in the context.");
+      expect(getAssignees).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+      expect(writeSummary).not.toHaveBeenCalled();
     });
   });
 
