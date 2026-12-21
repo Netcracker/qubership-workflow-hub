@@ -10,13 +10,9 @@ import { createFinish, reportApplied, setOutputs } from "./report.js";
 import { readCandidates } from "./sources.js";
 
 // Reads the assignees and the review requests of the pull request: the stage that talks to GitHub before the decision.
-function readState(gh, number, requestReview) {
-    // Without request-review the state is read as before, with the same single call.
-    if (requestReview) {
-        const state = gh.getStateCommand(number);
-        return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
-    }
-    return { currentAssignees: gh.getAssigneesCommand(number), hasReviewRequests: false };
+function readState(gh, number) {
+    const state = gh.getStateCommand(number);
+    return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
 }
 
 export async function run() {
@@ -49,7 +45,7 @@ export async function run() {
     const ghCommand = new GhCommand();
     let state;
     try {
-        state = readState(ghCommand, pullRequest.number, requestReview);
+        state = readState(ghCommand, pullRequest.number);
     } catch (error) {
         return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
     }
