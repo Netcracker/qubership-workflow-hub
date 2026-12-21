@@ -687,6 +687,16 @@ describe("PR assignment", () => {
     });
   });
 
+  describe("the gh-timeout input", () => {
+    test.each(["4", "601", "abc", "1.5", "-1"])("%p fails before gh is called", async value => {
+      inputs["gh-timeout"] = value;
+      await executeAction();
+      expect(log.fail).toHaveBeenCalledWith('❗️ Input "gh-timeout" must be a whole number of seconds from 5 to 600.');
+      expect(getState).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+    });
+  });
+
   describe("the state of the pull request", () => {
     test.each([["false"], ["true"]])("is read with exactly one call, request-review %p", async value => {
       inputs["request-review"] = value;

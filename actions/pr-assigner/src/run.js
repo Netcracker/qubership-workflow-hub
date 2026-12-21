@@ -1,6 +1,7 @@
 import * as core from "@actions/core";
 import log from "@qubership/action-logger";
 import { applyChanges } from "./apply.js";
+import { redact } from "./errors.js";
 import { chooseUsers } from "./choose.js";
 import GhCommand from "./command.js";
 import { decideNeeds, getSkipReason } from "./decide.js";
@@ -27,7 +28,7 @@ export async function run() {
 
     const inputs = readInputs(name => core.getInput(name));
     if (inputs.error) return log.fail(`❗️ ${inputs.error}`);
-    const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots } = inputs.values;
+    const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout } = inputs.values;
 
     const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
     const finish = createFinish(report);
@@ -42,12 +43,12 @@ export async function run() {
     }
 
     // Decide: what is needed, from the state of the pull request.
-    const ghCommand = new GhCommand();
+    const ghCommand = new GhCommand({ timeoutMs: ghTimeout * 1000 });
     let state;
     try {
         state = readState(ghCommand, pullRequest.number);
     } catch (error) {
-        return log.fail(`❗️ Failed to read the assignees of the pull request: ${error.message}`);
+        return log.fail(`❗️ Failed to read the assignees of the pull request: ${redact(error.message)}`);
     }
     const { currentAssignees } = state;
     const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });

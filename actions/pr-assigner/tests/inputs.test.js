@@ -26,7 +26,16 @@ describe("readInputs", () => {
     expect(values).toEqual({
       assigneesInput: "alice, bob", inputPath: "", inputCount: 2,
       selfAssign: true, dryRun: false, skipDrafts: false, requestReview: false, skipBots: true,
+      ghTimeout: 60,
     });
+  });
+
+  test.each([["5", 5], ["600", 600], [" 90 ", 90], ["", 60]])("gh-timeout %p is %p seconds", (value, expected) => {
+    expect(readInputs(reader({ "gh-timeout": value })).values.ghTimeout).toBe(expected);
+  });
+
+  test.each(["4", "601", "-1", "1.5", "abc", "60s"])("gh-timeout %p is rejected", value => {
+    expect(readInputs(reader({ "gh-timeout": value })).error).toContain('"gh-timeout"');
   });
 
   test("an empty shuffle is undefined, not an error", () => {
@@ -55,6 +64,7 @@ describe("readInputs", () => {
     ["skip-drafts", { "skip-drafts": "1" }, 'Input "skip-drafts" must be "true" or "false".'],
     ["request-review", { "request-review": "off" }, 'Input "request-review" must be "true" or "false".'],
     ["skip-bots", { "skip-bots": "yes" }, 'Input "skip-bots" must be "true" or "false".'],
+    ["gh-timeout", { "gh-timeout": "4" }, 'Input "gh-timeout" must be a whole number of seconds from 5 to 600.'],
   ])("%s is checked", (_name, values, message) => {
     expect(readInputs(reader(values)).error).toBe(message);
   });

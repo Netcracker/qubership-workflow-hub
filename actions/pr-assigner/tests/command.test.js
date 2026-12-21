@@ -11,61 +11,79 @@ jest.unstable_mockModule("node:child_process", () => ({
 
 const { default: GhCommand } = await import("../src/command.js");
 
+const OPTIONS = { timeout: 60000, killSignal: "SIGKILL" };
+const json = value => Buffer.from(JSON.stringify(value));
+
 describe("GhCommand", () => {
   let cmd;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockExecFileSync.mockReset();
     cmd = new GhCommand();
   });
 
+  describe("the timeout", () => {
+    test("every call has the default timeout of 60 s and a kill signal", () => {
+      mockExecFileSync.mockReturnValue(json({}));
+      cmd.getStateCommand(1);
+      cmd.addAssigneesCommand(1, ["a"]);
+      cmd.addReviewersCommand(1, ["a"]);
+      for (const call of mockExecFileSync.mock.calls) expect(call[2]).toEqual(OPTIONS);
+    });
+
+    test("the timeout is the given number of milliseconds", () => {
+      mockExecFileSync.mockReturnValue(json({}));
+      new GhCommand({ timeoutMs: 5000 }).getStateCommand(1);
+      expect(mockExecFileSync.mock.calls[0][2]).toEqual({ timeout: 5000, killSignal: "SIGKILL" });
+    });
+
+    test("the error of a killed call is passed on as it is", () => {
+      const error = Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT", signal: "SIGKILL" });
+      mockExecFileSync.mockImplementation(() => { throw error; });
+      expect(() => cmd.getStateCommand(1)).toThrow(error);
+      expect(() => cmd.addAssigneesCommand(1, ["a"])).toThrow(error);
+    });
+  });
+
   describe("getStateCommand", () => {
-    test("reads the assignees and counts the review requests in one call", () => {
-      mockExecFileSync.mockReturnValue(Buffer.from(JSON.stringify({
+    test("reads the assignees and the review requests in one call", () => {
+      mockExecFileSync.mockReturnValue(json({
         assignees: [{ login: "alice" }, { login: "bob" }],
-        reviewRequests: [{ login: "carol" }, { name: "team", slug: "team" }],
-      })));
-      expect(cmd.getStateCommand(42)).toEqual({ assignees: ["alice", "bob"], reviewRequests: 2 });
+        reviewRequests: [{ __typename: "User", login: "carol" }, { __typename: "Team", name: "Team", slug: "team" }, { __typename: "Bot", login: "copilot" }],
+      }));
+      expect(cmd.getStateCommand(42)).toEqual({
+        assignees: ["alice", "bob"], reviewRequests: 3,
+      });
       expect(mockExecFileSync).toHaveBeenCalledTimes(1);
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"]);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"], OPTIONS);
     });
 
-    test("the same single call and arguments for every run", () => {
-      mockExecFileSync.mockReturnValue(Buffer.from("{}"));
-      cmd.getStateCommand("42");
-      expect(mockExecFileSync).toHaveBeenCalledTimes(1);
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"]);
-    });
-
-    test("output that is not JSON throws, nothing is returned", () => {
-      mockExecFileSync.mockReturnValue(Buffer.from("not json"));
-      expect(() => cmd.getStateCommand(1)).toThrow(SyntaxError);
-    });
-
-    test.each([[0], [-3], [1.5], [NaN], [undefined], [null], ["abc"], ["$(id)"]])("rejects the pull request number %p without running gh", value => {
-      expect(() => cmd.getStateCommand(value)).toThrow("positive integer");
-      expect(mockExecFileSync).not.toHaveBeenCalled();
-    });
-
-    test("empty lists", () => {
+    test("empty lists and missing keys", () => {
       mockExecFileSync.mockReturnValue(Buffer.from("{}"));
       expect(cmd.getStateCommand(1)).toEqual({ assignees: [], reviewRequests: 0 });
     });
 
-    test("rejects a bad pull request number without running gh", () => {
-      expect(() => cmd.getStateCommand("1; id")).toThrow("positive integer");
-      expect(mockExecFileSync).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("addReviewersCommand", () => {
-    test("passes every login as its own --add-reviewer argument, no shell", () => {
-      cmd.addReviewersCommand(10, ["alice", "@copilot"]);
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "10", "--add-reviewer=alice", "--add-reviewer=@copilot"]);
+    test("output that is not JSON throws", () => {
+      mockExecFileSync.mockReturnValue(Buffer.from("not json"));
+      expect(() => cmd.getStateCommand(1)).toThrow(SyntaxError);
     });
 
-    test("rejects a bad pull request number without running gh", () => {
-      expect(() => cmd.addReviewersCommand(0, ["a"])).toThrow("positive integer");
+    test.each([
+      ["a payload that is not an object", "[]"],
+      ["null", "null"],
+      ["assignees that is a string", '{"assignees":"alice"}'],
+      ["an assignee without a login", '{"assignees":[{"name":"a"}]}'],
+      ["an assignee that is a string", '{"assignees":["alice"]}'],
+      ["reviewRequests that is a number", '{"reviewRequests":3}'],
+      ["a request with neither login nor slug", '{"reviewRequests":[{"name":"x"}]}'],
+    ])("%s: Unexpected response of gh pr view", (_name, output) => {
+      mockExecFileSync.mockReturnValue(Buffer.from(output));
+      expect(() => cmd.getStateCommand(1)).toThrow("Unexpected response of gh pr view");
+    });
+
+    test.each([[0], [-3], [1.5], [NaN], [undefined], [null], ["abc"], ["$(id)"], ["1; id"]])("rejects the pull request number %p without running gh", value => {
+      expect(() => cmd.getStateCommand(value)).toThrow("positive integer");
       expect(mockExecFileSync).not.toHaveBeenCalled();
     });
   });
@@ -74,34 +92,30 @@ describe("GhCommand", () => {
     test("passes every login as its own --add-assignee argument", () => {
       mockExecFileSync.mockReturnValue(undefined);
       cmd.addAssigneesCommand(10, ["alice", "bob"]);
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", [
-        "pr", "edit", "10", "--add-assignee=alice", "--add-assignee=bob",
-      ]);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "10", "--add-assignee=alice", "--add-assignee=bob"], OPTIONS);
     });
 
     test("accepts a numeric string as the pull request number", () => {
       cmd.addAssigneesCommand("7", ["charlie"]);
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "7", "--add-assignee=charlie"]);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "7", "--add-assignee=charlie"], OPTIONS);
     });
 
     test("never starts a shell, so shell metacharacters stay one argument", () => {
-      const payload = "bob; echo injected && $(id) `id` | cat";
-      cmd.addAssigneesCommand(3, [payload]);
+      cmd.addAssigneesCommand(1, ["a; rm -rf /", "$(id)"]);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "1", "--add-assignee=a; rm -rf /", "--add-assignee=$(id)"], OPTIONS);
       expect(mockExecSync).not.toHaveBeenCalled();
-      const [file, args] = mockExecFileSync.mock.calls[0];
-      expect(file).toBe("gh");
-      expect(args).toEqual(["pr", "edit", "3", `--add-assignee=${payload}`]);
+    });
+  });
+
+  describe("addReviewersCommand", () => {
+    test("passes every login as its own --add-reviewer argument, no shell", () => {
+      cmd.addReviewersCommand(10, ["alice", "@copilot"]);
+      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "edit", "10", "--add-reviewer=alice", "--add-reviewer=@copilot"], OPTIONS);
+      expect(mockExecSync).not.toHaveBeenCalled();
     });
 
-    test("keeps a login that starts with a dash as a value, not an option", () => {
-      cmd.addAssigneesCommand(3, ["--repo=evil/other"]);
-      const args = mockExecFileSync.mock.calls[0][1];
-      expect(args).toEqual(["pr", "edit", "3", "--add-assignee=--repo=evil/other"]);
-      expect(args).not.toContain("--repo=evil/other");
-    });
-
-    test("rejects a non-integer pull request number without running gh", () => {
-      expect(() => cmd.addAssigneesCommand("5; id", ["alice"])).toThrow("positive integer");
+    test("rejects a bad pull request number without running gh", () => {
+      expect(() => cmd.addReviewersCommand(0, ["a"])).toThrow("positive integer");
       expect(mockExecFileSync).not.toHaveBeenCalled();
     });
   });

@@ -20,7 +20,8 @@ const gh = {
 jest.unstable_mockModule("@actions/core", () => ({ getInput, setOutput }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({ default: log }));
 jest.unstable_mockModule("../src/summary.js", () => ({ writeSummary }));
-jest.unstable_mockModule("../src/command.js", () => ({ default: jest.fn(() => gh) }));
+const GhCommand = jest.fn(() => gh);
+jest.unstable_mockModule("../src/command.js", () => ({ default: GhCommand }));
 
 const { run } = await import("../src/run.js");
 
@@ -100,5 +101,46 @@ describe("run on a real event file", () => {
     expect(gh.addAssigneesCommand).not.toHaveBeenCalled();
     expect(gh.addReviewersCommand).not.toHaveBeenCalled();
     expect(log.success).toHaveBeenCalledWith(expect.stringContaining("Dry run"));
+  });
+
+  describe("timeouts and failures of gh", () => {
+    const failure = text => () => { throw new Error(text); };
+    beforeEach(() => writeEvent({ pull_request: { number: 11, user: { login: "dave" } } }));
+
+    test("the timeout of gh is 60 s by default and the given number of seconds otherwise", async () => {
+      await run();
+      expect(GhCommand).toHaveBeenLastCalledWith({ timeoutMs: 60000 });
+      inputs["gh-timeout"] = "5";
+      await run();
+      expect(GhCommand).toHaveBeenLastCalledWith({ timeoutMs: 5000 });
+    });
+
+    test("a failed read ends the run at once, with no repeat and no write, and its message holds no token", async () => {
+      gh.getStateCommand.mockImplementation(failure("HTTP 503 ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+      await run();
+      expect(gh.getStateCommand).toHaveBeenCalledTimes(1);
+      expect(gh.addAssigneesCommand).not.toHaveBeenCalled();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Failed to read the assignees"));
+      expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
+    });
+
+    test("a failed assignment is not repeated, and its message holds no token", async () => {
+      gh.addAssigneesCommand.mockImplementation(failure("HTTP 502 ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+      await run();
+      expect(gh.addAssigneesCommand).toHaveBeenCalledTimes(1);
+      expect(gh.addReviewersCommand).not.toHaveBeenCalled();
+      expect(setOutput).not.toHaveBeenCalled();
+      expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
+    });
+
+    test("a failed review request keeps the assignment in the outputs, and its message holds no token", async () => {
+      inputs["request-review"] = "true";
+      gh.addReviewersCommand.mockImplementation(failure("HTTP 422 ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+      await run();
+      expect(gh.addReviewersCommand).toHaveBeenCalledTimes(1);
+      expect(setOutput).toHaveBeenCalledWith("assigned", "true");
+      expect(setOutput).toHaveBeenCalledWith("assignees", "alice");
+      expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
+    });
   });
 });

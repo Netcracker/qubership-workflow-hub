@@ -30,6 +30,10 @@ inputs:
     description: "true: also request a review from the chosen users (never from the author). Done when the pull request has no review request yet, also if it already has an assignee. Needs pull-requests: write."
     default: "false"
     required: false
+  gh-timeout:
+    description: "Seconds for one gh call (5 to 600). A call that does not end in time is killed and fails."
+    default: "60"
+    required: false
 outputs:
   assignees:
     description: "The logins passed to gh pr edit, separated by commas (in a dry run: the logins that would be passed). @me and @copilot stay as they are. Empty when nobody was chosen."

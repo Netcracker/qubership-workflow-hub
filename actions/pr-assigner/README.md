@@ -14,6 +14,7 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 | `assignees`          | Logins to assign from, instead of any file. See the section below.                       | No       | none                                |
 | `shuffle`            | Number of assignees to assign (overrides config `count`).                                | No       | none (`1` if `count` is unset)      |
 | `dry-run`            | Log who would be assigned, change nothing: `true` or `false`.                            | No       | `false`                             |
+| `gh-timeout`         | Seconds for one `gh` call, 5 to 600.                                                     | No       | `60`                                |
 | `request-review`     | Also request a review from the chosen users: `true` or `false`.                          | No       | `false`                             |
 | `skip-drafts`        | Do nothing for a draft pull request: `true` or `false`.                                  | No       | `false`                             |
 | `skip-bots`          | Do nothing for a pull request opened by a bot (Renovate, Dependabot): `true` or `false`. | No       | `false`                             |
@@ -170,6 +171,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
 ```
 
+## Timeouts and Errors
+
+Every `gh` call has a timeout (`gh-timeout`, 60 s by default); a call that does not end in time is killed and fails. Without it a hung call held the step until the job limit.
+
+- No call is repeated. Any failure of `gh` ends the action with the error, and the workflow can be run again.
+- If the assignment was done and the review request failed, the assignment stays in the outputs and the summary, and the step fails.
+- A response of `gh pr view` with a wrong structure fails with `Unexpected response of gh pr view`.
+- Text taken from `gh` is cleaned of tokens (`ghp_`, `github_pat_`, `Bearer`, the values of `GH_TOKEN` and `GITHUB_TOKEN`) before it is logged or put into the summary.
+- The kill of a hung process is checked in the tests with a real child process that never ends; a real GitHub failure cannot be produced there.
+
 ## Requesting a Review
 
 With `request-review: true` the users chosen by the draw are also requested as reviewers, after the assignment. There is one pool and one draw: the reviewers are the same users, never copied from the existing assignees. Needs `pull-requests: write`.
@@ -320,7 +331,7 @@ The outputs are set at every successful end of the action. When the step fails (
 - A field missing in the event never skips. A draft skipped on `opened` is not assigned later unless the workflow also runs on `ready_for_review` (`types: [opened, reopened, ready_for_review]`).
 - Next the action checks whether the pull request already has an assignee. If it has, the step succeeds and nothing else is read or drawn, so a missing CODEOWNERS or a broken configuration or `assignees` list is not reported on such a pull request.
 - With `request-review: true` this is so only when the pull request also has a review request. If it has an assignee but no review request, the source is read and the users are drawn for the review request alone.
-- Before the skips and the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle`, `self-assign`, `dry-run`, `request-review`, `skip-drafts` and `skip-bots`. The content of the `assignees` list is checked later, only when somebody has to be assigned.
+- Before the skips and the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle`, `self-assign`, `dry-run`, `request-review`, `skip-drafts`, `skip-bots` and `gh-timeout`. The content of the `assignees` list is checked later, only when somebody has to be assigned.
 - The check itself needs one `gh` call, also when the author is the only candidate. If the author cannot be read from the event when the draw needs it, the action fails with a clear message.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 - With `self-assign: false` the PR author is removed from the candidates before the draw, so the author never gets their own pull request. If the author is the only candidate, nobody is assigned and the step still succeeds (an info message is logged).

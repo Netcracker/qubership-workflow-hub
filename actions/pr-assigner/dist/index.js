@@ -4848,8 +4848,8 @@ var require_util2 = __commonJS({
       }
       return values;
     }
-    function getDecodeSplit(name, list2) {
-      const value = list2.get(name, true);
+    function getDecodeSplit(name, list3) {
+      const value = list3.get(name, true);
       if (value === null) {
         return null;
       }
@@ -12296,9 +12296,9 @@ var require_headers = __commonJS({
       // https://fetch.spec.whatwg.org/#dom-headers-getsetcookie
       getSetCookie() {
         webidl.brandCheck(this, _Headers);
-        const list2 = this.#headersList.cookies;
-        if (list2) {
-          return [...list2];
+        const list3 = this.#headersList.cookies;
+        if (list3) {
+          return [...list3];
         }
         return [];
       }
@@ -12338,8 +12338,8 @@ var require_headers = __commonJS({
       static getHeadersList(o) {
         return o.#headersList;
       }
-      static setHeadersList(o, list2) {
-        o.#headersList = list2;
+      static setHeadersList(o, list3) {
+        o.#headersList = list3;
       }
     };
     var { getHeadersGuard, setHeadersGuard, getHeadersList, setHeadersList } = Headers2;
@@ -13307,13 +13307,13 @@ var require_request2 = __commonJS({
         if (this.signal.aborted) {
           ac.abort(this.signal.reason);
         } else {
-          let list2 = dependentControllerMap.get(this.signal);
-          if (list2 === void 0) {
-            list2 = /* @__PURE__ */ new Set();
-            dependentControllerMap.set(this.signal, list2);
+          let list3 = dependentControllerMap.get(this.signal);
+          if (list3 === void 0) {
+            list3 = /* @__PURE__ */ new Set();
+            dependentControllerMap.set(this.signal, list3);
           }
           const acRef = new WeakRef(ac);
-          list2.add(acRef);
+          list3.add(acRef);
           util.addAbortListener(
             ac.signal,
             buildAbort(acRef)
@@ -24266,8 +24266,8 @@ var require_multipleOf = __commonJS({
         const { gen, data, schemaCode, it } = cxt;
         const prec = it.opts.multipleOfPrecision;
         const res = gen.let("res");
-        const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
-        cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+        const invalid2 = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
+        cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid2}))`);
       }
     };
     exports2.default = def;
@@ -26714,6 +26714,16 @@ ${formatted}${COLORS.reset}`;
 };
 var action_logger_default = new Logger();
 
+// src/errors.js
+var import_node_process = __toESM(require("node:process"), 1);
+function redact(value, env = import_node_process.default.env) {
+  let text = String(value ?? "");
+  for (const secret of [env.GH_TOKEN, env.GITHUB_TOKEN]) {
+    if (secret && secret.length >= 4) text = text.split(secret).join("***");
+  }
+  return text.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "***").replace(/\bBearer\s+\S+/gi, "Bearer ***");
+}
+
 // src/apply.js
 function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun }) {
   if (dryRun) return { dryRun: true, error: null, assigned: [], requested: [] };
@@ -26721,7 +26731,7 @@ function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun 
     try {
       gh.addAssigneesCommand(number, assignees);
     } catch (error2) {
-      return { dryRun: false, error: { stage: "assign", message: error2.message }, assigned: [], requested: [] };
+      return { dryRun: false, error: { stage: "assign", message: redact(error2.message) }, assigned: [], requested: [] };
     }
   }
   const assigned = needAssignees ? assignees : [];
@@ -26729,7 +26739,7 @@ function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun 
     try {
       gh.addReviewersCommand(number, reviewers);
     } catch (error2) {
-      return { dryRun: false, error: { stage: "review", message: error2.message }, assigned, requested: [] };
+      return { dryRun: false, error: { stage: "review", message: redact(error2.message) }, assigned, requested: [] };
     }
   }
   return { dryRun: false, error: null, assigned, requested: reviewers };
@@ -26846,24 +26856,43 @@ function toPrNumber(value) {
   }
   return String(number);
 }
+var DEFAULT_TIMEOUT_MS = 6e4;
+var isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var invalid = () => new Error("Unexpected response of gh pr view");
+function list(value, check) {
+  if (value === void 0 || value === null) return [];
+  if (!Array.isArray(value) || !value.every((entry) => isObject(entry) && check(entry))) throw invalid();
+  return value;
+}
 var GhCommand = class {
-  // The state of the pull request in one call: { assignees: [logins], reviewRequests: number }.
-  // A request for a user or for a team counts as one.
+  // Every call has a timeout; a call that does not end is killed (SIGKILL) and fails with ETIMEDOUT.
+  constructor({ timeoutMs = DEFAULT_TIMEOUT_MS, executable = "gh", env } = {}) {
+    this.executable = executable;
+    this.options = { timeout: timeoutMs, killSignal: "SIGKILL", ...env ? { env } : {} };
+  }
+  run(args) {
+    return (0, import_node_child_process.execFileSync)(this.executable, args, this.options);
+  }
+  // The state of the pull request in one call:
+  // { assignees: [logins], reviewRequests: number }. A request for a user or for a team counts as one.
   getStateCommand(prNumber) {
     const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
-    const state = JSON.parse((0, import_node_child_process.execFileSync)("gh", args).toString());
+    const state = JSON.parse(this.run(args).toString());
+    if (!isObject(state)) throw invalid();
+    const assignees = list(state.assignees, (user) => typeof user.login === "string");
+    const requests = list(state.reviewRequests, (entry) => typeof entry.login === "string" || typeof entry.slug === "string");
     return {
-      assignees: (state.assignees ?? []).map((user) => user.login),
-      reviewRequests: (state.reviewRequests ?? []).length
+      assignees: assignees.map((user) => user.login),
+      reviewRequests: requests.length
     };
   }
   addAssigneesCommand(prNumber, assignees) {
     const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
+    return this.run(args);
   }
   addReviewersCommand(prNumber, reviewers) {
     const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map((user) => `--add-reviewer=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
+    return this.run(args);
   }
 };
 var command_default = GhCommand;
@@ -26883,12 +26912,12 @@ function decideNeeds({ requestReview, currentAssignees, hasReviewRequests }) {
 
 // src/event.js
 var import_node_fs = __toESM(require("node:fs"), 1);
-var import_node_process = __toESM(require("node:process"), 1);
-function isObject(value) {
+var import_node_process2 = __toESM(require("node:process"), 1);
+function isObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readPullRequest() {
-  const eventPath = import_node_process.default.env.GITHUB_EVENT_PATH;
+  const eventPath = import_node_process2.default.env.GITHUB_EVENT_PATH;
   if (!eventPath) return null;
   let content;
   try {
@@ -26903,7 +26932,7 @@ function readPullRequest() {
   } catch (error2) {
     throw new Error(`Can't read the event payload: ${error2.message}`);
   }
-  if (!isObject(payload) || !isObject(payload.pull_request)) return null;
+  if (!isObject2(payload) || !isObject2(payload.pull_request)) return null;
   return payload.pull_request;
 }
 
@@ -26921,6 +26950,15 @@ function parseBoolean(value) {
   if (normalized === "false") return false;
   return null;
 }
+function parseRange(value, { min, max, fallback }) {
+  const text = String(value ?? "").trim();
+  if (text === "") return fallback;
+  if (!/^[0-9]+$/.test(text)) return null;
+  const number = Number(text);
+  return number >= min && number <= max ? number : null;
+}
+var DEFAULT_GH_TIMEOUT = 60;
+var GH_TIMEOUT_RANGE = { min: 5, max: 600 };
 function readInputs(getInput2) {
   const assigneesInput = getInput2("assignees").trim();
   const inputPath = getInput2("configuration-path");
@@ -26944,11 +26982,15 @@ function readInputs(getInput2) {
     if (value === null) return { error: `Input "${name}" must be "true" or "false".` };
     booleans[key] = value;
   }
-  return { values: { assigneesInput, inputPath, inputCount, ...booleans } };
+  const ghTimeout = parseRange(getInput2("gh-timeout"), { ...GH_TIMEOUT_RANGE, fallback: DEFAULT_GH_TIMEOUT });
+  if (ghTimeout === null) {
+    return { error: `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.` };
+  }
+  return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout } };
 }
 
 // src/summary.js
-var import_node_process2 = __toESM(require("node:process"), 1);
+var import_node_process3 = __toESM(require("node:process"), 1);
 var MAX_ENTRIES = 20;
 var MAX_TEXT = 200;
 var MAX_RESULT = 1e3;
@@ -26958,13 +27000,13 @@ function escapeCell(value, limit = MAX_TEXT) {
   const cut = text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
   return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
-function list(items, escape2 = true) {
+function list2(items, escape2 = true) {
   if (items.length === 0) return "none";
   const shown = items.slice(0, MAX_ENTRIES).map((item) => escape2 ? escapeCell(item) : item).join(", ");
   return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
 }
 async function writeSummary(report) {
-  if (!import_node_process2.default.env.GITHUB_STEP_SUMMARY) return;
+  if (!import_node_process3.default.env.GITHUB_STEP_SUMMARY) return;
   try {
     const rows = report.short ? [
       ["Mode", report.dryRun ? "dry run" : "assignment"],
@@ -26972,9 +27014,9 @@ async function writeSummary(report) {
     ] : [
       ["Mode", report.dryRun ? "dry run" : "assignment"],
       ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
-      ["Candidates", list(report.candidates)],
-      ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
-      ...report.requestReview ? [["Reviewers", list(report.reviewers ?? [])]] : [],
+      ["Candidates", list2(report.candidates)],
+      ["Skipped", list2(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
+      ...report.requestReview ? [["Reviewers", list2(report.reviewers ?? [])]] : [],
       ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
       ["Result", escapeCell(report.result, MAX_RESULT)]
     ];
@@ -27044,7 +27086,7 @@ async function reportApplied({ applied, plan, report, finish }) {
 }
 
 // src/sources.js
-var import_node_process3 = __toESM(require("node:process"), 1);
+var import_node_process4 = __toESM(require("node:process"), 1);
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 
@@ -29676,7 +29718,7 @@ var loader_default = ConfigLoader;
 // src/sources.js
 var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
 var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
-function findCodeowners(startDir = import_node_process3.default.cwd()) {
+function findCodeowners(startDir = import_node_process4.default.cwd()) {
   const repoRoot = startDir;
   const candidates = [
     import_node_path2.default.join(repoRoot, ".github", "CODEOWNERS"),
@@ -29793,7 +29835,7 @@ async function run() {
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const inputs = readInputs((name) => getInput(name));
   if (inputs.error) return action_logger_default.fail(`\u2757\uFE0F ${inputs.error}`);
-  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots } = inputs.values;
+  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout } = inputs.values;
   const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
   const finish = createFinish(report);
   const whySkipped = getSkipReason(pullRequest, skipDrafts, skipBots);
@@ -29803,12 +29845,12 @@ async function run() {
     await finish(`skipped: ${whySkipped}`);
     return action_logger_default.info(`\u2139\uFE0F Skipped: ${whySkipped}.`);
   }
-  const ghCommand = new command_default();
+  const ghCommand = new command_default({ timeoutMs: ghTimeout * 1e3 });
   let state;
   try {
     state = readState(ghCommand, pullRequest.number);
   } catch (error2) {
-    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
+    return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${redact(error2.message)}`);
   }
   const { currentAssignees } = state;
   const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });
