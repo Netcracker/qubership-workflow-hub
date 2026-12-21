@@ -756,6 +756,18 @@ describe("PR assignment", () => {
       expect(log.success).not.toHaveBeenCalled();
     });
 
+    test("a part confirmed and @copilot unknown: the summary lists both", async () => {
+      inputs.assignees = "@copilot,alice,bob";
+      inputs.shuffle = "3";
+      addAssignees.mockImplementation(() => { throw temp(); });
+      getState.mockReturnValueOnce(empty).mockReturnValue({ ...empty, assignees: ["alice"] });
+      await executeAction();
+      expect(out()).toMatchObject({ assigned: "true", assignees: "alice" });
+      expect(last().result).toMatch(/^assigned alice, the rest of the assignment may have been applied/);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("result for the rest is unknown"));
+      expect(log.success).not.toHaveBeenCalled();
+    });
+
     test("the assignment done and the review request unknown: the assignment is kept, the review is named as unknown", async () => {
       inputs["request-review"] = "true";
       addReviewers.mockImplementation(() => { throw temp(); });

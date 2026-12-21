@@ -262,6 +262,19 @@ describe("gh values that a read cannot confirm", () => {
     expect(result.error).toMatchObject({ stage: "assign", unknown: true });
   });
 
+  test("alice confirmed, bob not, @copilot unknown: the result stays unknown", async () => {
+    const { gh } = make({ retries: 1, assign: [temp(), temp()], reads: [withState({ assignees: ["alice"] }), withState({ assignees: ["alice"] })] });
+    const result = await applyChanges({ gh, ...base, assignees: ["@copilot", "alice", "bob"], reviewers: [] });
+    expect(result.assigned).toEqual(["alice"]);
+    expect(result.error).toMatchObject({ stage: "assign", unknown: true });
+  });
+
+  test("a certain failure of the repeat does not hide the unknown part", async () => {
+    const { gh } = make({ retries: 1, assign: [temp(), err("HTTP 422: Validation Failed")], reads: [withState({ assignees: ["alice"] })] });
+    const result = await applyChanges({ gh, ...base, assignees: ["@copilot", "alice", "bob"], reviewers: [] });
+    expect(result.error).toMatchObject({ unknown: true });
+  });
+
   test("a certain failure for @copilot is not unknown", async () => {
     const { gh } = make({ retries: 2, assign: [err("HTTP 422: Validation Failed")] });
     expect((await applyChanges({ gh, ...base, assignees: ["@copilot"], reviewers: [] })).error).toMatchObject({ unknown: false });

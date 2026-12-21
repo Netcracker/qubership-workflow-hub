@@ -53,6 +53,10 @@ export async function reportApplied({ applied, plan, report, finish }) {
         if (assigned.length > 0) {
             // Part of the assignment is confirmed: it is kept, and the step fails for the rest.
             trySetOutputs({ assigned: true, assignees: assigned, source: source.kind });
+            if (error.unknown) {
+                await finish(`assigned ${assigned.join(", ")}, the rest of the assignment may have been applied, see the log`);
+                return log.fail(`❗️ Assigned ${assigned.join(", ")}, but the result for the rest is unknown, it may have been applied: ${error.message}`);
+            }
             await finish(`assigned ${assigned.join(", ")}, but the rest of the assignment failed`);
             return log.fail(`❗️ Assigned ${assigned.join(", ")}, but failed to assign the rest: ${error.message}`);
         }

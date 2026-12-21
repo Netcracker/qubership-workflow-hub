@@ -20,7 +20,8 @@ async function writeWithCheck({ gh, kind, number, wanted }) {
     const unverifiable = wanted.length > verifiable.length;
     let remaining = wanted;
     let confirmed = [];
-    let lost = false; // an uncertain write that included values that cannot be checked
+    let lost = false; // an uncertain write that included values that cannot be checked: the result stays unknown
+    const fail = (message, unknown = false) => ({ confirmed, failure: { message, unknown: unknown || lost }, notes });
 
     for (let attempt = 1; ; attempt++) {
         try {
@@ -32,27 +33,27 @@ async function writeWithCheck({ gh, kind, number, wanted }) {
         } catch (error) {
             const message = gh.describe(error);
             const info = classifyError(error);
-            if (!gh.canRetry(error)) return { confirmed, failure: { message, unknown: false }, notes };
+            if (!gh.canRetry(error)) return fail(message);
             const last = attempt > gh.retries;
             // A rate limit rejects the call: nothing was applied, so the last attempt needs no check.
-            if (info.kind === "rate-limit" && last) return { confirmed, failure: { message, unknown: false }, notes };
+            if (info.kind === "rate-limit" && last) return fail(message);
             if (remaining.some(user => UNCONFIRMABLE.has(user))) lost = true;
 
             let state;
             try {
                 state = await gh.readState(number, { withReviews: kind === "review" });
             } catch {
-                return { confirmed, failure: { message, unknown: true }, notes };
+                return fail(message, true);
             }
             const there = present(kind, state);
             confirmed = verifiable.filter(user => there.has(user.toLowerCase()));
             const missing = verifiable.filter(user => !there.has(user.toLowerCase()));
             if (missing.length === 0) {
-                if (unverifiable) return { confirmed, failure: { message, unknown: true }, notes };
+                if (unverifiable) return fail(message, true);
                 notes.push(`ℹ️ The ${kind === "assign" ? "assignment" : "review request"} was applied although gh reported an error.`);
                 return { confirmed: wanted, failure: null, notes };
             }
-            if (last) return { confirmed, failure: { message, unknown: lost && confirmed.length === 0 }, notes };
+            if (last) return fail(message);
             remaining = missing;
             await gh.backoff(attempt, error);
         }

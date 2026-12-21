@@ -26764,6 +26764,7 @@ async function writeWithCheck({ gh, kind, number, wanted }) {
   let remaining = wanted;
   let confirmed = [];
   let lost = false;
+  const fail = (message, unknown = false) => ({ confirmed, failure: { message, unknown: unknown || lost }, notes });
   for (let attempt = 1; ; attempt++) {
     try {
       write(remaining);
@@ -26774,25 +26775,25 @@ async function writeWithCheck({ gh, kind, number, wanted }) {
     } catch (error2) {
       const message = gh.describe(error2);
       const info2 = classifyError(error2);
-      if (!gh.canRetry(error2)) return { confirmed, failure: { message, unknown: false }, notes };
+      if (!gh.canRetry(error2)) return fail(message);
       const last = attempt > gh.retries;
-      if (info2.kind === "rate-limit" && last) return { confirmed, failure: { message, unknown: false }, notes };
+      if (info2.kind === "rate-limit" && last) return fail(message);
       if (remaining.some((user) => UNCONFIRMABLE.has(user))) lost = true;
       let state;
       try {
         state = await gh.readState(number, { withReviews: kind === "review" });
       } catch {
-        return { confirmed, failure: { message, unknown: true }, notes };
+        return fail(message, true);
       }
       const there = present(kind, state);
       confirmed = verifiable.filter((user) => there.has(user.toLowerCase()));
       const missing = verifiable.filter((user) => !there.has(user.toLowerCase()));
       if (missing.length === 0) {
-        if (unverifiable) return { confirmed, failure: { message, unknown: true }, notes };
+        if (unverifiable) return fail(message, true);
         notes.push(`\u2139\uFE0F The ${kind === "assign" ? "assignment" : "review request"} was applied although gh reported an error.`);
         return { confirmed: wanted, failure: null, notes };
       }
-      if (last) return { confirmed, failure: { message, unknown: lost && confirmed.length === 0 }, notes };
+      if (last) return fail(message);
       remaining = missing;
       await gh.backoff(attempt, error2);
     }
@@ -27213,6 +27214,10 @@ async function reportApplied({ applied, plan, report, finish }) {
   if (error2?.stage === "assign") {
     if (assigned.length > 0) {
       trySetOutputs({ assigned: true, assignees: assigned, source: source.kind });
+      if (error2.unknown) {
+        await finish(`assigned ${assigned.join(", ")}, the rest of the assignment may have been applied, see the log`);
+        return action_logger_default.fail(`\u2757\uFE0F Assigned ${assigned.join(", ")}, but the result for the rest is unknown, it may have been applied: ${error2.message}`);
+      }
       await finish(`assigned ${assigned.join(", ")}, but the rest of the assignment failed`);
       return action_logger_default.fail(`\u2757\uFE0F Assigned ${assigned.join(", ")}, but failed to assign the rest: ${error2.message}`);
     }
