@@ -695,6 +695,27 @@ describe("PR assignment", () => {
       expect(getState).toHaveBeenCalledWith(42);
     });
 
+    test("existing review requests do not matter without request-review: the assignees are assigned, nobody is asked", async () => {
+      inputs["request-review"] = "false";
+      getState.mockReturnValue({ assignees: [], reviewRequests: 2 });
+      load.mockReturnValue({ assignees: ["alice"] });
+      await executeAction();
+      expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(setOutput).toHaveBeenCalledWith("assigned", "true");
+      expect(setOutput).toHaveBeenCalledWith("reviewers", "");
+    });
+
+    test("an existing assignee and review requests without request-review: nothing is done", async () => {
+      inputs["request-review"] = "false";
+      getState.mockReturnValue({ assignees: ["bob"], reviewRequests: 2 });
+      await executeAction();
+      expect(addAssignees).not.toHaveBeenCalled();
+      expect(addReviewers).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(log.success).toHaveBeenCalledWith("✔️ PR already has assignees: bob");
+    });
+
     test("output that is not JSON fails with the usual message and writes nothing", async () => {
       getState.mockImplementation(() => { throw new SyntaxError("Unexpected token"); });
       await executeAction();
