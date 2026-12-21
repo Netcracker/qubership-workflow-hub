@@ -34,8 +34,8 @@ jest.unstable_mockModule("../src/command.js", () => ({
 }));
 
 async function executeAction() {
-  const { default: execution } = await import("../src/index.js");
-  await execution;
+  const { run } = await import("../src/run.js");
+  await run();
 }
 
 describe("PR assignment", () => {

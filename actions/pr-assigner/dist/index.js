@@ -11,10 +11,6 @@ var __commonJS = (cb, mod) => function __require() {
     throw mod = 0, e;
   }
 };
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
     for (let key of __getOwnPropNames(from))
@@ -31,7 +27,6 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
   mod
 ));
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
 // node_modules/tunnel/lib/tunnel.js
 var require_tunnel = __commonJS({
@@ -26099,13 +26094,6 @@ var require_ajv = __commonJS({
   }
 });
 
-// src/index.js
-var index_exports = {};
-__export(index_exports, {
-  default: () => index_default
-});
-module.exports = __toCommonJS(index_exports);
-
 // node_modules/@actions/core/lib/command.js
 var os = __toESM(require("os"), 1);
 
@@ -26617,6 +26605,286 @@ function endGroup() {
   issue("endgroup");
 }
 
+// node_modules/@qubership/action-logger/index.js
+var COLORS = {
+  reset: "\x1B[0m",
+  blue: "\x1B[34m",
+  green: "\x1B[32m",
+  lightGreen: "\x1B[92m",
+  yellow: "\x1B[33m",
+  red: "\x1B[31m",
+  gray: "\x1B[90m"
+};
+var Logger = class {
+  constructor() {
+    this.debugMode = false;
+    this.dryRunMode = false;
+  }
+  // Get caller info from stack trace
+  _getCallerInfo() {
+    const stack = new Error().stack;
+    const lines = stack.split("\n");
+    for (let i = 3; i < lines.length; i++) {
+      const line = lines[i];
+      const match = line.match(/at\s+(?:.*\s+)?\(?([^:]+):(\d+):\d+\)?/);
+      if (match && !match[1].includes("node_modules")) {
+        const filePath = match[1].replace(/\\/g, "/");
+        const fileName = filePath.split("/").pop();
+        return `${fileName}:${match[2]}`;
+      }
+    }
+    return "unknown";
+  }
+  /** Enable or disable debug logging */
+  setDebug(enabled) {
+    this.debugMode = Boolean(enabled);
+    const caller = this._getCallerInfo();
+    this.debug(`[DEBUG] mode ${this.debugMode ? "enabled" : "disabled"} (called from ${caller})`);
+  }
+  setDryRun(enabled) {
+    this.dryRunMode = Boolean(enabled);
+    this.debug(`[DRY-RUN] mode ${this.dryRunMode ? "enabled" : "disabled"}`);
+  }
+  // --- Base color wrappers ---
+  info(message) {
+    info(`${COLORS.gray}${message}${COLORS.reset}`);
+  }
+  success(message) {
+    info(`${COLORS.green}${message}${COLORS.reset}`);
+  }
+  lightSuccess(message) {
+    info(`${COLORS.lightGreen}${message}${COLORS.reset}`);
+  }
+  warn(message) {
+    warning(`${COLORS.yellow}${message}${COLORS.reset}`);
+  }
+  error(message) {
+    error(`${COLORS.red}${message}${COLORS.reset}`);
+  }
+  dim(message) {
+    info(`${COLORS.gray}${message}${COLORS.reset}`);
+  }
+  plain(message) {
+    info(message);
+  }
+  notice(message) {
+    notice(`${message}${COLORS.reset}`);
+  }
+  // --- Grouping ---
+  group(title) {
+    startGroup(`${COLORS.blue}${title}${COLORS.reset}`);
+  }
+  startGroup(title) {
+    startGroup(`${COLORS.blue}${title}${COLORS.reset}`);
+  }
+  endGroup() {
+    endGroup();
+  }
+  startDebugGroup(title) {
+    if (!this.debugMode) return;
+    startGroup(`${COLORS.gray}[DEBUG] ${title}${COLORS.reset}`);
+  }
+  // --- Debug section ---
+  debug(message, caller = null) {
+    if (!this.debugMode) return;
+    const callerInfo = caller || this._getCallerInfo();
+    const formatted = `${COLORS.gray}[DEBUG][${callerInfo}] ${message}${COLORS.reset}`;
+    info(formatted);
+    if (typeof debug === "function") debug(message);
+  }
+  debugJSON(label, obj, caller = null) {
+    if (!this.debugMode) return;
+    const callerInfo = caller || this._getCallerInfo();
+    const formatted = JSON.stringify(obj, null, 2);
+    const message = `${COLORS.gray}[DEBUG][${callerInfo}] ${label}:
+${formatted}${COLORS.reset}`;
+    info(message);
+    if (typeof debug === "function") debug(`${label}: ${formatted}`);
+  }
+  dryrun(message, caller = null) {
+    if (!this.dryRunMode) return;
+    const callerInfo = caller || this._getCallerInfo();
+    const formatted = `${COLORS.gray}[DRY-RUN][${callerInfo}] ${message}${COLORS.reset}`;
+    info(formatted);
+  }
+  // --- Errors ---
+  fail(message) {
+    setFailed(message);
+  }
+};
+var action_logger_default = new Logger();
+
+// src/apply.js
+function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun }) {
+  if (dryRun) return { dryRun: true, error: null, assigned: [], requested: [] };
+  if (needAssignees) {
+    try {
+      gh.addAssigneesCommand(number, assignees);
+    } catch (error2) {
+      return { dryRun: false, error: { stage: "assign", message: error2.message }, assigned: [], requested: [] };
+    }
+  }
+  const assigned = needAssignees ? assignees : [];
+  if (reviewers.length > 0) {
+    try {
+      gh.addReviewersCommand(number, reviewers);
+    } catch (error2) {
+      return { dryRun: false, error: { stage: "review", message: error2.message }, assigned, requested: [] };
+    }
+  }
+  return { dryRun: false, error: null, assigned, requested: reviewers };
+}
+
+// src/choose.js
+var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
+function skipReason(user) {
+  if (GH_SPECIAL_ASSIGNEES.has(user)) return null;
+  if (user.includes("/")) return "a team, not a user";
+  if (user.includes("@")) return "an e-mail address";
+  return null;
+}
+function shuffleArray(array, random) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+function chooseUsers({ source, author, selfAssign, inputCount, needReviewers, random = Math.random }) {
+  const logs = [];
+  const result = { logs, skipped: [], skippedEntries: [], candidates: [], excluded: "", assignees: [], reviewers: [], nobody: false, failure: null };
+  let count = inputCount ?? source.count ?? 1;
+  let assignees = source.entries;
+  logs.push(["dim", `Count for shuffle: ${count}`]);
+  logs.push(["dim", `Assignees: ${assignees}`]);
+  logs.push(["dim", `Source used: ${source.label}`]);
+  const skipped = result.skipped;
+  assignees = assignees.filter((entry) => {
+    const text = String(entry ?? "");
+    if (text.includes('"')) {
+      skipped.push(`${text} (contains a double quote)`);
+      result.skippedEntries.push({ value: text, reason: "contains a double quote" });
+    }
+    return !text.includes('"');
+  });
+  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
+  if (assignees.length === 0 && skipped.length === 0) {
+    result.failure = { summary: "failed: no assignees in the source", message: `No assignees found in the ${source.name}.` };
+    return result;
+  }
+  assignees = assignees.filter((user) => {
+    const reason = skipReason(user);
+    if (reason) {
+      skipped.push(`${user} (${reason})`);
+      result.skippedEntries.push({ value: user, reason });
+    }
+    return reason === null;
+  });
+  if (skipped.length > 0) {
+    logs.push(["warn", `\u26A0\uFE0F Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`]);
+  }
+  if (assignees.length === 0) {
+    result.failure = { summary: "failed: every entry was skipped", message: `No assignees left in the ${source.name}: every entry was skipped.` };
+    return result;
+  }
+  const seen = /* @__PURE__ */ new Set();
+  assignees = assignees.filter((user) => {
+    const key = user.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!author) {
+    result.failure = { summary: "failed: the author of the pull request is unknown", message: "Can't read the author of the pull request." };
+    return result;
+  }
+  logs.push(["dim", `Pull request author: ${author}`]);
+  const authorLogin = author.toLowerCase();
+  const isAuthor = (user) => user.toLowerCase() === authorLogin;
+  const authorAssignee = assignees.filter(isAuthor);
+  if (selfAssign && authorAssignee.length > 0) {
+    assignees = authorAssignee;
+    result.candidates = [...assignees];
+    logs.push(["dim", `The author is in the list, assigning to self: ${assignees}`]);
+  } else {
+    if (!selfAssign && authorAssignee.length > 0) {
+      assignees = assignees.filter((user) => !isAuthor(user));
+      result.excluded = author;
+      logs.push(["dim", `self-assign is off, the author is excluded: ${assignees}`]);
+      if (assignees.length === 0) {
+        result.nobody = true;
+        return result;
+      }
+    }
+    result.candidates = [...assignees];
+    if (count > assignees.length) {
+      logs.push(["warn", `\u26A0\uFE0F Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`]);
+      count = assignees.length;
+    }
+    if (assignees.length > 1) {
+      assignees = shuffleArray(assignees, random);
+    }
+    assignees = assignees.slice(0, count);
+  }
+  let reviewers = [];
+  if (needReviewers) {
+    reviewers = assignees.filter((user) => !isAuthor(user) && user !== "@me");
+    if (reviewers.length === 0) logs.push(["info", "\u2139\uFE0F Nobody to ask for a review: the author cannot review their own pull request."]);
+  }
+  logs.push(["dim", `Final assignees to assign: ${assignees}`]);
+  result.assignees = assignees;
+  result.reviewers = reviewers;
+  return result;
+}
+
+// src/command.js
+var import_node_child_process = require("node:child_process");
+function toPrNumber(value) {
+  const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isSafeInteger(number) || number < 1) {
+    throw new Error("Pull request number must be a positive integer");
+  }
+  return String(number);
+}
+var GhCommand = class {
+  getAssigneesCommand(prNumber) {
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
+    return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
+  }
+  // The assignees and the review requests in one call: { assignees: [logins], reviewRequests: number }.
+  // A request for a user or for a team counts as one.
+  getStateCommand(prNumber) {
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
+    const state = JSON.parse((0, import_node_child_process.execFileSync)("gh", args).toString());
+    return {
+      assignees: (state.assignees ?? []).map((user) => user.login),
+      reviewRequests: (state.reviewRequests ?? []).length
+    };
+  }
+  addAssigneesCommand(prNumber, assignees) {
+    const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
+    return (0, import_node_child_process.execFileSync)("gh", args);
+  }
+  addReviewersCommand(prNumber, reviewers) {
+    const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map((user) => `--add-reviewer=${user}`)];
+    return (0, import_node_child_process.execFileSync)("gh", args);
+  }
+};
+var command_default = GhCommand;
+
+// src/decide.js
+function getSkipReason(pullRequest, skipDrafts, skipBots) {
+  if (skipDrafts && pullRequest.draft === true) return "the pull request is a draft";
+  if (skipBots && pullRequest.user?.type === "Bot") return "the pull request was opened by a bot";
+  return null;
+}
+function decideNeeds({ requestReview, currentAssignees, hasReviewRequests }) {
+  return {
+    needAssignees: !(currentAssignees && currentAssignees.length > 0),
+    needReviewers: requestReview && !hasReviewRequests
+  };
+}
+
 // src/event.js
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_process = __toESM(require("node:process"), 1);
@@ -26643,8 +26911,144 @@ function readPullRequest() {
   return payload.pull_request;
 }
 
-// src/sources.js
+// src/inputs.js
+var MAX_ASSIGNEES = 10;
+function parseCount(value) {
+  const text = String(value).trim();
+  if (!/^[0-9]+$/.test(text)) return null;
+  const count = Number(text);
+  return count >= 1 && count <= MAX_ASSIGNEES ? count : null;
+}
+function parseBoolean(value) {
+  const normalized = String(value).toLowerCase();
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  return null;
+}
+function readInputs(getInput2) {
+  const assigneesInput = getInput2("assignees").trim();
+  const inputPath = getInput2("configuration-path");
+  if (assigneesInput && inputPath) {
+    return { error: `Inputs "assignees" and "configuration-path" cannot be used together.` };
+  }
+  const shuffleInput = getInput2("shuffle");
+  const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
+  if (inputCount === null) {
+    return { error: `Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.` };
+  }
+  const booleans = {};
+  for (const [key, name] of [
+    ["selfAssign", "self-assign"],
+    ["dryRun", "dry-run"],
+    ["skipDrafts", "skip-drafts"],
+    ["requestReview", "request-review"],
+    ["skipBots", "skip-bots"]
+  ]) {
+    const value = parseBoolean(getInput2(name));
+    if (value === null) return { error: `Input "${name}" must be "true" or "false".` };
+    booleans[key] = value;
+  }
+  return { values: { assigneesInput, inputPath, inputCount, ...booleans } };
+}
+
+// src/summary.js
 var import_node_process2 = __toESM(require("node:process"), 1);
+var MAX_ENTRIES = 20;
+var MAX_TEXT = 200;
+var MAX_RESULT = 1e3;
+var MAX_VALUE = 100;
+function escapeCell(value, limit = MAX_TEXT) {
+  const text = String(value ?? "").replace(/\s+/g, " ").trim();
+  const cut = text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
+  return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function list(items, escape2 = true) {
+  if (items.length === 0) return "none";
+  const shown = items.slice(0, MAX_ENTRIES).map((item) => escape2 ? escapeCell(item) : item).join(", ");
+  return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
+}
+async function writeSummary(report) {
+  if (!import_node_process2.default.env.GITHUB_STEP_SUMMARY) return;
+  try {
+    const rows = report.short ? [
+      ["Mode", report.dryRun ? "dry run" : "assignment"],
+      ["Result", escapeCell(report.result, MAX_RESULT)]
+    ] : [
+      ["Mode", report.dryRun ? "dry run" : "assignment"],
+      ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
+      ["Candidates", list(report.candidates)],
+      ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
+      ...report.requestReview ? [["Reviewers", list(report.reviewers ?? [])]] : [],
+      ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
+      ["Result", escapeCell(report.result, MAX_RESULT)]
+    ];
+    await summary.addHeading("PR Assigner", 2).addTable([
+      [{ data: "Item", header: true }, { data: "Content", header: true }],
+      ...rows.map(([item, content]) => [item, content])
+    ]).write();
+  } catch (error2) {
+    action_logger_default.warn(`\u26A0\uFE0F Could not write the job summary: ${error2.message}`);
+  }
+}
+
+// src/report.js
+function setOutputs({ assigned, assignees = [], reviewers = [], source = "" }) {
+  setOutput("assignees", assignees.join(","));
+  setOutput("reviewers", reviewers.join(","));
+  setOutput("source", source);
+  setOutput("assigned", String(assigned));
+}
+function createFinish(report) {
+  return async (result) => {
+    report.result = result;
+    await writeSummary(report);
+  };
+}
+var summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
+async function reportApplied({ applied, plan, report, finish }) {
+  const { needAssignees, assignees, reviewers, source, number } = plan;
+  if (applied.dryRun) {
+    setOutputs({ assigned: false, assignees: needAssignees ? assignees : [], reviewers, source: source.kind });
+    await finish(summaryOf(
+      needAssignees ? `would assign ${assignees.join(", ")}` : "",
+      reviewers.length > 0 ? `would request review from ${reviewers.join(", ")}` : ""
+    ));
+    if (needAssignees) action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${number}`);
+    if (reviewers.length > 0) action_logger_default.success(`\u{1F50E} Dry run: would request review from ${reviewers.join(", ")} on PR #${number}`);
+    return;
+  }
+  const { assigned, requested, error: error2 } = applied;
+  if (error2?.stage === "assign") {
+    await finish("failed to assign, see the log");
+    return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
+  }
+  if (error2?.stage === "review") {
+    const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
+    try {
+      setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
+    } catch (outputError) {
+      action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
+    }
+    report.reviewers = [];
+    await finish(`${done}, but the review request failed`);
+    return action_logger_default.fail(`\u2757\uFE0F ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error2.message}`);
+  }
+  try {
+    setOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
+  } catch (outputError) {
+    await finish(summaryOf(assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "", requested.length > 0 ? `requested review from ${requested.join(", ")}` : "") + ", but the outputs could not be set");
+    return action_logger_default.fail(`\u2757\uFE0F The pull request is updated, but failed to set the outputs: ${outputError.message}`);
+  }
+  await finish(summaryOf(
+    assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "",
+    requested.length > 0 ? `requested review from ${requested.join(", ")}` : ""
+  ));
+  if (assigned.length > 0) action_logger_default.success(`\u2714\uFE0F Assigned ${assigned.length} user(s) to PR #${number}: ${assigned.join(", ")}`);
+  if (requested.length > 0) action_logger_default.success(`\u2714\uFE0F Requested review from ${requested.length} user(s) on PR #${number}: ${requested.join(", ")}`);
+}
+
+// src/sources.js
+var import_node_process3 = __toESM(require("node:process"), 1);
 var import_node_fs3 = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 
@@ -29234,117 +29638,6 @@ var config_schema_default = {
 
 // src/loader.js
 var import_node_path = __toESM(require("node:path"), 1);
-
-// node_modules/@qubership/action-logger/index.js
-var COLORS = {
-  reset: "\x1B[0m",
-  blue: "\x1B[34m",
-  green: "\x1B[32m",
-  lightGreen: "\x1B[92m",
-  yellow: "\x1B[33m",
-  red: "\x1B[31m",
-  gray: "\x1B[90m"
-};
-var Logger = class {
-  constructor() {
-    this.debugMode = false;
-    this.dryRunMode = false;
-  }
-  // Get caller info from stack trace
-  _getCallerInfo() {
-    const stack = new Error().stack;
-    const lines = stack.split("\n");
-    for (let i = 3; i < lines.length; i++) {
-      const line = lines[i];
-      const match = line.match(/at\s+(?:.*\s+)?\(?([^:]+):(\d+):\d+\)?/);
-      if (match && !match[1].includes("node_modules")) {
-        const filePath = match[1].replace(/\\/g, "/");
-        const fileName = filePath.split("/").pop();
-        return `${fileName}:${match[2]}`;
-      }
-    }
-    return "unknown";
-  }
-  /** Enable or disable debug logging */
-  setDebug(enabled) {
-    this.debugMode = Boolean(enabled);
-    const caller = this._getCallerInfo();
-    this.debug(`[DEBUG] mode ${this.debugMode ? "enabled" : "disabled"} (called from ${caller})`);
-  }
-  setDryRun(enabled) {
-    this.dryRunMode = Boolean(enabled);
-    this.debug(`[DRY-RUN] mode ${this.dryRunMode ? "enabled" : "disabled"}`);
-  }
-  // --- Base color wrappers ---
-  info(message) {
-    info(`${COLORS.gray}${message}${COLORS.reset}`);
-  }
-  success(message) {
-    info(`${COLORS.green}${message}${COLORS.reset}`);
-  }
-  lightSuccess(message) {
-    info(`${COLORS.lightGreen}${message}${COLORS.reset}`);
-  }
-  warn(message) {
-    warning(`${COLORS.yellow}${message}${COLORS.reset}`);
-  }
-  error(message) {
-    error(`${COLORS.red}${message}${COLORS.reset}`);
-  }
-  dim(message) {
-    info(`${COLORS.gray}${message}${COLORS.reset}`);
-  }
-  plain(message) {
-    info(message);
-  }
-  notice(message) {
-    notice(`${message}${COLORS.reset}`);
-  }
-  // --- Grouping ---
-  group(title) {
-    startGroup(`${COLORS.blue}${title}${COLORS.reset}`);
-  }
-  startGroup(title) {
-    startGroup(`${COLORS.blue}${title}${COLORS.reset}`);
-  }
-  endGroup() {
-    endGroup();
-  }
-  startDebugGroup(title) {
-    if (!this.debugMode) return;
-    startGroup(`${COLORS.gray}[DEBUG] ${title}${COLORS.reset}`);
-  }
-  // --- Debug section ---
-  debug(message, caller = null) {
-    if (!this.debugMode) return;
-    const callerInfo = caller || this._getCallerInfo();
-    const formatted = `${COLORS.gray}[DEBUG][${callerInfo}] ${message}${COLORS.reset}`;
-    info(formatted);
-    if (typeof debug === "function") debug(message);
-  }
-  debugJSON(label, obj, caller = null) {
-    if (!this.debugMode) return;
-    const callerInfo = caller || this._getCallerInfo();
-    const formatted = JSON.stringify(obj, null, 2);
-    const message = `${COLORS.gray}[DEBUG][${callerInfo}] ${label}:
-${formatted}${COLORS.reset}`;
-    info(message);
-    if (typeof debug === "function") debug(`${label}: ${formatted}`);
-  }
-  dryrun(message, caller = null) {
-    if (!this.dryRunMode) return;
-    const callerInfo = caller || this._getCallerInfo();
-    const formatted = `${COLORS.gray}[DRY-RUN][${callerInfo}] ${message}${COLORS.reset}`;
-    info(formatted);
-  }
-  // --- Errors ---
-  fail(message) {
-    setFailed(message);
-  }
-};
-var action_logger_default = new Logger();
-
-// src/loader.js
 var import_ajv = __toESM(require_ajv(), 1);
 var ConfigLoader = class {
   // With optional set, an unusable file only gives a warning instead of failing the step.
@@ -29387,7 +29680,7 @@ var loader_default = ConfigLoader;
 // src/sources.js
 var DEFAULT_CONFIG_PATH = ".qubership/pr-assigner-config.yml";
 var LEGACY_CONFIG_PATH = ".github/pr-assigner-config.yml";
-function findCodeowners(startDir = import_node_process2.default.cwd()) {
+function findCodeowners(startDir = import_node_process3.default.cwd()) {
   const repoRoot = startDir;
   const candidates = [
     import_node_path2.default.join(repoRoot, ".github", "CODEOWNERS"),
@@ -29489,119 +29782,13 @@ function readCandidates({ assigneesInput, inputPath, tried = {} }) {
   return config.found ? config.source : fromCodeowners(inputPath, config.ignored, tried);
 }
 
-// src/summary.js
-var import_node_process3 = __toESM(require("node:process"), 1);
-var MAX_ENTRIES = 20;
-var MAX_TEXT = 200;
-var MAX_RESULT = 1e3;
-var MAX_VALUE = 100;
-function escapeCell(value, limit = MAX_TEXT) {
-  const text = String(value ?? "").replace(/\s+/g, " ").trim();
-  const cut = text.length > limit ? `${text.slice(0, limit)}\u2026` : text;
-  return cut.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-function list(items, escape2 = true) {
-  if (items.length === 0) return "none";
-  const shown = items.slice(0, MAX_ENTRIES).map((item) => escape2 ? escapeCell(item) : item).join(", ");
-  return items.length > MAX_ENTRIES ? `${shown} and ${items.length - MAX_ENTRIES} more` : shown;
-}
-async function writeSummary(report) {
-  if (!import_node_process3.default.env.GITHUB_STEP_SUMMARY) return;
-  try {
-    const rows = report.short ? [
-      ["Mode", report.dryRun ? "dry run" : "assignment"],
-      ["Result", escapeCell(report.result, MAX_RESULT)]
-    ] : [
-      ["Mode", report.dryRun ? "dry run" : "assignment"],
-      ["Source", report.source ? escapeCell(report.source.path ? `${report.source.name}: ${report.source.path}` : report.source.name) : "not read"],
-      ["Candidates", list(report.candidates)],
-      ["Skipped", list(report.skippedEntries.map(({ value, reason }) => `${escapeCell(value, MAX_VALUE)} (${escapeCell(reason)})`), false)],
-      ...report.requestReview ? [["Reviewers", list(report.reviewers ?? [])]] : [],
-      ["Excluded", report.excluded ? `${escapeCell(report.excluded)} (PR author, self-assign is off)` : "none"],
-      ["Result", escapeCell(report.result, MAX_RESULT)]
-    ];
-    await summary.addHeading("PR Assigner", 2).addTable([
-      [{ data: "Item", header: true }, { data: "Content", header: true }],
-      ...rows.map(([item, content]) => [item, content])
-    ]).write();
-  } catch (error2) {
-    action_logger_default.warn(`\u26A0\uFE0F Could not write the job summary: ${error2.message}`);
+// src/run.js
+function readState(gh, number, requestReview) {
+  if (requestReview) {
+    const state = gh.getStateCommand(number);
+    return { currentAssignees: state.assignees.join(" "), hasReviewRequests: state.reviewRequests > 0 };
   }
-}
-
-// src/command.js
-var import_node_child_process = require("node:child_process");
-function toPrNumber(value) {
-  const number = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
-  if (!Number.isSafeInteger(number) || number < 1) {
-    throw new Error("Pull request number must be a positive integer");
-  }
-  return String(number);
-}
-var GhCommand = class {
-  getAssigneesCommand(prNumber) {
-    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees", "--jq", '.assignees | map(.login) | join(" ")'];
-    return (0, import_node_child_process.execFileSync)("gh", args).toString().trim();
-  }
-  // The assignees and the review requests in one call: { assignees: [logins], reviewRequests: number }.
-  // A request for a user or for a team counts as one.
-  getStateCommand(prNumber) {
-    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
-    const state = JSON.parse((0, import_node_child_process.execFileSync)("gh", args).toString());
-    return {
-      assignees: (state.assignees ?? []).map((user) => user.login),
-      reviewRequests: (state.reviewRequests ?? []).length
-    };
-  }
-  addAssigneesCommand(prNumber, assignees) {
-    const args = ["pr", "edit", toPrNumber(prNumber), ...assignees.map((user) => `--add-assignee=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
-  }
-  addReviewersCommand(prNumber, reviewers) {
-    const args = ["pr", "edit", toPrNumber(prNumber), ...reviewers.map((user) => `--add-reviewer=${user}`)];
-    return (0, import_node_child_process.execFileSync)("gh", args);
-  }
-};
-var command_default = GhCommand;
-
-// src/index.js
-var GH_SPECIAL_ASSIGNEES = /* @__PURE__ */ new Set(["@me", "@copilot"]);
-function skipReason(user) {
-  if (GH_SPECIAL_ASSIGNEES.has(user)) return null;
-  if (user.includes("/")) return "a team, not a user";
-  if (user.includes("@")) return "an e-mail address";
-  return null;
-}
-var MAX_ASSIGNEES = 10;
-function parseCount(value) {
-  const text = String(value).trim();
-  if (!/^[0-9]+$/.test(text)) return null;
-  const count = Number(text);
-  return count >= 1 && count <= MAX_ASSIGNEES ? count : null;
-}
-function parseBoolean(value) {
-  const normalized = String(value).toLowerCase();
-  if (normalized === "true") return true;
-  if (normalized === "false") return false;
-  return null;
-}
-function setOutputs({ assigned, assignees = [], reviewers = [], source = "" }) {
-  setOutput("assignees", assignees.join(","));
-  setOutput("reviewers", reviewers.join(","));
-  setOutput("source", source);
-  setOutput("assigned", String(assigned));
-}
-function getSkipReason(pullRequest, skipDrafts, skipBots) {
-  if (skipDrafts && pullRequest.draft === true) return "the pull request is a draft";
-  if (skipBots && pullRequest.user?.type === "Bot") return "the pull request was opened by a bot";
-  return null;
-}
-function shuffleArray(array) {
-  for (let i = array.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [array[i], array[j]] = [array[j], array[i]];
-  }
-  return array;
+  return { currentAssignees: gh.getAssigneesCommand(number), hasReviewRequests: false };
 }
 async function run() {
   let pullRequest;
@@ -29611,42 +29798,11 @@ async function run() {
     return action_logger_default.fail(`\u2757\uFE0F ${error2.message}`);
   }
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
-  const assigneesInput = getInput("assignees").trim();
-  const inputPath = getInput("configuration-path");
-  if (assigneesInput && inputPath) {
-    return action_logger_default.fail(`\u2757\uFE0F Inputs "assignees" and "configuration-path" cannot be used together.`);
-  }
-  const shuffleInput = getInput("shuffle");
-  const inputCount = shuffleInput === "" ? void 0 : parseCount(shuffleInput);
-  if (inputCount === null) {
-    return action_logger_default.fail(`\u2757\uFE0F Input "shuffle" must be a whole number from 1 to ${MAX_ASSIGNEES}.`);
-  }
-  let count = inputCount ?? 1;
-  const selfAssign = parseBoolean(getInput("self-assign"));
-  if (selfAssign === null) {
-    return action_logger_default.fail(`\u2757\uFE0F Input "self-assign" must be "true" or "false".`);
-  }
-  const dryRun = parseBoolean(getInput("dry-run"));
-  if (dryRun === null) {
-    return action_logger_default.fail(`\u2757\uFE0F Input "dry-run" must be "true" or "false".`);
-  }
-  const skipDrafts = parseBoolean(getInput("skip-drafts"));
-  if (skipDrafts === null) {
-    return action_logger_default.fail(`\u2757\uFE0F Input "skip-drafts" must be "true" or "false".`);
-  }
-  const requestReview = parseBoolean(getInput("request-review"));
-  if (requestReview === null) {
-    return action_logger_default.fail(`\u2757\uFE0F Input "request-review" must be "true" or "false".`);
-  }
-  const skipBots = parseBoolean(getInput("skip-bots"));
-  if (skipBots === null) {
-    return action_logger_default.fail(`\u2757\uFE0F Input "skip-bots" must be "true" or "false".`);
-  }
+  const inputs = readInputs((name) => getInput(name));
+  if (inputs.error) return action_logger_default.fail(`\u2757\uFE0F ${inputs.error}`);
+  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots } = inputs.values;
   const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
-  const finish = async (result) => {
-    report.result = result;
-    await writeSummary(report);
-  };
+  const finish = createFinish(report);
   const whySkipped = getSkipReason(pullRequest, skipDrafts, skipBots);
   if (whySkipped) {
     report.short = true;
@@ -29655,21 +29811,14 @@ async function run() {
     return action_logger_default.info(`\u2139\uFE0F Skipped: ${whySkipped}.`);
   }
   const ghCommand = new command_default();
-  let currentAssignees;
-  let hasReviewRequests = false;
+  let state;
   try {
-    if (requestReview) {
-      const state = ghCommand.getStateCommand(pullRequest.number);
-      currentAssignees = state.assignees.join(" ");
-      hasReviewRequests = state.reviewRequests > 0;
-    } else {
-      currentAssignees = ghCommand.getAssigneesCommand(pullRequest.number);
-    }
+    state = readState(ghCommand, pullRequest.number, requestReview);
   } catch (error2) {
     return action_logger_default.fail(`\u2757\uFE0F Failed to read the assignees of the pull request: ${error2.message}`);
   }
-  const needAssignees = !(currentAssignees && currentAssignees.length > 0);
-  const needReviewers = requestReview && !hasReviewRequests;
+  const { currentAssignees } = state;
+  const { needAssignees, needReviewers } = decideNeeds({ requestReview, ...state });
   if (!needAssignees && !needReviewers) {
     report.short = true;
     setOutputs({ assigned: false });
@@ -29684,140 +29833,29 @@ async function run() {
     return;
   }
   report.source = source;
-  let assignees = source.entries;
-  count = inputCount ?? source.count ?? count;
-  action_logger_default.dim(`Count for shuffle: ${count}`);
-  action_logger_default.dim(`Assignees: ${assignees}`);
-  action_logger_default.dim(`Source used: ${source.label}`);
-  const skipped = report.skipped;
-  assignees = assignees.filter((entry) => {
-    const text = String(entry ?? "");
-    if (text.includes('"')) {
-      skipped.push(`${text} (contains a double quote)`);
-      report.skippedEntries.push({ value: text, reason: "contains a double quote" });
-    }
-    return !text.includes('"');
-  });
-  assignees = assignees.flatMap((entry) => String(entry ?? "").split(/[\s,]+/)).map((user) => source.ghValues && GH_SPECIAL_ASSIGNEES.has(user) ? user : user.replace(/^@/, "")).filter((user) => user !== "");
-  if (assignees.length === 0 && skipped.length === 0) {
-    await finish("failed: no assignees in the source");
-    return action_logger_default.fail(`\u2757\uFE0F No assignees found in the ${source.name}.`);
+  const chosen = chooseUsers({ source, author: pullRequest.user?.login, selfAssign, inputCount, needReviewers });
+  for (const [level, text] of chosen.logs) action_logger_default[level](text);
+  report.skipped = chosen.skipped;
+  report.skippedEntries = chosen.skippedEntries;
+  report.excluded = chosen.excluded;
+  report.candidates = chosen.candidates;
+  if (chosen.failure) {
+    await finish(chosen.failure.summary);
+    return action_logger_default.fail(`\u2757\uFE0F ${chosen.failure.message}`);
   }
-  assignees = assignees.filter((user) => {
-    const reason = skipReason(user);
-    if (reason) {
-      skipped.push(`${user} (${reason})`);
-      report.skippedEntries.push({ value: user, reason });
-    }
-    return reason === null;
-  });
-  if (skipped.length > 0) {
-    action_logger_default.warn(`\u26A0\uFE0F Skipped entries that cannot be assigned: ${JSON.stringify(skipped)}`);
+  if (chosen.nobody) {
+    setOutputs({ assigned: false, source: source.kind });
+    await finish("nobody: the author is the only candidate and self-assign is off");
+    return action_logger_default.info(`\u2139\uFE0F The author is the only candidate and self-assign is off, nobody is assigned.`);
   }
-  if (assignees.length === 0) {
-    await finish("failed: every entry was skipped");
-    return action_logger_default.fail(`\u2757\uFE0F No assignees left in the ${source.name}: every entry was skipped.`);
-  }
-  const seen = /* @__PURE__ */ new Set();
-  assignees = assignees.filter((user) => {
-    const key = user.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const author = pullRequest.user?.login;
-  if (!author) {
-    await finish("failed: the author of the pull request is unknown");
-    return action_logger_default.fail("\u2757\uFE0F Can't read the author of the pull request.");
-  }
-  action_logger_default.dim(`Pull request author: ${author}`);
-  const authorLogin = author.toLowerCase();
-  const isAuthor = (user) => user.toLowerCase() === authorLogin;
-  const authorAssignee = assignees.filter(isAuthor);
-  if (selfAssign && authorAssignee.length > 0) {
-    assignees = authorAssignee;
-    report.candidates = [...assignees];
-    action_logger_default.dim(`The author is in the list, assigning to self: ${assignees}`);
-  } else {
-    if (!selfAssign && authorAssignee.length > 0) {
-      assignees = assignees.filter((user) => !isAuthor(user));
-      report.excluded = author;
-      action_logger_default.dim(`self-assign is off, the author is excluded: ${assignees}`);
-      if (assignees.length === 0) {
-        setOutputs({ assigned: false, source: source.kind });
-        await finish("nobody: the author is the only candidate and self-assign is off");
-        return action_logger_default.info(`\u2139\uFE0F The author is the only candidate and self-assign is off, nobody is assigned.`);
-      }
-    }
-    report.candidates = [...assignees];
-    if (count > assignees.length) {
-      action_logger_default.warn(`\u26A0\uFE0F Requested ${count} assignees, but only ${assignees.length} available. Using ${assignees.length}.`);
-      count = assignees.length;
-    }
-    if (assignees.length > 1) {
-      assignees = shuffleArray(assignees);
-    }
-    assignees = assignees.slice(0, count);
-  }
-  let reviewers = [];
-  if (needReviewers) {
-    reviewers = assignees.filter((user) => !isAuthor(user) && user !== "@me");
-    if (reviewers.length === 0) action_logger_default.info("\u2139\uFE0F Nobody to ask for a review: the author cannot review their own pull request.");
-  }
-  report.reviewers = reviewers;
-  const number = pullRequest.number;
-  const summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
-  action_logger_default.dim(`Final assignees to assign: ${assignees}`);
-  if (dryRun) {
-    setOutputs({ assigned: false, assignees: needAssignees ? assignees : [], reviewers, source: source.kind });
-    await finish(summaryOf(
-      needAssignees ? `would assign ${assignees.join(", ")}` : "",
-      reviewers.length > 0 ? `would request review from ${reviewers.join(", ")}` : ""
-    ));
-    if (needAssignees) action_logger_default.success(`\u{1F50E} Dry run: would assign ${assignees.join(", ")} to PR #${number}`);
-    if (reviewers.length > 0) action_logger_default.success(`\u{1F50E} Dry run: would request review from ${reviewers.join(", ")} on PR #${number}`);
-    return;
-  }
-  if (needAssignees) {
-    try {
-      ghCommand.addAssigneesCommand(number, assignees);
-    } catch (error2) {
-      await finish("failed to assign, see the log");
-      return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
-    }
-  }
-  const assigned = needAssignees ? assignees : [];
-  let requested = [];
-  if (reviewers.length > 0) {
-    try {
-      ghCommand.addReviewersCommand(number, reviewers);
-      requested = reviewers;
-    } catch (error2) {
-      const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
-      try {
-        setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
-      } catch (outputError) {
-        action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
-      }
-      report.reviewers = [];
-      await finish(`${done}, but the review request failed`);
-      return action_logger_default.fail(`\u2757\uFE0F ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error2.message}`);
-    }
-  }
-  try {
-    setOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
-  } catch (error2) {
-    await finish(summaryOf(assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "", requested.length > 0 ? `requested review from ${requested.join(", ")}` : "") + ", but the outputs could not be set");
-    return action_logger_default.fail(`\u2757\uFE0F The pull request is updated, but failed to set the outputs: ${error2.message}`);
-  }
-  await finish(summaryOf(
-    assigned.length > 0 ? `assigned ${assigned.join(", ")}` : "",
-    requested.length > 0 ? `requested review from ${requested.join(", ")}` : ""
-  ));
-  if (assigned.length > 0) action_logger_default.success(`\u2714\uFE0F Assigned ${assigned.length} user(s) to PR #${number}: ${assigned.join(", ")}`);
-  if (requested.length > 0) action_logger_default.success(`\u2714\uFE0F Requested review from ${requested.length} user(s) on PR #${number}: ${requested.join(", ")}`);
+  report.reviewers = chosen.reviewers;
+  const plan = { needAssignees, assignees: chosen.assignees, reviewers: chosen.reviewers, source, number: pullRequest.number };
+  const applied = applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
+  await reportApplied({ applied, plan, report, finish });
 }
-var index_default = run();
+
+// src/index.js
+run();
 /*! Bundled license information:
 
 undici/lib/web/fetch/body.js:
