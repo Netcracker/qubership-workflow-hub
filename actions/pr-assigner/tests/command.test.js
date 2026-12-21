@@ -53,29 +53,15 @@ describe("GhCommand", () => {
         reviewRequests: [{ __typename: "User", login: "carol" }, { __typename: "Team", name: "Team", slug: "team" }, { __typename: "Bot", login: "copilot" }],
       }));
       expect(cmd.getStateCommand(42)).toEqual({
-        assignees: ["alice", "bob"], reviewRequests: 3, requested: ["carol", "team", "copilot"], reviewed: [],
+        assignees: ["alice", "bob"], reviewRequests: 3,
       });
       expect(mockExecFileSync).toHaveBeenCalledTimes(1);
       expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "42", "--json", "assignees,reviewRequests"], OPTIONS);
     });
 
-    test("with reviews it also asks for them and returns their authors", () => {
-      mockExecFileSync.mockReturnValue(json({
-        assignees: [], reviewRequests: [],
-        reviews: [{ author: { login: "alice" }, state: "APPROVED" }, { author: null, state: "COMMENTED" }],
-      }));
-      expect(cmd.getStateCommand(1, { withReviews: true }).reviewed).toEqual(["alice"]);
-      expect(mockExecFileSync).toHaveBeenCalledWith("gh", ["pr", "view", "1", "--json", "assignees,reviewRequests,reviews"], OPTIONS);
-    });
-
-    test("reviews are not asked for and not read by default", () => {
-      mockExecFileSync.mockReturnValue(json({ assignees: [], reviewRequests: [], reviews: "garbage" }));
-      expect(cmd.getStateCommand(1).reviewed).toEqual([]);
-    });
-
     test("empty lists and missing keys", () => {
       mockExecFileSync.mockReturnValue(Buffer.from("{}"));
-      expect(cmd.getStateCommand(1)).toEqual({ assignees: [], reviewRequests: 0, requested: [], reviewed: [] });
+      expect(cmd.getStateCommand(1)).toEqual({ assignees: [], reviewRequests: 0 });
     });
 
     test("output that is not JSON throws", () => {
@@ -94,15 +80,6 @@ describe("GhCommand", () => {
     ])("%s: Unexpected response of gh pr view", (_name, output) => {
       mockExecFileSync.mockReturnValue(Buffer.from(output));
       expect(() => cmd.getStateCommand(1)).toThrow("Unexpected response of gh pr view");
-    });
-
-    test.each([
-      ["reviews that is a string", '{"reviews":"x"}'],
-      ["a review whose author has no login", '{"reviews":[{"author":{}}]}'],
-      ["a review that is a string", '{"reviews":["x"]}'],
-    ])("with reviews, %s: Unexpected response of gh pr view", (_name, output) => {
-      mockExecFileSync.mockReturnValue(Buffer.from(output));
-      expect(() => cmd.getStateCommand(1, { withReviews: true })).toThrow("Unexpected response of gh pr view");
     });
 
     test.each([[0], [-3], [1.5], [NaN], [undefined], [null], ["abc"], ["$(id)"], ["1; id"]])("rejects the pull request number %p without running gh", value => {

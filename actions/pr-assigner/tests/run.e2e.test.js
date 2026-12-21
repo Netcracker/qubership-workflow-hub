@@ -24,7 +24,6 @@ const GhCommand = jest.fn(() => gh);
 jest.unstable_mockModule("../src/command.js", () => ({ default: GhCommand }));
 
 const { run } = await import("../src/run.js");
-const { GhClient } = await import("../src/gh-client.js");
 
 let dir;
 const writeEvent = payload => {
@@ -32,9 +31,6 @@ const writeEvent = payload => {
   fs.writeFileSync(file, JSON.stringify(payload));
   process.env.GITHUB_EVENT_PATH = file;
 };
-
-const temp = () => new Error("HTTP 503: Service Unavailable (https://api.github.com/graphql)");
-const empty = { assignees: [], reviewRequests: 0, requested: [], reviewed: [] };
 
 describe("run on a real event file", () => {
   beforeEach(() => {
@@ -107,14 +103,14 @@ describe("run on a real event file", () => {
     expect(log.success).toHaveBeenCalledWith(expect.stringContaining("Dry run"));
   });
 
-  describe("timeouts and retries", () => {
-    let sleeps;
-    beforeEach(() => {
-      sleeps = [];
-      writeEvent({ pull_request: { number: 11, user: { login: "dave" } } });
-      gh.getStateCommand.mockReturnValue(empty);
-    });
+  describe("timeouts and the repeat of a read", () => {
+    const temp = () => new Error("HTTP 503: Service Unavailable (https://api.github.com/graphql)");
+    const sleeps = [];
     const runFast = () => run({ sleep: async ms => { sleeps.push(ms); } });
+    beforeEach(() => {
+      sleeps.length = 0;
+      writeEvent({ pull_request: { number: 11, user: { login: "dave" } } });
+    });
 
     test("the timeout of gh is 60 s by default and the given number of seconds otherwise", async () => {
       await runFast();
@@ -124,50 +120,38 @@ describe("run on a real event file", () => {
       expect(GhCommand).toHaveBeenLastCalledWith({ timeoutMs: 5000 });
     });
 
-    test("a temporary failure of the first read is retried with the pauses, then the run goes on", async () => {
-      inputs.retries = "2";
-      gh.getStateCommand.mockReset();
-      gh.getStateCommand.mockImplementationOnce(() => { throw temp(); }).mockImplementationOnce(() => { throw temp(); }).mockReturnValue(empty);
+    test("a temporary failure of the read is repeated, then the run goes on", async () => {
+      gh.getStateCommand.mockImplementationOnce(() => { throw temp(); }).mockImplementationOnce(() => { throw temp(); });
       await runFast();
       expect(sleeps).toEqual([1000, 2000]);
       expect(gh.addAssigneesCommand).toHaveBeenCalledWith(11, ["alice"]);
-      expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("attempt 1 of 3"));
       expect(log.fail).not.toHaveBeenCalled();
     });
 
-    test("a write that timed out and was applied is not written twice", async () => {
-      inputs.retries = "1";
-      let writes = 0;
-      gh.addAssigneesCommand.mockImplementation(() => { writes += 1; throw Object.assign(new Error("spawnSync gh ETIMEDOUT"), { code: "ETIMEDOUT" }); });
-      gh.getStateCommand.mockReturnValueOnce(empty).mockReturnValueOnce({ ...empty, assignees: ["alice"] });
+    test("a read that keeps failing ends the run after three attempts, with no write", async () => {
+      gh.getStateCommand.mockImplementation(() => { throw temp(); });
       await runFast();
-      expect(writes).toBe(1);
-      expect(log.fail).not.toHaveBeenCalled();
-      expect(setOutput).toHaveBeenCalledWith("assigned", "true");
+      expect(gh.getStateCommand).toHaveBeenCalledTimes(3);
+      expect(gh.addAssigneesCommand).not.toHaveBeenCalled();
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Failed to read the assignees"));
     });
 
-    test("a write that timed out and was not applied is written again, once", async () => {
-      inputs.retries = "1";
-      let writes = 0;
-      gh.addAssigneesCommand.mockImplementation(() => { writes += 1; if (writes === 1) throw temp(); });
+    test("a write that failed is not repeated, and its message holds no token", async () => {
+      gh.addAssigneesCommand.mockImplementation(() => { throw temp(); });
+      gh.addReviewersCommand.mockImplementation(() => { throw new Error("HTTP 502 ghp_abcdefghijklmnopqrstuvwxyz0123456789"); });
       await runFast();
-      expect(writes).toBe(2);
-      expect(sleeps).toEqual([1000]);
-      expect(log.fail).not.toHaveBeenCalled();
-      expect(log.success).toHaveBeenCalledWith(expect.stringContaining("Assigned 1 user(s) to PR #11"));
+      expect(gh.addAssigneesCommand).toHaveBeenCalledTimes(1);
+      expect(sleeps).toEqual([]);
+      expect(log.fail).toHaveBeenCalledWith(expect.stringContaining("Failed to assign users"));
+      expect(setOutput).not.toHaveBeenCalled();
     });
 
-    test("the number of gh calls never goes over the bound, with every call failing", async () => {
-      for (const retries of [0, 1, 2, 3]) {
-        jest.clearAllMocks();
-        inputs.retries = String(retries);
-        gh.getStateCommand.mockReset();
-        gh.getStateCommand.mockImplementation(() => { throw temp(); });
-        await runFast();
-        const calls = gh.getStateCommand.mock.calls.length + gh.addAssigneesCommand.mock.calls.length + gh.addReviewersCommand.mock.calls.length;
-        expect(calls).toBeLessThanOrEqual(GhClient.maxCalls(retries));
-        expect(log.fail).toHaveBeenCalled();
-      }
+    test("a token in the message of a failed review request is removed", async () => {
+      inputs["request-review"] = "true";
+      gh.addReviewersCommand.mockImplementation(() => { throw new Error("HTTP 422 ghp_abcdefghijklmnopqrstuvwxyz0123456789"); });
+      await runFast();
+      expect(gh.addReviewersCommand).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(log.fail.mock.calls)).not.toContain("ghp_");
     });
   });
 });

@@ -29,7 +29,7 @@ export async function run({ sleep } = {}) {
 
     const inputs = readInputs(name => core.getInput(name));
     if (inputs.error) return log.fail(`❗️ ${inputs.error}`);
-    const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout, retries } = inputs.values;
+    const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout } = inputs.values;
 
     const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
     const finish = createFinish(report);
@@ -46,7 +46,6 @@ export async function run({ sleep } = {}) {
     // Decide: what is needed, from the state of the pull request.
     const ghCommand = new GhClient({
         command: new GhCommand({ timeoutMs: ghTimeout * 1000 }),
-        retries,
         sleep,
         warn: text => log.warn(text),
     });
@@ -97,6 +96,6 @@ export async function run({ sleep } = {}) {
 
     // Apply, then report.
     const plan = { needAssignees, assignees: chosen.assignees, reviewers: chosen.reviewers, source, number: pullRequest.number };
-    const applied = await applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
+    const applied = applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
     await reportApplied({ applied, plan, report, finish });
 }

@@ -26,7 +26,6 @@ export function parseRange(value, { min, max, fallback }) {
 
 export const DEFAULT_GH_TIMEOUT = 60;
 export const GH_TIMEOUT_RANGE = { min: 5, max: 600 };
-export const RETRIES_RANGE = { min: 0, max: 3 };
 
 // Reads and validates the inputs through getInput, in a fixed order.
 // Returns { error } with the message of the first problem, or { values }.
@@ -61,10 +60,6 @@ export function readInputs(getInput) {
     if (ghTimeout === null) {
         return { error: `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.` };
     }
-    const retries = parseRange(getInput("retries"), { ...RETRIES_RANGE, fallback: 0 });
-    if (retries === null) {
-        return { error: `Input "retries" must be a whole number from ${RETRIES_RANGE.min} to ${RETRIES_RANGE.max}.` };
-    }
 
-    return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout, retries } };
+    return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout } };
 }

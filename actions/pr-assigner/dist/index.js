@@ -26751,134 +26751,61 @@ function shortReason(error2, info2 = classifyError(error2)) {
 }
 
 // src/apply.js
-var UNCONFIRMABLE = /* @__PURE__ */ new Set(["@me", "@copilot"]);
-function present(kind, state) {
-  const logins = kind === "assign" ? state.assignees : [...state.requested ?? [], ...state.reviewed ?? []];
-  return new Set(logins.map((login) => login.toLowerCase()));
-}
-async function writeWithCheck({ gh, kind, number, wanted }) {
-  const write = kind === "assign" ? (users) => gh.writeAssignees(number, users) : (users) => gh.writeReviewers(number, users);
-  const notes = [];
-  const verifiable = wanted.filter((user) => !UNCONFIRMABLE.has(user));
-  const unverifiable = wanted.length > verifiable.length;
-  let remaining = wanted;
-  let confirmed = [];
-  let lost = false;
-  const fail = (message, unknown = false) => ({ confirmed, failure: { message, unknown: unknown || lost }, notes });
-  for (let attempt = 1; ; attempt++) {
-    try {
-      write(remaining);
-      if (lost) {
-        return { confirmed: verifiable, failure: { message: "the result of the first attempt for @me or @copilot cannot be checked", unknown: true }, notes };
-      }
-      return { confirmed: wanted, failure: null, notes };
-    } catch (error2) {
-      const message = gh.describe(error2);
-      const info2 = classifyError(error2);
-      if (!gh.canRetry(error2)) return fail(message);
-      const last = attempt > gh.retries;
-      if (info2.kind === "rate-limit" && last) return fail(message);
-      if (remaining.some((user) => UNCONFIRMABLE.has(user))) lost = true;
-      let state;
-      try {
-        state = await gh.readState(number, { withReviews: kind === "review" });
-      } catch {
-        return fail(message, true);
-      }
-      const there = present(kind, state);
-      confirmed = verifiable.filter((user) => there.has(user.toLowerCase()));
-      const missing = verifiable.filter((user) => !there.has(user.toLowerCase()));
-      if (missing.length === 0) {
-        if (unverifiable) return fail(message, true);
-        notes.push(`\u2139\uFE0F The ${kind === "assign" ? "assignment" : "review request"} was applied although gh reported an error.`);
-        return { confirmed: wanted, failure: null, notes };
-      }
-      if (last) return fail(message);
-      remaining = missing;
-      await gh.backoff(attempt, error2);
-    }
-  }
-}
-async function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun }) {
-  const result = { dryRun: false, error: null, assigned: [], requested: [], notes: [] };
-  if (dryRun) return { ...result, dryRun: true };
+function applyChanges({ gh, number, assignees, reviewers, needAssignees, dryRun }) {
+  if (dryRun) return { dryRun: true, error: null, assigned: [], requested: [] };
   if (needAssignees) {
-    const done = await writeWithCheck({ gh, kind: "assign", number, wanted: assignees });
-    result.assigned = done.confirmed;
-    result.notes.push(...done.notes);
-    if (done.failure) {
-      result.error = { stage: "assign", ...done.failure };
-      return result;
+    try {
+      gh.addAssigneesCommand(number, assignees);
+    } catch (error2) {
+      return { dryRun: false, error: { stage: "assign", message: redact(error2.message) }, assigned: [], requested: [] };
     }
   }
+  const assigned = needAssignees ? assignees : [];
   if (reviewers.length > 0) {
-    const done = await writeWithCheck({ gh, kind: "review", number, wanted: reviewers });
-    result.requested = done.confirmed;
-    result.notes.push(...done.notes);
-    if (done.failure) result.error = { stage: "review", ...done.failure };
+    try {
+      gh.addReviewersCommand(number, reviewers);
+    } catch (error2) {
+      return { dryRun: false, error: { stage: "review", message: redact(error2.message) }, assigned, requested: [] };
+    }
   }
-  return result;
+  return { dryRun: false, error: null, assigned, requested: reviewers };
 }
 
 // src/gh-client.js
 var import_node_timers = require("node:timers");
 var defaultSleep = (ms) => new Promise((resolve) => (0, import_node_timers.setTimeout)(resolve, ms));
-var BASE_DELAY_MS = 1e3;
-var GhClient = class _GhClient {
-  constructor({ command, retries = 0, sleep = defaultSleep, warn = () => {
+var READ_PAUSES_MS = [1e3, 2e3];
+var GhClient = class {
+  constructor({ command, sleep = defaultSleep, warn = () => {
   } }) {
     this.command = command;
-    this.retries = retries;
     this.sleep = sleep;
     this.warn = warn;
-    this.calls = 0;
   }
-  // The upper bound of the gh calls of one run: the first read, then two writes (assign, review), each with at most
-  // retries + 1 attempts and, before each repeat and after the last attempt, one re-read of retries + 1 attempts.
-  static maxCalls(retries) {
-    const attempts = retries + 1;
-    return attempts + 2 * attempts * (attempts + 1);
-  }
-  count() {
-    this.calls += 1;
-    if (this.calls > _GhClient.maxCalls(this.retries)) throw new Error("The number of gh calls is over the limit");
-  }
-  // The pause before the next attempt: 1 s, 2 s, 4 s. The warning names the class and a short reason, never the whole output.
-  async backoff(attempt, error2) {
-    const info2 = classifyError(error2);
-    const delay = BASE_DELAY_MS * 2 ** (attempt - 1);
-    this.warn(`\u26A0\uFE0F gh failed (${shortReason(error2, info2)}); attempt ${attempt} of ${this.retries + 1}, trying again in ${delay / 1e3} s.`);
-    await this.sleep(delay);
-  }
-  // True when the error may be tried again. A stated wait that is too long is never waited for.
-  canRetry(error2) {
+  isTemporary(error2) {
     const info2 = classifyError(error2);
     return (info2.kind === "temporary" || info2.kind === "rate-limit") && !info2.tooLong;
   }
-  // A message that says why a rate limit was not waited for.
-  describe(error2) {
-    const info2 = classifyError(error2);
-    const text = redact(error2?.message ?? String(error2));
-    return info2.tooLong ? `${text} (GitHub asks to wait ${info2.waitSeconds} s, more than ${MAX_WAIT_SECONDS} s: not retried)` : text;
-  }
-  async readState(number, { withReviews = false } = {}) {
-    for (let attempt = 1; ; attempt++) {
-      this.count();
+  async readState(number) {
+    for (let attempt = 0; ; attempt++) {
       try {
-        return withReviews ? this.command.getStateCommand(number, { withReviews }) : this.command.getStateCommand(number);
+        return this.command.getStateCommand(number);
       } catch (error2) {
-        if (attempt > this.retries || !this.canRetry(error2)) throw error2;
-        await this.backoff(attempt, error2);
+        if (attempt >= READ_PAUSES_MS.length || !this.isTemporary(error2)) throw error2;
+        this.warn(`\u26A0\uFE0F gh failed (${shortReason(error2)}); trying again in ${READ_PAUSES_MS[attempt] / 1e3} s.`);
+        await this.sleep(READ_PAUSES_MS[attempt]);
       }
     }
   }
-  writeAssignees(number, users) {
-    this.count();
+  addAssigneesCommand(number, users) {
     return this.command.addAssigneesCommand(number, users);
   }
-  writeReviewers(number, users) {
-    this.count();
+  addReviewersCommand(number, users) {
     return this.command.addReviewersCommand(number, users);
+  }
+  // The message of an error from gh, without tokens.
+  describe(error2) {
+    return redact(error2?.message ?? String(error2));
   }
 };
 
@@ -27011,21 +26938,16 @@ var GhCommand = class {
     return (0, import_node_child_process.execFileSync)(this.executable, args, this.options);
   }
   // The state of the pull request in one call:
-  // { assignees: [logins], reviewRequests: number, requested: [logins or team slugs], reviewed: [logins] }.
-  // A request for a user or for a team counts as one. reviewed is read only with withReviews.
-  getStateCommand(prNumber, { withReviews = false } = {}) {
-    const fields = withReviews ? "assignees,reviewRequests,reviews" : "assignees,reviewRequests";
-    const args = ["pr", "view", toPrNumber(prNumber), "--json", fields];
+  // { assignees: [logins], reviewRequests: number }. A request for a user or for a team counts as one.
+  getStateCommand(prNumber) {
+    const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
     const state = JSON.parse(this.run(args).toString());
     if (!isObject(state)) throw invalid();
     const assignees = list(state.assignees, (user) => typeof user.login === "string");
     const requests = list(state.reviewRequests, (entry) => typeof entry.login === "string" || typeof entry.slug === "string");
-    const reviews = withReviews ? list(state.reviews, (review) => review.author === null || isObject(review.author) && typeof review.author.login === "string") : [];
     return {
       assignees: assignees.map((user) => user.login),
-      reviewRequests: requests.length,
-      requested: requests.map((entry) => entry.login ?? entry.slug),
-      reviewed: reviews.filter((review) => review.author).map((review) => review.author.login)
+      reviewRequests: requests.length
     };
   }
   addAssigneesCommand(prNumber, assignees) {
@@ -27101,7 +27023,6 @@ function parseRange(value, { min, max, fallback }) {
 }
 var DEFAULT_GH_TIMEOUT = 60;
 var GH_TIMEOUT_RANGE = { min: 5, max: 600 };
-var RETRIES_RANGE = { min: 0, max: 3 };
 function readInputs(getInput2) {
   const assigneesInput = getInput2("assignees").trim();
   const inputPath = getInput2("configuration-path");
@@ -27129,11 +27050,7 @@ function readInputs(getInput2) {
   if (ghTimeout === null) {
     return { error: `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.` };
   }
-  const retries = parseRange(getInput2("retries"), { ...RETRIES_RANGE, fallback: 0 });
-  if (retries === null) {
-    return { error: `Input "retries" must be a whole number from ${RETRIES_RANGE.min} to ${RETRIES_RANGE.max}.` };
-  }
-  return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout, retries } };
+  return { values: { assigneesInput, inputPath, inputCount, ...booleans, ghTimeout } };
 }
 
 // src/summary.js
@@ -27189,13 +27106,6 @@ function createFinish(report) {
     await writeSummary(report);
   };
 }
-function trySetOutputs(values) {
-  try {
-    setOutputs(values);
-  } catch (outputError) {
-    action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
-  }
-}
 var summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
 async function reportApplied({ applied, plan, report, finish }) {
   const { needAssignees, assignees, reviewers, source, number } = plan;
@@ -27209,38 +27119,19 @@ async function reportApplied({ applied, plan, report, finish }) {
     if (reviewers.length > 0) action_logger_default.success(`\u{1F50E} Dry run: would request review from ${reviewers.join(", ")} on PR #${number}`);
     return;
   }
-  const { assigned, requested, error: error2, notes = [] } = applied;
-  for (const note of notes) action_logger_default.info(note);
+  const { assigned, requested, error: error2 } = applied;
   if (error2?.stage === "assign") {
-    if (assigned.length > 0) {
-      trySetOutputs({ assigned: true, assignees: assigned, source: source.kind });
-      if (error2.unknown) {
-        await finish(`assigned ${assigned.join(", ")}, the rest of the assignment may have been applied, see the log`);
-        return action_logger_default.fail(`\u2757\uFE0F Assigned ${assigned.join(", ")}, but the result for the rest is unknown, it may have been applied: ${error2.message}`);
-      }
-      await finish(`assigned ${assigned.join(", ")}, but the rest of the assignment failed`);
-      return action_logger_default.fail(`\u2757\uFE0F Assigned ${assigned.join(", ")}, but failed to assign the rest: ${error2.message}`);
-    }
-    if (error2.unknown) {
-      await finish("the assignment may have been applied, see the log");
-      return action_logger_default.fail(`\u2757\uFE0F The result of the assignment is unknown, it may have been applied: ${error2.message}`);
-    }
     await finish("failed to assign, see the log");
     return action_logger_default.fail(`\u2757\uFE0F Failed to assign users: ${error2.message}`);
   }
   if (error2?.stage === "review") {
     const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
-    trySetOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
-    report.reviewers = requested;
-    const had = needAssignees ? `Assigned ${assigned.join(", ")}, but` : "";
-    if (error2.unknown) {
-      await finish(`${done}, the review request may have been applied`);
-      return action_logger_default.fail(`\u2757\uFE0F ${had ? `${had} the` : "The"} result of the review request is unknown, it may have been applied: ${error2.message}`);
+    try {
+      setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
+    } catch (outputError) {
+      action_logger_default.warn(`\u26A0\uFE0F Could not set the outputs: ${outputError.message}`);
     }
-    if (requested.length > 0) {
-      await finish(`${done}, requested review from ${requested.join(", ")}, but the rest of the review request failed`);
-      return action_logger_default.fail(`\u2757\uFE0F ${had ? `${had} failed` : "Failed"} to request the review from the rest (requested: ${requested.join(", ")}): ${error2.message}`);
-    }
+    report.reviewers = [];
     await finish(`${done}, but the review request failed`);
     return action_logger_default.fail(`\u2757\uFE0F ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error2.message}`);
   }
@@ -30008,7 +29899,7 @@ async function run({ sleep } = {}) {
   if (!pullRequest) return action_logger_default.fail("\u2757\uFE0F No pull request found in the context.");
   const inputs = readInputs((name) => getInput(name));
   if (inputs.error) return action_logger_default.fail(`\u2757\uFE0F ${inputs.error}`);
-  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout, retries } = inputs.values;
+  const { assigneesInput, inputPath, inputCount, selfAssign, dryRun, skipDrafts, requestReview, skipBots, ghTimeout } = inputs.values;
   const report = { dryRun, source: null, candidates: [], skipped: [], skippedEntries: [], requestReview, reviewers: [], excluded: "", short: false, result: "" };
   const finish = createFinish(report);
   const whySkipped = getSkipReason(pullRequest, skipDrafts, skipBots);
@@ -30020,7 +29911,6 @@ async function run({ sleep } = {}) {
   }
   const ghCommand = new GhClient({
     command: new command_default({ timeoutMs: ghTimeout * 1e3 }),
-    retries,
     sleep,
     warn: (text) => action_logger_default.warn(text)
   });
@@ -30063,7 +29953,7 @@ async function run({ sleep } = {}) {
   }
   report.reviewers = chosen.reviewers;
   const plan = { needAssignees, assignees: chosen.assignees, reviewers: chosen.reviewers, source, number: pullRequest.number };
-  const applied = await applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
+  const applied = applyChanges({ gh: ghCommand, number: plan.number, dryRun, ...plan });
   await reportApplied({ applied, plan, report, finish });
 }
 

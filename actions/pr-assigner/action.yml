@@ -31,12 +31,8 @@ inputs:
     default: "false"
     required: false
   gh-timeout:
-    description: "Seconds for one gh call (5 to 600). A call that does not end in time is killed and counts as a temporary failure."
+    description: "Seconds for one gh call (5 to 600). A call that does not end in time is killed and fails."
     default: "60"
-    required: false
-  retries:
-    description: "How many times a failed gh call is tried again (0 to 3). Only temporary failures are retried; before a write is repeated the pull request is read again. 0: no retry."
-    default: "0"
     required: false
 outputs:
   assignees:

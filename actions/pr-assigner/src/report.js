@@ -19,15 +19,6 @@ export function createFinish(report) {
     };
 }
 
-// The outputs of a failed step: a failure to set them is only a warning, the step already fails.
-function trySetOutputs(values) {
-    try {
-        setOutputs(values);
-    } catch (outputError) {
-        log.warn(`⚠️ Could not set the outputs: ${outputError.message}`);
-    }
-}
-
 const summaryOf = (done, reviewNote) => [done, reviewNote].filter(Boolean).join("; ");
 
 // Reports what applyChanges did: the outputs, then the summary, then the log, in this order.
@@ -46,41 +37,20 @@ export async function reportApplied({ applied, plan, report, finish }) {
         return;
     }
 
-    const { assigned, requested, error, notes = [] } = applied;
-    for (const note of notes) log.info(note);
-
+    const { assigned, requested, error } = applied;
     if (error?.stage === "assign") {
-        if (assigned.length > 0) {
-            // Part of the assignment is confirmed: it is kept, and the step fails for the rest.
-            trySetOutputs({ assigned: true, assignees: assigned, source: source.kind });
-            if (error.unknown) {
-                await finish(`assigned ${assigned.join(", ")}, the rest of the assignment may have been applied, see the log`);
-                return log.fail(`❗️ Assigned ${assigned.join(", ")}, but the result for the rest is unknown, it may have been applied: ${error.message}`);
-            }
-            await finish(`assigned ${assigned.join(", ")}, but the rest of the assignment failed`);
-            return log.fail(`❗️ Assigned ${assigned.join(", ")}, but failed to assign the rest: ${error.message}`);
-        }
-        if (error.unknown) {
-            await finish("the assignment may have been applied, see the log");
-            return log.fail(`❗️ The result of the assignment is unknown, it may have been applied: ${error.message}`);
-        }
         await finish("failed to assign, see the log");
         return log.fail(`❗️ Failed to assign users: ${error.message}`);
     }
     if (error?.stage === "review") {
         // Part of the work is done: the outputs and the summary tell what really happened, and the step fails.
         const done = needAssignees ? `assigned ${assigned.join(", ")}` : "nothing was assigned";
-        trySetOutputs({ assigned: needAssignees, assignees: assigned, reviewers: requested, source: source.kind });
-        report.reviewers = requested;
-        const had = needAssignees ? `Assigned ${assigned.join(", ")}, but` : "";
-        if (error.unknown) {
-            await finish(`${done}, the review request may have been applied`);
-            return log.fail(`❗️ ${had ? `${had} the` : "The"} result of the review request is unknown, it may have been applied: ${error.message}`);
+        try {
+            setOutputs({ assigned: needAssignees, assignees: assigned, source: source.kind });
+        } catch (outputError) {
+            log.warn(`⚠️ Could not set the outputs: ${outputError.message}`);
         }
-        if (requested.length > 0) {
-            await finish(`${done}, requested review from ${requested.join(", ")}, but the rest of the review request failed`);
-            return log.fail(`❗️ ${had ? `${had} failed` : "Failed"} to request the review from the rest (requested: ${requested.join(", ")}): ${error.message}`);
-        }
+        report.reviewers = [];
         await finish(`${done}, but the review request failed`);
         return log.fail(`❗️ ${needAssignees ? `Assigned ${assigned.join(", ")}, but failed` : "Failed"} to request the review: ${error.message}`);
     }

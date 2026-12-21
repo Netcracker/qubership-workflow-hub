@@ -15,7 +15,6 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 | `shuffle`            | Number of assignees to assign (overrides config `count`).                                | No       | none (`1` if `count` is unset)      |
 | `dry-run`            | Log who would be assigned, change nothing: `true` or `false`.                            | No       | `false`                             |
 | `gh-timeout`         | Seconds for one `gh` call, 5 to 600.                                                     | No       | `60`                                |
-| `retries`            | How many times a failed `gh` call is tried again, 0 to 3.                                | No       | `0`                                 |
 | `request-review`     | Also request a review from the chosen users: `true` or `false`.                          | No       | `false`                             |
 | `skip-drafts`        | Do nothing for a draft pull request: `true` or `false`.                                  | No       | `false`                             |
 | `skip-bots`          | Do nothing for a pull request opened by a bot (Renovate, Dependabot): `true` or `false`. | No       | `false`                             |
@@ -172,28 +171,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
 ```
 
-## Timeouts and Retries
+## Timeouts
 
-Every `gh` call has a timeout (`gh-timeout`, 60 s by default); a call that does not end in time is killed and counts as a temporary failure. Without `gh-timeout` a hung call used to hold the step until the job limit.
+Every `gh` call has a timeout (`gh-timeout`, 60 s by default); a call that does not end in time is killed and fails. Without it a hung call held the step until the job limit.
 
-With `retries` above 0 a failed call is tried again, only for a **temporary** failure, with the pauses 1 s, 2 s, 4 s. The class is decided by exact patterns of the `gh` error, not by a bare substring:
-
-| Class | Examples | Retried |
-| ----- | -------- | ------- |
-| Temporary | the timeout, `HTTP 500`, `502`, `503`, `504` at the start of an error line, `connection reset by peer`, `i/o timeout`, `TLS handshake timeout`, `unexpected EOF`, `error connecting to api.github.com` | yes |
-| Rate limit | `HTTP 429`, `HTTP 403` with a rate-limit text | yes; a stated wait (`Retry-After: N`, `try again in N seconds`) of more than 10 s is not waited for |
-| Never | `HTTP 401`, `403` without a rate limit, `404`, `422`, an unknown or unassignable user, `gh` not installed | no |
-| Anything else | | no |
-
-- **Reads** are repeated as they are.
-- **Writes** are never repeated blindly. After a timeout, a dropped connection or a 5xx the result is uncertain (GitHub may have done the work), so before every repeat the pull request is read again, what is already there is removed, and only the missing assignees and reviewers are written.
-- A reviewer counts as present when there is a pending request (a user or a team) or when they have already left a review, of any state, even for an older version of the pull request; such a reviewer is not asked again. A request cancelled by hand while the run was repeating looks like "not created" and is requested again.
-- **A final check also runs with `retries: 0`**: after the last uncertain attempt of a write the state is read once more. So with the defaults one extra `gh pr view` can follow a write that ended uncertain. If everything is confirmed the run is a success (the log says it was applied although `gh` reported an error); a part confirmed is kept and the step fails for the rest; if the state cannot be read the result is **unknown**.
-- **Unknown result.** What is confirmed stays in the outputs and the summary, and the unknown operation is named in the summary (`the assignment may have been applied`, `the review request may have been applied`) and is not in the outputs; the step fails and no success line is logged. If the unknown one is the first write (the assignment), nothing is confirmed and no output is set.
-- `@me` and `@copilot` cannot be matched to a login by a read, so a write that ended uncertain is **never repeated** for them: the other users are checked and written as usual, and the result for `@me` or `@copilot` is reported as unknown (the step fails, it may have been applied).
-- A response of `gh pr view` with a wrong structure fails with `Unexpected response of gh pr view` and is not retried. Text taken from `gh` is cleaned of tokens (`ghp_`, `github_pat_`, `Bearer`, the values of `GH_TOKEN` and `GITHUB_TOKEN`) before it is logged or put into the summary.
-- At most `(r+1) + 2(r+1)(r+2)` `gh` calls are made in a run, for `r` retries: 5, 14, 27 or 44 for 0, 1, 2 or 3.
-- The retries were checked with a fake `gh` and a fake clock; a real GitHub failure cannot be produced in the tests.
+- **Reading** the pull request is tried again, up to two more times with pauses of 1 s and 2 s, but only after a temporary failure: the timeout, `HTTP 500`, `502`, `503`, `504` at the start of an error line, `connection reset by peer`, `i/o timeout`, `TLS handshake timeout`, `unexpected EOF`, `error connecting to api.github.com`, or a rate limit (`HTTP 429`, `403` with a rate-limit text) whose stated wait is 10 s or less.
+- **Not repeated:** authorization, validation, `404`, an unknown user, `gh` not installed and any other error.
+- **Writing** (the assignment and the review request) is never repeated: it ends the action with the error, and the workflow can be run again. A repeated review request may notify a person twice, so it is not worth the risk.
+- A response of `gh pr view` with a wrong structure fails with `Unexpected response of gh pr view`. Text taken from `gh` is cleaned of tokens (`ghp_`, `github_pat_`, `Bearer`, the values of `GH_TOKEN` and `GITHUB_TOKEN`) before it is logged or put into the summary.
+- The pauses and the kill of a hung process are checked in the tests with a fake clock and a real child process that never ends; a real GitHub failure cannot be produced there.
 
 ## Requesting a Review
 
@@ -345,7 +331,7 @@ The outputs are set at every successful end of the action. When the step fails (
 - A field missing in the event never skips. A draft skipped on `opened` is not assigned later unless the workflow also runs on `ready_for_review` (`types: [opened, reopened, ready_for_review]`).
 - Next the action checks whether the pull request already has an assignee. If it has, the step succeeds and nothing else is read or drawn, so a missing CODEOWNERS or a broken configuration or `assignees` list is not reported on such a pull request.
 - With `request-review: true` this is so only when the pull request also has a review request. If it has an assignee but no review request, the source is read and the users are drawn for the review request alone.
-- Before the skips and the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle`, `self-assign`, `dry-run`, `request-review`, `skip-drafts`, `skip-bots`, `gh-timeout` and `retries`. The content of the `assignees` list is checked later, only when somebody has to be assigned.
+- Before the skips and the check (and before any `gh` call) only the inputs are validated: the conflict of `assignees` and `configuration-path`, `shuffle`, `self-assign`, `dry-run`, `request-review`, `skip-drafts`, `skip-bots` and `gh-timeout`. The content of the `assignees` list is checked later, only when somebody has to be assigned.
 - The check itself needs one `gh` call, also when the author is the only candidate. If the author cannot be read from the event when the draw needs it, the action fails with a clear message.
 - `self-assign` accepts only `true` or `false` (any letter case). Other values, such as `no`, `0` or an empty string, used to be read as `true`; they now fail the action before any assignment, so check workflows that set the input.
 - With `self-assign: false` the PR author is removed from the candidates before the draw, so the author never gets their own pull request. If the author is the only candidate, nobody is assigned and the step still succeeds (an info message is logged).

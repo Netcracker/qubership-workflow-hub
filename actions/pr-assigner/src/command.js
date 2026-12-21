@@ -32,21 +32,16 @@ class GhCommand {
     }
 
     // The state of the pull request in one call:
-    // { assignees: [logins], reviewRequests: number, requested: [logins or team slugs], reviewed: [logins] }.
-    // A request for a user or for a team counts as one. reviewed is read only with withReviews.
-    getStateCommand(prNumber, { withReviews = false } = {}) {
-        const fields = withReviews ? "assignees,reviewRequests,reviews" : "assignees,reviewRequests";
-        const args = ["pr", "view", toPrNumber(prNumber), "--json", fields];
+    // { assignees: [logins], reviewRequests: number }. A request for a user or for a team counts as one.
+    getStateCommand(prNumber) {
+        const args = ["pr", "view", toPrNumber(prNumber), "--json", "assignees,reviewRequests"];
         const state = JSON.parse(this.run(args).toString());
         if (!isObject(state)) throw invalid();
         const assignees = list(state.assignees, user => typeof user.login === "string");
         const requests = list(state.reviewRequests, entry => typeof entry.login === "string" || typeof entry.slug === "string");
-        const reviews = withReviews ? list(state.reviews, review => review.author === null || (isObject(review.author) && typeof review.author.login === "string")) : [];
         return {
             assignees: assignees.map(user => user.login),
             reviewRequests: requests.length,
-            requested: requests.map(entry => entry.login ?? entry.slug),
-            reviewed: reviews.filter(review => review.author).map(review => review.author.login),
         };
     }
 
