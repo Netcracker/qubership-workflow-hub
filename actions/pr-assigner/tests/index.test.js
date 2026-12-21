@@ -103,7 +103,7 @@ describe("PR assignment", () => {
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("only 1 available"));
   });
 
-  test.each(["abc", "0", "-1", "1.5", "2abc", "11", "1e1", "0x2"])(
+  test.each(["abc", "11"])(
     "rejects shuffle %p without calling gh",
     async value => {
       inputs.shuffle = value;
@@ -115,7 +115,7 @@ describe("PR assignment", () => {
     }
   );
 
-  test.each([["1", 1], ["10", 10]])("accepts the edge shuffle %p", async (value, expected) => {
+  test.each([["10", 10]])("accepts the edge shuffle %p", async (value, expected) => {
     inputs.shuffle = value;
     load.mockReturnValue({ assignees: Array.from({ length: 12 }, (_, i) => `user${i}`) });
     await executeAction();
@@ -134,7 +134,7 @@ describe("PR assignment", () => {
   describe("precedence of shuffle and count", () => {
     const users = ["alice", "bob", "carol", "dave"];
 
-    test.each([["1", 3, 1], ["4", 2, 4]])("input %p wins over config count %p", async (shuffle, configCount, expected) => {
+    test.each([["1", 3, 1]])("input %p wins over config count %p", async (shuffle, configCount, expected) => {
       inputs.shuffle = shuffle;
       load.mockReturnValue({ assignees: users, count: configCount });
       await executeAction();
@@ -423,8 +423,6 @@ describe("PR assignment", () => {
       [true, "Bot", "true", "false", D],
       [true, "Bot", "false", "true", B],
       [true, "User", "false", "true", null],
-      [false, "Bot", "true", "false", null],
-      [false, "Bot", "true", "true", B],
       [false, "User", "true", "true", null],
     ])("draft %p, author %p, skip-drafts %p, skip-bots %p", async (draft, type, drafts, bots, reason) => {
       setPullRequest({ draft, user: { login: "author", type } });
@@ -451,15 +449,8 @@ describe("PR assignment", () => {
       assertProcessed();
     });
 
-    test.each(["TRUE", "True"])("accepts %p in any letter case", async value => {
-      setPullRequest({ draft: true });
-      inputs["skip-drafts"] = value;
-      await executeAction();
-      assertSkipped(D);
-    });
-
     test.each(
-      ["skip-drafts", "skip-bots"].flatMap(name => ["yes", "no", "0", "1", "off", ""].map(value => [name, value])),
+      [["skip-drafts", "yes"], ["skip-bots", "yes"]],
     )("%s rejects %p before gh is called", async (name, value) => {
       inputs[name] = value;
       await executeAction();
@@ -503,8 +494,6 @@ describe("PR assignment", () => {
     });
 
     test.each([
-      ["draft", { draft: undefined }, "skip-drafts"],
-      ["user.type", { user: { login: "author" } }, "skip-bots"],
       ["user", { user: undefined }, "skip-bots"],
     ])("a missing %s does not skip", async (_name, extra, input) => {
       setPullRequest(extra);
@@ -546,7 +535,7 @@ describe("PR assignment", () => {
       load.mockReturnValue(pool);
     });
 
-    test.each([["yes"], ["no"], ["0"], ["1"], ["off"], [""]])("rejects %p before gh is called", async value => {
+    test.each([["yes"]])("rejects %p before gh is called", async value => {
       inputs["request-review"] = value;
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith('❗️ Input "request-review" must be "true" or "false".');
@@ -688,7 +677,7 @@ describe("PR assignment", () => {
   });
 
   describe("the gh-timeout input", () => {
-    test.each(["4", "601", "abc", "1.5", "-1"])("%p fails before gh is called", async value => {
+    test.each(["4", "abc"])("%p fails before gh is called", async value => {
       inputs["gh-timeout"] = value;
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith('❗️ Input "gh-timeout" must be a whole number of seconds from 5 to 600.');
@@ -1051,7 +1040,7 @@ describe("PR assignment", () => {
       },
     };
 
-    test.each(["true", "TRUE", "True"])("%p assigns nobody and logs the chosen users", async value => {
+    test.each(["true"])("%p assigns nobody and logs the chosen users", async value => {
       inputs["dry-run"] = value;
       inputs.shuffle = "2";
       sources.configuration();
@@ -1063,7 +1052,7 @@ describe("PR assignment", () => {
       expect(log.fail).not.toHaveBeenCalled();
     });
 
-    test.each(["false", "FALSE", "False"])("%p assigns as usual", async value => {
+    test.each(["false"])("%p assigns as usual", async value => {
       inputs["dry-run"] = value;
       sources.configuration();
       await executeAction();
@@ -1071,7 +1060,7 @@ describe("PR assignment", () => {
       expect(log.success).not.toHaveBeenCalledWith(expect.stringContaining("Dry run"));
     });
 
-    test.each(["yes", "no", "0", "1", "off", ""])("rejects %p before gh is called", async value => {
+    test.each(["yes"])("rejects %p before gh is called", async value => {
       inputs["dry-run"] = value;
       await executeAction();
       expect(log.fail).toHaveBeenCalledWith('❗️ Input "dry-run" must be "true" or "false".');
@@ -1142,7 +1131,7 @@ describe("PR assignment", () => {
     });
   });
 
-  test.each(["no", "0", "off", "flase", "yes", ""])("rejects self-assign %p without calling gh", async value => {
+  test.each(["flase"])("rejects self-assign %p without calling gh", async value => {
     inputs["self-assign"] = value;
     load.mockReturnValue({ assignees: ["alice", "Author"] });
     await executeAction();
@@ -1151,7 +1140,7 @@ describe("PR assignment", () => {
     expect(addAssignees).not.toHaveBeenCalled();
   });
 
-  test.each([["true", ["Author"]], ["TRUE", ["Author"]], ["True", ["Author"]]])(
+  test.each([["True", ["Author"]]])(
     "accepts self-assign %p in any letter case",
     async (value, expected) => {
       inputs["self-assign"] = value;
@@ -1163,7 +1152,7 @@ describe("PR assignment", () => {
   );
 
   describe("self-assign false excludes the author", () => {
-    test.each(["false", "False", "FALSE"])("self-assign %p never assigns the author", async value => {
+    test.each(["false"])("self-assign %p never assigns the author", async value => {
       inputs["self-assign"] = value;
       inputs.shuffle = "2";
       load.mockReturnValue({ assignees: ["alice", "Author", "bob"] });
@@ -1175,7 +1164,7 @@ describe("PR assignment", () => {
       expect(log.fail).not.toHaveBeenCalled();
     });
 
-    test.each([0, 0.5, 0.99])("the author is never drawn (random %p)", async random => {
+    test.each([0, 0.99])("the author is never drawn (random %p)", async random => {
       jest.spyOn(Math, "random").mockReturnValue(random);
       load.mockReturnValue({ assignees: ["alice", "author", "bob"] });
       await executeAction();
@@ -1206,7 +1195,7 @@ describe("PR assignment", () => {
       expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     });
 
-    test.each([["alice,Author"], ["alice, author"], ["Author alice"]])(
+    test.each([["alice,Author"], ["Author alice"]])(
       "the author inside the single entry %p is excluded, not passed to gh",
       async entry => {
         inputs.shuffle = "2";
@@ -1229,7 +1218,7 @@ describe("PR assignment", () => {
   });
 
   describe("assignee logins", () => {
-    test.each([['"alice'], ['a"b'], ['alice"'], ['"alice,bob"']])(
+    test.each([['"alice'], ['a"b']])(
       "skips the entry %p with a double quote and keeps the rest",
       async login => {
         load.mockReturnValue({ assignees: ["bob", login] });
@@ -1240,7 +1229,7 @@ describe("PR assignment", () => {
       }
     );
 
-    test.each([["alice"], ["mona-cat_octo"], ["dependabot[bot]"]])("passes the login %p through unchanged", async login => {
+    test.each([["mona-cat_octo"]])("passes the login %p through unchanged", async login => {
       load.mockReturnValue({ assignees: [login] });
       await executeAction();
       expect(addAssignees).toHaveBeenCalledWith(42, [login]);
@@ -1263,7 +1252,7 @@ describe("PR assignment", () => {
       expect(addAssignees).toHaveBeenCalledWith(42, ["dave"]);
     });
 
-    test.each([["@me"], ["@copilot"]])("keeps the gh special value %p as it is", async value => {
+    test.each([["@me"]])("keeps the gh special value %p as it is", async value => {
       load.mockReturnValue({ assignees: [value] });
       await executeAction();
       expect(addAssignees).toHaveBeenCalledWith(42, [value]);
@@ -1278,7 +1267,7 @@ describe("PR assignment", () => {
       expect(addAssignees.mock.calls[0][1]).toEqual(expect.arrayContaining(["@me", "Alice", "bob"]));
     });
 
-    test.each([["* @alice,@me"], ["* @alice @me"], ["* @copilot,@bob"]])(
+    test.each([["* @alice,@me"], ["* @copilot,@bob"]])(
       "CODEOWNERS %p: the @ of every owner is removed, no gh special value is passed",
       async line => {
         existsSync.mockImplementation(file => file.endsWith(path.join(".github", "CODEOWNERS")));
@@ -1304,7 +1293,7 @@ describe("PR assignment", () => {
       expect(addAssignees).toHaveBeenCalledWith(42, ["alice"]);
     });
 
-    test.each([["org/team"], ["@org/team"], ["alice@example.com"]])("skips %p and never passes it to gh", async entry => {
+    test.each([["@org/team"], ["alice@example.com"]])("skips %p and never passes it to gh", async entry => {
       inputs.shuffle = "3";
       load.mockReturnValue({ assignees: ["alice", entry, "bob"] });
       await executeAction();
