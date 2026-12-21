@@ -93,7 +93,7 @@ write repository contents on the target repository (see [Token requirements](#to
 
 ```yaml
 - name: Trigger event in another repo
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -136,7 +136,7 @@ across repositories, and especially across organizations, use a PAT or a GitHub 
 ```yaml
 - name: Notify the consumers
   id: notify
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@<release after v3.1.0>
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   with:
     event-type: library-released
     client-payload: '{"version": "1.2.3"}'
@@ -148,8 +148,7 @@ across repositories, and especially across organizations, use a PAT or a GitHub 
     github-token: ${{ secrets.PAT_TOKEN }}
 ```
 
-The input and the output are not part of `v3.1.0` and earlier releases, so the example above does not pin a tag:
-replace `<release after v3.1.0>` with the first release that contains `targets`.
+The input `targets` and the output `results` come with `v3.2.0`; earlier releases do not have them.
 
 ### Client payload
 
@@ -225,7 +224,7 @@ so it reports the real size and fails on the same errors.
 ```yaml
 # .qubership/deploy-event.json holds {"version": "1.2.3"}
 - name: Send the event
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   env:
     ENVIRONMENT: staging
   with:
@@ -266,7 +265,7 @@ can pass by itself, and waits between the attempts:
 ```yaml
 - name: Send the event with retries
   id: dispatch
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -288,7 +287,7 @@ can report, such as missing access to the target repository or a receiving workf
 
 ```yaml
 - name: Check the event without sending it
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -309,7 +308,7 @@ not a check of the size limit, which the action does not enforce. No output cont
 ```yaml
 - name: Send the event
   id: dispatch
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -350,7 +349,7 @@ fails the action.
 
 ```yaml
 - name: Send the event with the run context
-  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+  uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -399,7 +398,7 @@ jobs:
       contents: write
     steps:
       - name: Trigger custom event
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
         with:
           event-type: deploy-staging
           client-payload: '{"version": "1.2.3", "environment": "staging"}'
@@ -410,7 +409,7 @@ To dispatch to a different repository:
 
 ```yaml
       - name: Trigger event in another repo
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.1.0
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@v3.2.0
         with:
           event-type: deploy-staging
           client-payload: '{"version": "1.2.3"}'
@@ -427,4 +426,4 @@ To dispatch to a different repository:
   characters long — otherwise the action fails immediately, before any API call.
 - For cross-repository dispatch, ensure the token can write repository contents on the target repository.
 - The default `GITHUB_TOKEN` is sufficient for same-repository dispatch when the job grants `contents: write`.
-- Always pin to `@v3.1.0` or a specific SHA — never `@main` in production.
+- Always pin to `@v3.2.0` or a specific SHA — never `@main` in production.

@@ -22,7 +22,7 @@ This **PR Assigner** GitHub Action automatically assigns a pull request to users
 
 ## Usage Example
 
-The examples are pinned to a commit of `main` that was made before the `.qubership/` location and the messages about the source: at that commit only `.github/pr-assigner-config.yml` is found without `configuration-path`. The behavior described here comes with the release after v3.1.0; use its tag then.
+The examples use the tag `v3.2.0`. Earlier releases ignore the inputs `assignees`, `dry-run`, `skip-drafts`, `skip-bots` and `request-review`, have no outputs or job summary, and without `configuration-path` find only `.github/pr-assigner-config.yml`; use `v3.2.0` or later for what is described here.
 
 ```yaml
 
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: PR Auto-Assignment (from CODEOWNERS)
-        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@db6a9c0e5ffc9b0c43a99941e96dd4af92c046f8 # main, replace with the next release tag
+        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
         with:
           shuffle: 2
         env:
@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: PR Auto-Assignment
-        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@db6a9c0e5ffc9b0c43a99941e96dd4af92c046f8 # main, replace with the next release tag
+        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
         with:
           configuration-path: ".qubership/pr-assigner-config.yml"
           shuffle: 2
@@ -86,7 +86,7 @@ The other rules are the same as for the configuration file: a leading `@` is rem
 
 `assignees` cannot be combined with `configuration-path`. An empty or blank value counts as not set.
 
-No checkout is needed with this input, but `gh` then has to be told the repository with `GH_REPO`. The input comes with the release after v3.1.0, so use its tag:
+No checkout is needed with this input, but `gh` then has to be told the repository with `GH_REPO`. The input comes with `v3.2.0`:
 
 ```yaml
 name: Assign pull request
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Assign pull request
-        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+        uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
         with:
           assignees: |
             alice
@@ -160,7 +160,7 @@ jobs:
     permissions:
       pull-requests: write
     steps:
-      - uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+      - uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
         with:
           assignees: alice,bob,charlie
           skip-drafts: "true"
@@ -183,7 +183,7 @@ With `request-review: true` the users chosen by the draw are also requested as r
 - The state is read in the same single `gh pr view` call; the summary gets a `Reviewers` row. Without the input nothing changes.
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+- uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
   with:
     assignees: alice,bob,charlie
     shuffle: 2
@@ -201,7 +201,7 @@ With `dry-run: true` the action goes through every step of a real run and does n
 - A dry run does not prove that the assignment works: GitHub can refuse a login that does not exist or cannot be assigned, and no request checks the users.
 - The draw is random, so a real run can pick other people from the same pool.
 
-A preview without a checkout, with the least rights. The input `dry-run` comes with the release after v3.1.0, so use its tag: an older release ignores it and really assigns.
+A preview without a checkout, with the least rights. The input `dry-run` comes with `v3.2.0`: an older release ignores it and really assigns.
 
 ```yaml
 name: Preview PR assignment
@@ -217,7 +217,7 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
-      - uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+      - uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
         with:
           assignees: alice,bob,charlie
           shuffle: 2
@@ -291,7 +291,7 @@ The outputs are set at every successful end of the action. When the step fails (
 ```yaml
 - name: Assign pull request
   id: assign
-  uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<release after v3.1.0>
+  uses: netcracker/qubership-workflow-hub/actions/pr-assigner@v3.2.0
   with:
     assignees: alice,bob,charlie
     shuffle: 2
