@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, jest, test } from "@jest/globals";
-import { collectMatchedItems, isDescendant } from "../src/matcher.js";
+import { collectMatchedItems, takenAncestor } from "../src/matcher.js";
 
 const quiet = () => ({ info: jest.fn(), warning: jest.fn() });
 const touch = (root, ...parts) => {
@@ -11,28 +11,36 @@ const touch = (root, ...parts) => {
   fs.writeFileSync(file, "x");
 };
 
-describe("isDescendant", () => {
+describe("takenAncestor", () => {
+  const taken = directories => new Map(directories.map(directory => [directory, 0]));
+
   test.each([
-    ["a file inside", "/d/app", "/d/app/x.txt", true],
-    ["a nested file", "/d/app", "/d/app/a/b/c.txt", true],
-    ["a name that starts with two dots", "/d/app", "/d/app/..config", true],
-    ["the directory itself", "/d/app", "/d/app", false],
-    ["the parent", "/d/app", "/d", false],
-    ["a sibling with the same prefix", "/d/app", "/d/app-backup/x.txt", false],
-    ["a file with the same prefix", "/d/app", "/d/app.jar", false],
-    ["a path outside", "/d/app", "/other/x.txt", false],
+    ["a file inside", "/d/app", "/d/app/x.txt", "/d/app"],
+    ["a nested file", "/d/app", "/d/app/a/b/c.txt", "/d/app"],
+    ["a name that starts with two dots", "/d/app", "/d/app/..config", "/d/app"],
+    ["the directory itself", "/d/app", "/d/app", undefined],
+    ["the parent", "/d/app", "/d", undefined],
+    ["a sibling with the same prefix", "/d/app", "/d/app-backup/x.txt", undefined],
+    ["a file with the same prefix", "/d/app", "/d/app.jar", undefined],
+    ["a path outside", "/d/app", "/other/x.txt", undefined],
   ])("%s", (_name, directory, file, expected) => {
-    expect(isDescendant(directory, file, path.posix)).toBe(expected);
+    expect(takenAncestor(taken([directory]), file, path.posix)).toBe(expected);
   });
 
   test.each([
-    ["a file inside", "C:\\d\\app", "C:\\d\\app\\x.txt", true],
-    ["a name that starts with two dots", "C:\\d\\app", "C:\\d\\app\\..config", true],
-    ["a sibling with the same prefix", "C:\\d\\app", "C:\\d\\app-backup\\x.txt", false],
-    ["another drive", "C:\\d\\app", "D:\\d\\app\\x.txt", false],
-    ["the directory itself", "C:\\d\\app", "C:\\d\\app", false],
+    ["a file inside", "C:\\d\\app", "C:\\d\\app\\x.txt", "C:\\d\\app"],
+    ["a name that starts with two dots", "C:\\d\\app", "C:\\d\\app\\..config", "C:\\d\\app"],
+    ["a sibling with the same prefix", "C:\\d\\app", "C:\\d\\app-backup\\x.txt", undefined],
+    ["another drive", "C:\\d\\app", "D:\\d\\app\\x.txt", undefined],
+    ["the directory itself", "C:\\d\\app", "C:\\d\\app", undefined],
   ])("Windows: %s", (_name, directory, file, expected) => {
-    expect(isDescendant(directory, file, path.win32)).toBe(expected);
+    expect(takenAncestor(taken([directory]), file, path.win32)).toBe(expected);
+  });
+
+  test("the nearest taken parent is found among many, and a root path ends the walk", () => {
+    expect(takenAncestor(taken(["/d/a", "/d/a/b"]), "/d/a/b/c/x.txt", path.posix)).toBe("/d/a/b");
+    expect(takenAncestor(taken(["/d/a"]), "/x.txt", path.posix)).toBeUndefined();
+    expect(takenAncestor(taken([]), "C:\\x.txt", path.win32)).toBeUndefined();
   });
 });
 
@@ -124,6 +132,14 @@ describe("collectMatchedItems with the real file system and the real glob", () =
     expect(text).toContain("taken whole");
     expect(text).toMatch(/\d+ (entry|entries) inside left out/);
   });
+
+  test("the log names a directory taken whole also when nothing inside it was returned", async () => {
+    const log = quiet();
+    await collectMatchedItems([`${root.split(path.sep).join("/")}/dist/*`], { log });
+    const text = log.info.mock.calls.map(([line]) => line).join("\n");
+    expect(text).toContain("Directory taken whole");
+    expect(text).toContain("nothing inside to leave out");
+  });
 });
 
 describe("collectMatchedItems with a generator that returns a fixed order", () => {
@@ -151,6 +167,16 @@ describe("collectMatchedItems with a generator that returns a fixed order", () =
     const { stat, createGlob } = make();
     await collectMatchedItems(["dist/*"], { log: quiet(), stat, createGlob });
     expect(createGlob).toHaveBeenCalledWith("dist/*", { followSymbolicLinks: false, implicitDescendants: false });
+  });
+
+  test("many sibling directories do not slow the search down: the cost follows the depth, not the count", async () => {
+    const many = Array.from({ length: 20000 }, (_, index) => path.join(dir, `d${index}`));
+    const stat = jest.fn(async () => ({ isDirectory: () => true, isFile: () => false }));
+    const createGlob = jest.fn(async () => ({ async *globGenerator() { yield* many; } }));
+    const started = Date.now();
+    const result = await collectMatchedItems(["dist/*"], { log: quiet(), stat, createGlob });
+    expect(result.items).toHaveLength(20000);
+    expect(Date.now() - started).toBeLessThan(5000);
   });
 
   test("an entry that cannot be read is a warning and the others go on", async () => {

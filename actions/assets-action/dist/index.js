@@ -43129,9 +43129,11 @@ function create(patterns, options) {
 }
 
 // src/matcher.js
-function isDescendant(directory, filePath, pathApi = import_node_path3.default) {
-  const relative = pathApi.relative(directory, filePath);
-  return relative !== "" && relative !== ".." && !relative.startsWith(`..${pathApi.sep}`) && !pathApi.isAbsolute(relative);
+function takenAncestor(taken, filePath, pathApi = import_node_path3.default) {
+  for (let parent = pathApi.dirname(filePath); ; parent = pathApi.dirname(parent)) {
+    if (taken.has(parent)) return parent;
+    if (pathApi.dirname(parent) === parent) return void 0;
+  }
 }
 async function collectMatchedItems(patterns, {
   log = { info, warning },
@@ -43146,7 +43148,7 @@ async function collectMatchedItems(patterns, {
     const globber = await createGlob(pattern, { followSymbolicLinks: false, implicitDescendants: false });
     const taken = /* @__PURE__ */ new Map();
     for await (const filePath of globber.globGenerator()) {
-      const outer = [...taken.keys()].find((directory) => isDescendant(directory, filePath));
+      const outer = takenAncestor(taken, filePath);
       if (outer) {
         taken.set(outer, taken.get(outer) + 1);
         continue;
@@ -43168,7 +43170,7 @@ async function collectMatchedItems(patterns, {
     }
     for (const [directory, count] of taken) {
       leftOut += count;
-      if (count > 0) log.info(`\u{1F4C1} Directory taken whole: ${directory} (${count} ${count === 1 ? "entry" : "entries"} inside left out)`);
+      log.info(count > 0 ? `\u{1F4C1} Directory taken whole: ${directory} (${count} ${count === 1 ? "entry" : "entries"} inside left out)` : `\u{1F4C1} Directory taken whole: ${directory} (nothing inside to leave out)`);
     }
   }
   return { items: [...items], directories, leftOut };
