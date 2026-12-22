@@ -1,0 +1,23 @@
+name: TEST charts-values-update-action (Helm latest)
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - "actions/charts-values-update-action/**"
+      - ".github/workflows/test-charts-values-update-action.yaml"
+      - ".github/workflows/test-charts-values-update-action-helm-latest.yaml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/test-charts-values-update-action.yaml
+    with:
+      helm-version: latest
+      chart-version: 2.0.1

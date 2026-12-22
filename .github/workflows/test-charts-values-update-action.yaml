@@ -6,6 +6,18 @@ on:
     paths:
       - "actions/charts-values-update-action/**"
       - ".github/workflows/test-charts-values-update-action.yaml"
+  workflow_call:
+    inputs:
+      helm-version:
+        description: "Helm version to install and test"
+        required: false
+        type: string
+        default: "v4.3.3"
+      chart-version:
+        description: "Chart version used for packaged and published test charts"
+        required: false
+        type: string
+        default: "2.0.0"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -94,14 +106,14 @@ jobs:
         uses: $/actions/charts-values-update-action
         with:
           release-version: '1.29.4'
-          chart-version: '2.0.0'
+          chart-version: ${{ inputs.chart-version || '2.0.0' }}
           config-file: './config/charts-config.yaml'
           create-release-branch: 'false'
           version-replace-method: 'parse'
           working-directory: './tests'
           package-charts: 'true'
           publish-charts: 'true'
-          helm-version: 'v4.3.3'
+          helm-version: ${{ inputs.helm-version || 'v4.3.3' }}
         env:
           super_linter_version: slim-v8.3.2
 
@@ -138,6 +150,9 @@ jobs:
 
       - name: Check results
         env:
+          EXPECTED_CHART_VERSION: ${{ inputs.chart-version || '2.0.0' }}
+          EXPECTED_HELM_INPUT: ${{ inputs.helm-version || 'v4.3.3' }}
+          GITHUB_TOKEN: ${{ github.token }}
           IMAGES_VERSIONS: ${{ steps.parse.outputs.images-versions }}
           CHART_METADATA: ${{ steps.parse.outputs.chart-metadata }}
           CHART_ARTIFACT: ${{ steps.parse.outputs.released-chart-artifact }}
@@ -170,43 +185,53 @@ jobs:
           check "nginx" "$(tag docker.io/nginx "$values")" "1.29.4"
           check "super-linter" "$(tag ghcr.io/super-linter/super-linter "$values")" "slim-v8.3.2"
           check "hello-world fallback" "$(tag docker.io/hello-world "$values")" "main"
-          check "chart version" "$(grep '^version:' tests/charts/test-chart/Chart.yaml)" "version: 2.0.0"
+          check "chart version" "$(grep '^version:' tests/charts/test-chart/Chart.yaml)" "version: ${EXPECTED_CHART_VERSION}"
           check "second chart: busybox #latest" "$(tag docker.io/busybox "$second_values")" "$busybox"
           check "second chart: redis fallback" "$(tag docker.io/redis "$second_values")" "main"
-          check "second chart version" "$(grep '^version:' tests/charts/second-chart/Chart.yaml)" "version: 2.0.0"
+          check "second chart version" "$(grep '^version:' tests/charts/second-chart/Chart.yaml)" "version: ${EXPECTED_CHART_VERSION}"
           check "images-versions" "$(jq -cS . <<<"$IMAGES_VERSIONS")" \
               "$(jq -ncS --arg a "$alpine" --arg p "$python" --arg b "$busybox" '{alpine: $a, nginx: "1.29.4", python: $p, "super-linter": "slim-v8.3.2", "hello-world": "main", busybox: $b, redis: "main"}')"
           check "chart-metadata count" "$(jq 'length' <<<"$CHART_METADATA")" "2"
           check "chart-metadata test-chart reference" \
               "$(jq -r '.[] | select(.name == "test-chart") | .reference' <<<"$CHART_METADATA")" \
-              "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:2.0.0"
+              "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:${EXPECTED_CHART_VERSION}"
           check "chart-metadata second-chart reference" \
               "$(jq -r '.[] | select(.name == "second-chart") | .reference' <<<"$CHART_METADATA")" \
-              "oci://ghcr.io/${GITHUB_REPOSITORY,,}/second-chart:2.0.0"
-          check "metadata file test-chart" "$(jq -r .name tests/charts_meta/test-chart-2.0.0.json)" "test-chart"
-          check "metadata file second-chart" "$(jq -r .name tests/charts_meta/second-chart-2.0.0.json)" "second-chart"
+              "oci://ghcr.io/${GITHUB_REPOSITORY,,}/second-chart:${EXPECTED_CHART_VERSION}"
+          check "metadata file test-chart" \
+              "$(jq -r .name tests/charts_meta/test-chart-${EXPECTED_CHART_VERSION}.json)" "test-chart"
+          check "metadata file second-chart" \
+              "$(jq -r .name tests/charts_meta/second-chart-${EXPECTED_CHART_VERSION}.json)" "second-chart"
           check "packaged charts" "$(ls .cr-release-packages/*.tgz | sort | xargs -n1 basename | tr '\n' ' ')" \
-              "second-chart-2.0.0.tgz test-chart-2.0.0.tgz "
+              "second-chart-${EXPECTED_CHART_VERSION}.tgz test-chart-${EXPECTED_CHART_VERSION}.tgz "
           check "released-chart-artifact set" "$([[ -n "$CHART_ARTIFACT" ]] && echo yes)" "yes"
           check "deprecated output" "$CHART_ARTIFACT_OLD" "$CHART_ARTIFACT"
           check "replace: alpine" "$(tag docker.io/alpine tests/charts/replace-chart/values.yaml)" "1.29.4"
           check "replace: nginx" "$(tag docker.io/nginx tests/charts/replace-chart/values.yaml)" "1.29.4"
           check "replace: chart version" "$(grep '^version:' tests/charts/replace-chart/Chart.yaml)" "version: 1.29.4"
-          check "helm version from input" "$HELM_VERSION_INPUT" "v4.3.3"
+          check "helm version from input" "$HELM_VERSION_INPUT" "$EXPECTED_HELM_INPUT"
           check "helm version from config" "$HELM_VERSION_CONFIG" "v3.13.0"
           check "helm version input overrides config" "$HELM_VERSION_OVERRIDE" "v3.12.0"
           check "helm version default latest" "$HELM_VERSION_DEFAULT" "latest"
-          check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "4.3.3"
+          if [[ "$EXPECTED_HELM_INPUT" == "latest" ]]; then
+              expected_helm=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+                  https://api.github.com/repos/helm/helm/releases/latest | jq -r .tag_name | sed 's/^v//')
+          else
+              expected_helm=$(sed 's/^v//' <<<"$EXPECTED_HELM_INPUT")
+          fi
+          check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "$expected_helm"
           exit $fail
 
       - name: Getting published charts
+        env:
+          CHART_VERSION: ${{ inputs.chart-version || '2.0.0' }}
         run: |
-          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart" --version 2.0.0
-          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/second-chart" --version 2.0.0
+          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart" --version "$CHART_VERSION"
+          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/second-chart" --version "$CHART_VERSION"
       - name: Upload charts as artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
           name: published-charts
           path: |
-            test-chart-2.0.0.tgz
-            second-chart-2.0.0.tgz
+            test-chart-${{ inputs.chart-version || '2.0.0' }}.tgz
+            second-chart-${{ inputs.chart-version || '2.0.0' }}.tgz
