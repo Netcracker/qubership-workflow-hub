@@ -2,9 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { afterAll, beforeAll, describe, expect, test } from "@jest/globals";
-import AssetUploader from "../src/assetsUploader.js";
-import { retryAsync } from "../src/retry.js";
+import { afterAll, beforeAll, describe, expect, jest, test } from "@jest/globals";
+
+// The logger of the repository needs @actions/core installed next to it, which the CI does not do for packages/.
+jest.unstable_mockModule("@qubership/action-logger", () => ({ default: { warn: () => {} } }));
+
+const { default: AssetUploader } = await import("../src/assetsUploader.js");
+const { retryAsync } = await import("../src/retry.js");
 
 // A real child process that never ends: node preloaded with a script that blocks it for a minute,
 // before it reads its arguments. The executable is node, so the test runs the same on every platform.
