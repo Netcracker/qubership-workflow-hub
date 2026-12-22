@@ -69,6 +69,10 @@ inputs:
     description: "Build arguments for the Docker image. Supports comma-separated or newline-delimited format."
     required: false
     default: ""
+  secrets:
+    description: "BuildKit secrets for docker/build-push-action (newline-delimited id=value)."
+    required: false
+    default: ""
   checkout:
     description: "Flag to enable repository checkout."
     required: false
@@ -432,6 +436,7 @@ runs:
         labels: ${{ env.FINAL_LABELS }}
         platforms: ${{ env.FINAL_PLATFORMS }}
         build-args: ${{ env.FINAL_BUILD_ARGS }}
+        secrets: ${{ inputs.secrets }}
         cache-from: ${{ inputs.cache-from }}
         cache-to: ${{ inputs.cache-to }}
 
