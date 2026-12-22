@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: write
       packages: write
-    uses: ./.github/workflows/test-charts-values-update-action.yaml
+    uses: $/.github/workflows/test-charts-values-update-action.yaml
     with:
       helm-version: latest
       chart-version: 2.0.1
