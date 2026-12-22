@@ -24,6 +24,11 @@ on:
         required: false
         type: number
         default: 4
+      helm-version:
+        description: 'Helm version to use'
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -103,6 +108,7 @@ jobs:
       RELEASE_VERSION: ${{ inputs.release }}
       DOCKER_CONFIG_FILE: ${{ inputs.docker-config-file }}
       HELM_CHARTS_CONFIG_FILE: ${{ inputs.helm-charts-config-file }}
+      HELM_VERSION: ${{ inputs.helm-version }}
     needs: [check-tag, load-docker-build-components, docker-check-build]
     runs-on: ubuntu-latest
     outputs:
@@ -128,6 +134,7 @@ jobs:
           release-version: ${{ env.RELEASE_VERSION }}
           config-file: ${{ env.HELM_CHARTS_CONFIG_FILE }}
           default-tag: ${{ env.RELEASE_VERSION }}
+          helm-version: ${{ env.HELM_VERSION }}
           package-charts: true
           publish-charts: true
 
