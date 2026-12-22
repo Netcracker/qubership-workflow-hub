@@ -223,7 +223,18 @@ runs:
         ### 🚢 Publishing Helm Charts to oci://ghcr.io/${GITHUB_REPOSITORY,,}
         echo "${HELM_REGISTRY_TOKEN}" | helm registry login -u "${GITHUB_ACTOR}" --password-stdin 'ghcr.io'
         for chart in ${{ github.workspace }}/.cr-release-packages/*.tgz; do
-          helm push ${chart} oci://ghcr.io/${GITHUB_REPOSITORY,,}
+          attempt=1
+          max_attempts=5
+          until helm push "${chart}" "oci://ghcr.io/${GITHUB_REPOSITORY,,}"; do
+            if [[ "${attempt}" -ge "${max_attempts}" ]]; then
+              echo "::error::Failed to push ${chart} after ${max_attempts} attempts"
+              helm registry logout 'ghcr.io' || true
+              exit 1
+            fi
+            echo "::warning::helm push failed for ${chart} (attempt ${attempt}/${max_attempts}), retrying..."
+            sleep $(( attempt * 5 ))
+            attempt=$(( attempt + 1 ))
+          done
         done
         helm registry logout 'ghcr.io'
 

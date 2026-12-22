@@ -8,10 +8,6 @@ on:
       - ".github/workflows/test-charts-values-update-action.yaml"
       - ".github/workflows/test-charts-values-update-action-helm-latest.yaml"
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   test:
     permissions:
