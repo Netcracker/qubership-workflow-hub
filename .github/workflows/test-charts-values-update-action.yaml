@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Create test data
         run: |
-          mkdir -p ./tests/charts/test-chart ./tests/charts/replace-chart
+          mkdir -p ./tests/charts/test-chart ./tests/charts/second-chart ./tests/charts/replace-chart
           mkdir -p ./tests/config
           echo """
           apiVersion: v2
@@ -29,6 +29,15 @@ jobs:
           appVersion: 1.0.0
           type: application
           """ > ./tests/charts/test-chart/Chart.yaml
+          sed 's/test-chart/second-chart/' ./tests/charts/test-chart/Chart.yaml > ./tests/charts/second-chart/Chart.yaml
+          echo """
+          service-1:
+            serviceName: service-1
+            image: docker.io/busybox:latest
+          service-2:
+            serviceName: service-2
+            image: docker.io/redis:latest
+          """ > ./tests/charts/second-chart/values.yaml
           echo """
           service-1:
             serviceName: service-1
@@ -58,6 +67,12 @@ jobs:
                 - docker.io/python:#\d+\.\d+\.\d+
                 - ghcr.io/super-linter/super-linter:${super_linter_version}
                 - docker.io/hello-world:${release}
+            - name: second-chart
+              chart_file: charts/second-chart/Chart.yaml
+              values_file: charts/second-chart/values.yaml
+              image:
+                - docker.io/busybox:#latest
+                - docker.io/redis:${release}
           ''' > ./tests/config/charts-config.yaml
           sed 's/test-chart/replace-chart/' ./tests/charts/test-chart/Chart.yaml > ./tests/charts/replace-chart/Chart.yaml
           printf 'a: docker.io/alpine:latest\nb: docker.io/nginx:latest\n' > ./tests/charts/replace-chart/values.yaml
@@ -146,19 +161,32 @@ jobs:
           }
           tag() { grep -o "$1:[^[:space:]]*" "$2" | cut -d: -f2; }
           values=tests/charts/test-chart/values.yaml
+          second_values=tests/charts/second-chart/values.yaml
           alpine=$(latest docker.io/alpine)
           python=$(latest docker.io/python)
+          busybox=$(latest docker.io/busybox)
           check "alpine #latest" "$(tag docker.io/alpine "$values")" "$alpine"
           check "python by regex" "$(tag docker.io/python "$values")" "$python"
           check "nginx" "$(tag docker.io/nginx "$values")" "1.29.4"
           check "super-linter" "$(tag ghcr.io/super-linter/super-linter "$values")" "slim-v8.3.2"
           check "hello-world fallback" "$(tag docker.io/hello-world "$values")" "main"
           check "chart version" "$(grep '^version:' tests/charts/test-chart/Chart.yaml)" "version: 2.0.0"
+          check "second chart: busybox #latest" "$(tag docker.io/busybox "$second_values")" "$busybox"
+          check "second chart: redis fallback" "$(tag docker.io/redis "$second_values")" "main"
+          check "second chart version" "$(grep '^version:' tests/charts/second-chart/Chart.yaml)" "version: 2.0.0"
           check "images-versions" "$(jq -cS . <<<"$IMAGES_VERSIONS")" \
-              "$(jq -ncS --arg a "$alpine" --arg p "$python" '{alpine: $a, nginx: "1.29.4", python: $p, "super-linter": "slim-v8.3.2", "hello-world": "main"}')"
-          check "chart-metadata reference" "$(jq -r '.[0].reference' <<<"$CHART_METADATA")" \
+              "$(jq -ncS --arg a "$alpine" --arg p "$python" --arg b "$busybox" '{alpine: $a, nginx: "1.29.4", python: $p, "super-linter": "slim-v8.3.2", "hello-world": "main", busybox: $b, redis: "main"}')"
+          check "chart-metadata count" "$(jq 'length' <<<"$CHART_METADATA")" "2"
+          check "chart-metadata test-chart reference" \
+              "$(jq -r '.[] | select(.name == "test-chart") | .reference' <<<"$CHART_METADATA")" \
               "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart:2.0.0"
-          check "metadata file" "$(jq -r .name tests/charts_meta/test-chart-2.0.0.json)" "test-chart"
+          check "chart-metadata second-chart reference" \
+              "$(jq -r '.[] | select(.name == "second-chart") | .reference' <<<"$CHART_METADATA")" \
+              "oci://ghcr.io/${GITHUB_REPOSITORY,,}/second-chart:2.0.0"
+          check "metadata file test-chart" "$(jq -r .name tests/charts_meta/test-chart-2.0.0.json)" "test-chart"
+          check "metadata file second-chart" "$(jq -r .name tests/charts_meta/second-chart-2.0.0.json)" "second-chart"
+          check "packaged charts" "$(ls .cr-release-packages/*.tgz | sort | xargs -n1 basename | tr '\n' ' ')" \
+              "second-chart-2.0.0.tgz test-chart-2.0.0.tgz "
           check "released-chart-artifact set" "$([[ -n "$CHART_ARTIFACT" ]] && echo yes)" "yes"
           check "deprecated output" "$CHART_ARTIFACT_OLD" "$CHART_ARTIFACT"
           check "replace: alpine" "$(tag docker.io/alpine tests/charts/replace-chart/values.yaml)" "1.29.4"
@@ -171,11 +199,14 @@ jobs:
           check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "4.3.3"
           exit $fail
 
-      - name: Getting published chart
+      - name: Getting published charts
         run: |
           helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/test-chart" --version 2.0.0
-      - name: Upload chart as an artifact
+          helm pull "oci://ghcr.io/${GITHUB_REPOSITORY,,}/second-chart" --version 2.0.0
+      - name: Upload charts as artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: test-chart
-          path: test-chart-2.0.0.tgz
+          name: published-charts
+          path: |
+            test-chart-2.0.0.tgz
+            second-chart-2.0.0.tgz
