@@ -214,7 +214,7 @@ jobs:
               "$(jq -r .name tests/charts_meta/test-chart-${EXPECTED_CHART_VERSION}.json)" "test-chart"
           check "metadata file second-chart" \
               "$(jq -r .name tests/charts_meta/second-chart-${EXPECTED_CHART_VERSION}.json)" "second-chart"
-          check "packaged charts" "$(ls .cr-release-packages/*.tgz | sort | xargs -n1 basename | tr '\n' ' ')" \
+          check "packaged charts" "$(find .cr-release-packages -maxdepth 1 -type f -name '*.tgz' -printf '%f\n' | sort | tr '\n' ' ')" \
               "second-chart-${EXPECTED_CHART_VERSION}.tgz test-chart-${EXPECTED_CHART_VERSION}.tgz "
           check "released-chart-artifact set" "$([[ -n "$CHART_ARTIFACT" ]] && echo yes)" "yes"
           check "deprecated output" "$CHART_ARTIFACT_OLD" "$CHART_ARTIFACT"
@@ -227,9 +227,10 @@ jobs:
           check "helm version default latest" "$HELM_VERSION_DEFAULT" "latest"
           if [[ "$EXPECTED_HELM_INPUT" == "latest" ]]; then
               expected_helm=$(curl -fsSL -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-                  https://api.github.com/repos/helm/helm/releases/latest | jq -r .tag_name | sed 's/^v//')
+                  https://api.github.com/repos/helm/helm/releases/latest | jq -r .tag_name)
+              expected_helm="${expected_helm#v}"
           else
-              expected_helm=$(sed 's/^v//' <<<"$EXPECTED_HELM_INPUT")
+              expected_helm="${EXPECTED_HELM_INPUT#v}"
           fi
           check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "$expected_helm"
           {
