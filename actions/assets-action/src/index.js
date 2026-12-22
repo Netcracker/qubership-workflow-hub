@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
+import { GH_TIMEOUT_ERROR, parseGhTimeout, resolveToken } from "./inputs.js";
 import { retryAsync } from "./retry.js";
 import Report from "./report.js";
 import * as glob from "@actions/glob";
@@ -22,14 +23,21 @@ async function getInput() {
     delay: parseInt(core.getInput("retry-delay-ms"), 10) || 1000,
     factor: parseFloat(core.getInput("factor")) || 1,
     dryRun: core.getInput("dry-run") === "true",
-    compressionLevel: parseInt(core.getInput("compression-level"), 10) || 9
+    compressionLevel: parseInt(core.getInput("compression-level"), 10) || 9,
+    ghTimeout: parseGhTimeout(core.getInput("gh-timeout"))
   };
 }
 
 async function run() {
   try {
-    const token = process.env.GITHUB_TOKEN;
     const input = await getInput();
+    if (input.ghTimeout === null) {
+      throw new Error(`❗️ ${GH_TIMEOUT_ERROR}`);
+    }
+    const token = resolveToken(process.env);
+    if (!token) {
+      throw new Error("❗️ No token: set GITHUB_TOKEN (or GH_TOKEN) in the env of the step");
+    }
     const { owner, repo } = github.context.repo;
 
     if (!owner || !repo) {
@@ -78,7 +86,7 @@ async function run() {
       return;
     }
 
-    const assetsUploader = new AssetUploader(token, input.releaseTag, owner, repo);
+    const assetsUploader = new AssetUploader(token, input.releaseTag, owner, repo, { timeoutMs: input.ghTimeout * 1000 });
     if (!assetsUploader) {
       throw new Error("❗️ Failed to initialize AssetUploader");
     }

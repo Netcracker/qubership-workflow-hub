@@ -25,6 +25,7 @@ Upload files and folders from the workspace to a GitHub release. Directories are
 | `compression-level` | Compression level for the archive (0 = no compression, 9 = maximum). | No | `9` |
 | `retries` | Number of upload retry attempts on failure. | No | `3` |
 | `retry-delay-ms` | Initial delay between retry attempts in milliseconds. | No | `1000` |
+| `gh-timeout` | Seconds for one upload attempt, a whole number from 5 to 3600. An attempt that does not end in time is stopped and counts as failed. | No | `600` |
 | `factor` | Exponential backoff multiplier applied to the delay after each retry. `1` keeps the delay constant. | No | `1` |
 
 ---
@@ -37,7 +38,7 @@ This action does not produce any step outputs. Upload results are written to the
 
 ## How it works
 
-1. Reads all inputs: `tag`, `item-path`, `archive-type`, `compression-level`, `retries`, `retry-delay-ms`, `factor`.
+1. Reads all inputs: `tag`, `item-path`, `archive-type`, `compression-level`, `retries`, `retry-delay-ms`, `factor`, `gh-timeout`.
 2. Splits `item-path` on commas and expands each entry using `@actions/glob`. Directories and matching files are collected into a de-duplicated set.
 3. Fails immediately if no files or directories match the provided patterns.
 4. For each matched item:
@@ -55,7 +56,7 @@ This action does not produce any step outputs. Upload results are written to the
 
 `item-path` is split on commas and each part is passed to `@actions/glob`. You can mix exact paths with glob patterns:
 
-```
+```yaml
 item-path: "dist/my-app, artifacts/**/*.jar"
 ```
 
@@ -64,6 +65,14 @@ When a glob resolves to a directory, the directory is treated as a whole and arc
 ### Archive naming
 
 When a directory is archived, the output file is placed in the **same parent directory** as the source folder and named `<folder-name>.<archive-type>`. For example, archiving `dist/my-app` with `archive-type: zip` produces `dist/my-app.zip`.
+
+### Token
+
+The token is read from the environment of the step: `GITHUB_TOKEN` first, then `GH_TOKEN`; a value of only spaces does not count. Without either the action fails before it touches a file. `gh` itself prefers `GH_TOKEN`; this action keeps the order of its earlier versions. The token is given only to the `gh` process the action starts.
+
+### Timeout
+
+`gh-timeout` is for each attempt, not for all of them; the default of 600 s leaves room for a large file (500 MB at 5 MB/s takes about 100 s). A hung `gh` is killed, the attempt fails with the message "did not end in N s", and the retries go on. The output of `gh` is captured, cleaned of tokens and written to the log; an error message and the summary hold only its last 4096 characters.
 
 ### Retry backoff
 
@@ -136,5 +145,5 @@ jobs:
 
 - Always pin to `@v2.2.0` or a specific SHA — never `@main` in production.
 - The job must have `permissions: contents: write` — without it `gh release upload` will fail with a 403 error.
-- If a release asset with the same name already exists, `--clobber` overwrites it silently.
+- If a release asset with the same name already exists, `--clobber` overwrites it silently. `gh` removes the old asset before it uploads the new one, so an upload that fails can leave the release without the old asset.
 - Files that do not exist at runtime are logged as `NotFound` and skipped rather than failing the entire action.

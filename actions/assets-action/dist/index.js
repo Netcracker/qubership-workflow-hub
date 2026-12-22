@@ -8178,10 +8178,10 @@ var require_fixed_queue = __commonJS({
         this.head.push(data);
       }
       shift() {
-        const tail = this.tail;
-        const next = tail.shift();
-        if (tail.isEmpty() && tail.next !== null) {
-          this.tail = tail.next;
+        const tail2 = this.tail;
+        const next = tail2.shift();
+        if (tail2.isEmpty() && tail2.next !== null) {
+          this.tail = tail2.next;
         }
         return next;
       }
@@ -17391,7 +17391,7 @@ var require_permessage_deflate = __commonJS({
     var { createInflateRaw, Z_DEFAULT_WINDOWBITS } = require("node:zlib");
     var { isValidClientWindowBits } = require_util7();
     var { MessageSizeExceededError } = require_errors();
-    var tail = Buffer.from([0, 0, 255, 255]);
+    var tail2 = Buffer.from([0, 0, 255, 255]);
     var kBuffer = /* @__PURE__ */ Symbol("kBuffer");
     var kLength = /* @__PURE__ */ Symbol("kLength");
     var PerMessageDeflate = class {
@@ -17449,7 +17449,7 @@ var require_permessage_deflate = __commonJS({
         }
         this.#inflate.write(chunk);
         if (fin) {
-          this.#inflate.write(tail);
+          this.#inflate.write(tail2);
         }
         this.#inflate.flush(() => {
           if (!this.#inflate) {
@@ -25424,7 +25424,7 @@ var require_process = __commonJS({
 var require_process2 = __commonJS({
   "node_modules/readable-stream/lib/internal/shims/process.js"(exports2, module2) {
     "use strict";
-    var process4 = ((base, esmKey, keys, isValid) => {
+    var process5 = ((base, esmKey, keys, isValid) => {
       if (esmKey in base && base[esmKey] === true) {
         let candidate;
         for (const key of keys) {
@@ -25439,7 +25439,7 @@ var require_process2 = __commonJS({
       }
       return base;
     })(require_process(), "__esModule", ["default", "process"], (candidate) => "nextTick" in candidate);
-    module2.exports = process4;
+    module2.exports = process5;
   }
 });
 
@@ -25656,7 +25656,7 @@ var require_utils2 = __commonJS({
 var require_end_of_stream = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/end-of-stream.js"(exports2, module2) {
     "use strict";
-    var process4 = require_process2();
+    var process5 = require_process2();
     var { AbortError, codes } = require_errors2();
     var { ERR_INVALID_ARG_TYPE, ERR_STREAM_PREMATURE_CLOSE } = codes;
     var { kEmptyObject, once } = require_util10();
@@ -25792,17 +25792,17 @@ var require_end_of_stream = __commonJS({
       }
       stream.on("close", onclose);
       if (closed) {
-        process4.nextTick(onclose);
+        process5.nextTick(onclose);
       } else if (wState !== null && wState !== void 0 && wState.errorEmitted || rState !== null && rState !== void 0 && rState.errorEmitted) {
         if (!willEmitClose) {
-          process4.nextTick(onclosed);
+          process5.nextTick(onclosed);
         }
       } else if (!readable && (!willEmitClose || isReadable(stream)) && (writableFinished || isWritable(stream) === false)) {
-        process4.nextTick(onclosed);
+        process5.nextTick(onclosed);
       } else if (!writable && (!willEmitClose || isWritable(stream)) && (readableFinished || isReadable(stream) === false)) {
-        process4.nextTick(onclosed);
+        process5.nextTick(onclosed);
       } else if (rState && stream.req && stream.aborted) {
-        process4.nextTick(onclosed);
+        process5.nextTick(onclosed);
       }
       const cleanup = () => {
         callback = nop;
@@ -25830,7 +25830,7 @@ var require_end_of_stream = __commonJS({
           );
         };
         if (options.signal.aborted) {
-          process4.nextTick(abort);
+          process5.nextTick(abort);
         } else {
           addAbortListener = addAbortListener || require_util10().addAbortListener;
           const disposable = addAbortListener(options.signal, abort);
@@ -25857,7 +25857,7 @@ var require_end_of_stream = __commonJS({
           );
         };
         if (options.signal.aborted) {
-          process4.nextTick(abort);
+          process5.nextTick(abort);
         } else {
           addAbortListener = addAbortListener || require_util10().addAbortListener;
           const disposable = addAbortListener(options.signal, abort);
@@ -25870,7 +25870,7 @@ var require_end_of_stream = __commonJS({
       }
       const resolverFn = (...args) => {
         if (!isAborted) {
-          process4.nextTick(() => callback.apply(stream, args));
+          process5.nextTick(() => callback.apply(stream, args));
         }
       };
       PromisePrototypeThen(stream[kIsClosedPromise].promise, resolverFn, resolverFn);
@@ -25908,7 +25908,7 @@ var require_end_of_stream = __commonJS({
 var require_destroy2 = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/destroy.js"(exports2, module2) {
     "use strict";
-    var process4 = require_process2();
+    var process5 = require_process2();
     var {
       aggregateTwoErrors,
       codes: { ERR_MULTIPLE_CALLBACK },
@@ -25975,9 +25975,9 @@ var require_destroy2 = __commonJS({
           cb(err2);
         }
         if (err2) {
-          process4.nextTick(emitErrorCloseNT, self2, err2);
+          process5.nextTick(emitErrorCloseNT, self2, err2);
         } else {
-          process4.nextTick(emitCloseNT, self2);
+          process5.nextTick(emitCloseNT, self2);
         }
       }
       try {
@@ -26062,7 +26062,7 @@ var require_destroy2 = __commonJS({
           r.errored = err;
         }
         if (sync) {
-          process4.nextTick(emitErrorNT, stream, err);
+          process5.nextTick(emitErrorNT, stream, err);
         } else {
           emitErrorNT(stream, err);
         }
@@ -26084,7 +26084,7 @@ var require_destroy2 = __commonJS({
       if (stream.listenerCount(kConstruct) > 1) {
         return;
       }
-      process4.nextTick(constructNT, stream);
+      process5.nextTick(constructNT, stream);
     }
     function constructNT(stream) {
       let called = false;
@@ -26108,15 +26108,15 @@ var require_destroy2 = __commonJS({
         } else if (err) {
           errorOrDestroy(stream, err, true);
         } else {
-          process4.nextTick(emitConstructNT, stream);
+          process5.nextTick(emitConstructNT, stream);
         }
       }
       try {
         stream._construct((err) => {
-          process4.nextTick(onConstruct, err);
+          process5.nextTick(onConstruct, err);
         });
       } catch (err) {
-        process4.nextTick(onConstruct, err);
+        process5.nextTick(onConstruct, err);
       }
     }
     function emitConstructNT(stream) {
@@ -26130,7 +26130,7 @@ var require_destroy2 = __commonJS({
     }
     function emitErrorCloseLegacy(stream, err) {
       stream.emit("error", err);
-      process4.nextTick(emitCloseLegacy, stream);
+      process5.nextTick(emitCloseLegacy, stream);
     }
     function destroyer(stream, err) {
       if (!stream || isDestroyed(stream)) {
@@ -26151,9 +26151,9 @@ var require_destroy2 = __commonJS({
       } else if (typeof stream.close === "function") {
         stream.close();
       } else if (err) {
-        process4.nextTick(emitErrorCloseLegacy, stream, err);
+        process5.nextTick(emitErrorCloseLegacy, stream, err);
       } else {
-        process4.nextTick(emitCloseLegacy, stream);
+        process5.nextTick(emitCloseLegacy, stream);
       }
       if (!stream.destroyed) {
         stream[kIsDestroyed] = true;
@@ -26796,7 +26796,7 @@ var require_string_decoder2 = __commonJS({
 var require_from = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/from.js"(exports2, module2) {
     "use strict";
-    var process4 = require_process2();
+    var process5 = require_process2();
     var { PromisePrototypeThen, SymbolAsyncIterator, SymbolIterator } = require_primordials();
     var { Buffer: Buffer2 } = require("buffer");
     var { ERR_INVALID_ARG_TYPE, ERR_STREAM_NULL_VALUES } = require_errors2().codes;
@@ -26838,9 +26838,9 @@ var require_from = __commonJS({
       readable._destroy = function(error2, cb) {
         PromisePrototypeThen(
           close(error2),
-          () => process4.nextTick(cb, error2),
+          () => process5.nextTick(cb, error2),
           // nextTick is here in case cb throws
-          (e) => process4.nextTick(cb, e || error2)
+          (e) => process5.nextTick(cb, e || error2)
         );
       };
       async function close(error2) {
@@ -26891,7 +26891,7 @@ var require_from = __commonJS({
 var require_readable3 = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/readable.js"(exports2, module2) {
     "use strict";
-    var process4 = require_process2();
+    var process5 = require_process2();
     var {
       ArrayPrototypeIndexOf,
       NumberIsInteger,
@@ -27276,7 +27276,7 @@ var require_readable3 = __commonJS({
       if (!state.emittedReadable) {
         debug2("emitReadable", state.flowing);
         state.emittedReadable = true;
-        process4.nextTick(emitReadable_, stream);
+        process5.nextTick(emitReadable_, stream);
       }
     }
     function emitReadable_(stream) {
@@ -27292,7 +27292,7 @@ var require_readable3 = __commonJS({
     function maybeReadMore(stream, state) {
       if (!state.readingMore && state.constructed) {
         state.readingMore = true;
-        process4.nextTick(maybeReadMore_, stream, state);
+        process5.nextTick(maybeReadMore_, stream, state);
       }
     }
     function maybeReadMore_(stream, state) {
@@ -27319,9 +27319,9 @@ var require_readable3 = __commonJS({
       }
       state.pipes.push(dest);
       debug2("pipe count=%d opts=%j", state.pipes.length, pipeOpts);
-      const doEnd = (!pipeOpts || pipeOpts.end !== false) && dest !== process4.stdout && dest !== process4.stderr;
+      const doEnd = (!pipeOpts || pipeOpts.end !== false) && dest !== process5.stdout && dest !== process5.stderr;
       const endFn = doEnd ? onend : unpipe;
-      if (state.endEmitted) process4.nextTick(endFn);
+      if (state.endEmitted) process5.nextTick(endFn);
       else src.once("end", endFn);
       dest.on("unpipe", onunpipe);
       function onunpipe(readable, unpipeInfo) {
@@ -27471,7 +27471,7 @@ var require_readable3 = __commonJS({
           if (state.length) {
             emitReadable(this);
           } else if (!state.reading) {
-            process4.nextTick(nReadingNextTick, this);
+            process5.nextTick(nReadingNextTick, this);
           }
         }
       }
@@ -27481,7 +27481,7 @@ var require_readable3 = __commonJS({
     Readable2.prototype.removeListener = function(ev, fn) {
       const res = Stream.prototype.removeListener.call(this, ev, fn);
       if (ev === "readable") {
-        process4.nextTick(updateReadableListening, this);
+        process5.nextTick(updateReadableListening, this);
       }
       return res;
     };
@@ -27489,7 +27489,7 @@ var require_readable3 = __commonJS({
     Readable2.prototype.removeAllListeners = function(ev) {
       const res = Stream.prototype.removeAllListeners.apply(this, arguments);
       if (ev === "readable" || ev === void 0) {
-        process4.nextTick(updateReadableListening, this);
+        process5.nextTick(updateReadableListening, this);
       }
       return res;
     };
@@ -27521,7 +27521,7 @@ var require_readable3 = __commonJS({
     function resume(stream, state) {
       if (!state.resumeScheduled) {
         state.resumeScheduled = true;
-        process4.nextTick(resume_, stream, state);
+        process5.nextTick(resume_, stream, state);
       }
     }
     function resume_(stream, state) {
@@ -27798,7 +27798,7 @@ var require_readable3 = __commonJS({
       debug2("endReadable", state.endEmitted);
       if (!state.endEmitted) {
         state.ended = true;
-        process4.nextTick(endReadableNT, state, stream);
+        process5.nextTick(endReadableNT, state, stream);
       }
     }
     function endReadableNT(state, stream) {
@@ -27807,7 +27807,7 @@ var require_readable3 = __commonJS({
         state.endEmitted = true;
         stream.emit("end");
         if (stream.writable && stream.allowHalfOpen === false) {
-          process4.nextTick(endWritableNT, stream);
+          process5.nextTick(endWritableNT, stream);
         } else if (state.autoDestroy) {
           const wState = stream._writableState;
           const autoDestroy = !wState || wState.autoDestroy && // We don't expect the writable to ever 'finish'
@@ -27857,7 +27857,7 @@ var require_readable3 = __commonJS({
 var require_writable = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/writable.js"(exports2, module2) {
     "use strict";
-    var process4 = require_process2();
+    var process5 = require_process2();
     var {
       ArrayPrototypeSlice,
       Error: Error2,
@@ -28010,7 +28010,7 @@ var require_writable = __commonJS({
         err = new ERR_STREAM_DESTROYED("write");
       }
       if (err) {
-        process4.nextTick(cb, err);
+        process5.nextTick(cb, err);
         errorOrDestroy(stream, err, true);
         return err;
       }
@@ -28100,7 +28100,7 @@ var require_writable = __commonJS({
           stream._readableState.errored = er;
         }
         if (sync) {
-          process4.nextTick(onwriteError, stream, state, er, cb);
+          process5.nextTick(onwriteError, stream, state, er, cb);
         } else {
           onwriteError(stream, state, er, cb);
         }
@@ -28118,7 +28118,7 @@ var require_writable = __commonJS({
               stream,
               state
             };
-            process4.nextTick(afterWriteTick, state.afterWriteTickInfo);
+            process5.nextTick(afterWriteTick, state.afterWriteTickInfo);
           }
         } else {
           afterWrite(stream, state, 1, cb);
@@ -28255,7 +28255,7 @@ var require_writable = __commonJS({
       }
       if (typeof cb === "function") {
         if (err || state.finished) {
-          process4.nextTick(cb, err);
+          process5.nextTick(cb, err);
         } else {
           state[kOnFinished].push(cb);
         }
@@ -28284,7 +28284,7 @@ var require_writable = __commonJS({
           state.prefinished = true;
           stream.emit("prefinish");
           state.pendingcb++;
-          process4.nextTick(finish, stream, state);
+          process5.nextTick(finish, stream, state);
         }
       }
       state.sync = true;
@@ -28313,7 +28313,7 @@ var require_writable = __commonJS({
         if (state.pendingcb === 0) {
           if (sync) {
             state.pendingcb++;
-            process4.nextTick(
+            process5.nextTick(
               (stream2, state2) => {
                 if (needFinish(state2)) {
                   finish(stream2, state2);
@@ -28448,7 +28448,7 @@ var require_writable = __commonJS({
     Writable.prototype.destroy = function(err, cb) {
       const state = this._writableState;
       if (!state.destroyed && (state.bufferedIndex < state.buffered.length || state[kOnFinished].length)) {
-        process4.nextTick(errorBuffer, state);
+        process5.nextTick(errorBuffer, state);
       }
       destroy.call(this, err, cb);
       return this;
@@ -28477,7 +28477,7 @@ var require_writable = __commonJS({
 // node_modules/readable-stream/lib/internal/streams/duplexify.js
 var require_duplexify = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/duplexify.js"(exports2, module2) {
-    var process4 = require_process2();
+    var process5 = require_process2();
     var bufferModule = require("buffer");
     var {
       isReadable,
@@ -28590,9 +28590,9 @@ var require_duplexify = __commonJS({
               final(async () => {
                 try {
                   await promise;
-                  process4.nextTick(cb, null);
+                  process5.nextTick(cb, null);
                 } catch (err) {
-                  process4.nextTick(cb, err);
+                  process5.nextTick(cb, err);
                 }
               });
             },
@@ -28671,7 +28671,7 @@ var require_duplexify = __commonJS({
             const _promise = promise;
             promise = null;
             const { chunk, done, cb } = await _promise;
-            process4.nextTick(cb);
+            process5.nextTick(cb);
             if (done) return;
             if (signal.aborted)
               throw new AbortError(void 0, {
@@ -29062,7 +29062,7 @@ var require_passthrough2 = __commonJS({
 // node_modules/readable-stream/lib/internal/streams/pipeline.js
 var require_pipeline = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/pipeline.js"(exports2, module2) {
-    var process4 = require_process2();
+    var process5 = require_process2();
     var { ArrayIsArray, Promise: Promise2, SymbolAsyncIterator, SymbolDispose } = require_primordials();
     var eos = require_end_of_stream();
     var { once } = require_util10();
@@ -29264,7 +29264,7 @@ var require_pipeline = __commonJS({
           if (!error2) {
             lastStreamCleanup.forEach((fn) => fn());
           }
-          process4.nextTick(callback, error2, value);
+          process5.nextTick(callback, error2, value);
         }
       }
       let ret;
@@ -29343,11 +29343,11 @@ var require_pipeline = __commonJS({
                   if (end) {
                     pt.end();
                   }
-                  process4.nextTick(finish);
+                  process5.nextTick(finish);
                 },
                 (err) => {
                   pt.destroy(err);
-                  process4.nextTick(finish, err);
+                  process5.nextTick(finish, err);
                 }
               );
             } else if (isIterable(ret, true)) {
@@ -29428,7 +29428,7 @@ var require_pipeline = __commonJS({
         }
       }
       if (signal !== null && signal !== void 0 && signal.aborted || outerSignal !== null && outerSignal !== void 0 && outerSignal.aborted) {
-        process4.nextTick(abort);
+        process5.nextTick(abort);
       }
       return ret;
     }
@@ -29449,7 +29449,7 @@ var require_pipeline = __commonJS({
         };
         var endFn = endFn2;
         if (isReadableFinished(src)) {
-          process4.nextTick(endFn2);
+          process5.nextTick(endFn2);
         } else {
           src.once("end", endFn2);
         }
@@ -29551,13 +29551,13 @@ var require_compose = __commonJS({
         }
       }
       const head = streams[0];
-      const tail = pipeline(streams, onfinished);
+      const tail2 = pipeline(streams, onfinished);
       const writable = !!(isWritable(head) || isWritableStream(head) || isTransformStream(head));
-      const readable = !!(isReadable(tail) || isReadableStream(tail) || isTransformStream(tail));
+      const readable = !!(isReadable(tail2) || isReadableStream(tail2) || isTransformStream(tail2));
       d = new Duplex({
         // TODO (ronag): highWaterMark?
         writableObjectMode: !!(head !== null && head !== void 0 && head.writableObjectMode),
-        readableObjectMode: !!(tail !== null && tail !== void 0 && tail.readableObjectMode),
+        readableObjectMode: !!(tail2 !== null && tail2 !== void 0 && tail2.readableObjectMode),
         writable,
         readable
       });
@@ -29605,7 +29605,7 @@ var require_compose = __commonJS({
             }
           };
         }
-        const toRead = isTransformStream(tail) ? tail.readable : tail;
+        const toRead = isTransformStream(tail2) ? tail2.readable : tail2;
         eos(toRead, () => {
           if (onfinish) {
             const cb = onfinish;
@@ -29615,20 +29615,20 @@ var require_compose = __commonJS({
         });
       }
       if (readable) {
-        if (isNodeStream(tail)) {
-          tail.on("readable", function() {
+        if (isNodeStream(tail2)) {
+          tail2.on("readable", function() {
             if (onreadable) {
               const cb = onreadable;
               onreadable = null;
               cb();
             }
           });
-          tail.on("end", function() {
+          tail2.on("end", function() {
             d.push(null);
           });
           d._read = function() {
             while (true) {
-              const buf = tail.read();
+              const buf = tail2.read();
               if (buf === null) {
                 onreadable = d._read;
                 return;
@@ -29638,8 +29638,8 @@ var require_compose = __commonJS({
               }
             }
           };
-        } else if (isWebStream(tail)) {
-          const readable2 = isTransformStream(tail) ? tail.readable : tail;
+        } else if (isWebStream(tail2)) {
+          const readable2 = isTransformStream(tail2) ? tail2.readable : tail2;
           const reader = readable2.getReader();
           d._read = async function() {
             while (true) {
@@ -29670,8 +29670,8 @@ var require_compose = __commonJS({
           callback(err);
         } else {
           onclose = callback;
-          if (isNodeStream(tail)) {
-            destroyer(tail, err);
+          if (isNodeStream(tail2)) {
+            destroyer(tail2, err);
           }
         }
       };
@@ -32883,7 +32883,7 @@ __export(index_exports, {
   default: () => index_default
 });
 module.exports = __toCommonJS(index_exports);
-var import_node_process2 = __toESM(require("node:process"), 1);
+var import_node_process3 = __toESM(require("node:process"), 1);
 
 // node_modules/@actions/core/lib/command.js
 var os = __toESM(require("os"), 1);
@@ -37721,9 +37721,9 @@ function parseCommaParts(str, budget) {
       return void 0;
     }
     if (!m) {
-      const tail = str.split(",");
-      tail[0] = carry + tail[0];
-      pushAll(parts, tail);
+      const tail2 = str.split(",");
+      tail2[0] = carry + tail2[0];
+      pushAll(parts, tail2);
       return parts;
     }
     const { pre, body, post } = m;
@@ -37866,8 +37866,8 @@ function expand_(str, max, maxLength, maxDepth, depth, maxRewrites, budget, isTo
   for (; ; ) {
     const m = balancedWithBudget(str, masked, budget);
     if (!m) {
-      const tail = pending + str;
-      return combine(acc, tail, [""], max, maxLength, dropEmpties, budget);
+      const tail2 = pending + str;
+      return combine(acc, tail2, [""], max, maxLength, dropEmpties, budget);
     }
     if (m.unmatched) {
       masked = maskUnmatchedOpens(masked, budget);
@@ -39302,7 +39302,7 @@ var Minimatch = class {
   #matchGlobstar(file, pattern, partial, fileIndex, patternIndex) {
     const firstgs = pattern.indexOf(GLOBSTAR, patternIndex);
     const lastgs = pattern.lastIndexOf(GLOBSTAR);
-    const [head, body, tail] = partial ? [
+    const [head, body, tail2] = partial ? [
       pattern.slice(patternIndex, firstgs),
       pattern.slice(firstgs + 1),
       []
@@ -39320,21 +39320,21 @@ var Minimatch = class {
       patternIndex += head.length;
     }
     let fileTailMatch = 0;
-    if (tail.length) {
-      if (tail.length + fileIndex > file.length)
+    if (tail2.length) {
+      if (tail2.length + fileIndex > file.length)
         return false;
-      let tailStart = file.length - tail.length;
-      if (this.#matchOne(file, tail, partial, tailStart, 0)) {
-        fileTailMatch = tail.length;
+      let tailStart = file.length - tail2.length;
+      if (this.#matchOne(file, tail2, partial, tailStart, 0)) {
+        fileTailMatch = tail2.length;
       } else {
-        if (file[file.length - 1] !== "" || fileIndex + tail.length === file.length) {
+        if (file[file.length - 1] !== "" || fileIndex + tail2.length === file.length) {
           return false;
         }
         tailStart--;
-        if (!this.#matchOne(file, tail, partial, tailStart, 0)) {
+        if (!this.#matchOne(file, tail2, partial, tailStart, 0)) {
           return false;
         }
-        fileTailMatch = tail.length + 1;
+        fileTailMatch = tail2.length + 1;
       }
     }
     if (!body.length) {
@@ -41404,22 +41404,22 @@ var ZipArchiveOutputStream = class extends ArchiveOutputStream {
   }
   _smartStream(ae, callback) {
     var deflate = ae.getMethod() === METHOD_DEFLATED;
-    var process4 = deflate ? new DeflateCRC32Stream(this.options.zlib) : new CRC32Stream();
+    var process5 = deflate ? new DeflateCRC32Stream(this.options.zlib) : new CRC32Stream();
     var error2 = null;
     function handleStuff() {
-      var digest = process4.digest().readUInt32BE(0);
+      var digest = process5.digest().readUInt32BE(0);
       ae.setCrc(digest);
-      ae.setSize(process4.size());
-      ae.setCompressedSize(process4.size(true));
+      ae.setSize(process5.size());
+      ae.setCompressedSize(process5.size(true));
       this._afterAppend(ae);
       callback(error2, ae);
     }
-    process4.once("end", handleStuff.bind(this));
-    process4.once("error", function(err) {
+    process5.once("end", handleStuff.bind(this));
+    process5.once("error", function(err) {
       error2 = err;
     });
-    process4.pipe(this, { end: false });
-    return process4;
+    process5.pipe(this, { end: false });
+    return process5;
   }
   _writeCentralDirectoryEnd() {
     var records = this._entries.length;
@@ -42336,44 +42336,98 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
 }
 
 // src/assetsUploader.js
-var import_node_process = __toESM(require("node:process"), 1);
 var import_node_child_process = require("node:child_process");
 var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_process2 = __toESM(require("node:process"), 1);
+
+// src/errors.js
+var import_node_process = __toESM(require("node:process"), 1);
+function redact(value, env = import_node_process.default.env, extra = []) {
+  let text = String(value ?? "");
+  for (const secret of [env.GH_TOKEN, env.GITHUB_TOKEN, ...extra]) {
+    if (secret && secret.length >= 4) text = text.split(secret).join("***");
+  }
+  return text.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "***").replace(/\bBearer\s+\S+/gi, "Bearer ***");
+}
+function tail(text, limit = 4096) {
+  const value = String(text ?? "").trim();
+  return value.length > limit ? `\u2026${value.slice(-limit)}` : value;
+}
+
+// src/assetsUploader.js
+var MAX_BUFFER = 10 * 1024 * 1024;
 var AssetUploader = class {
-  constructor(token, releaseTag, owner, repo) {
+  // timeoutMs is for each attempt. executable and baseEnv can be replaced in the tests.
+  constructor(token, releaseTag, owner, repo, { timeoutMs = 6e5, executable = "gh", baseEnv = import_node_process2.default.env } = {}) {
     this.token = token;
     this.releaseTag = releaseTag;
     this.owner = owner;
     this.repo = repo;
+    this.timeoutMs = timeoutMs;
+    this.executable = executable;
+    this.baseEnv = baseEnv;
   }
-  async toString() {
+  toString() {
     return `AssetUploader: { owner: ${this.owner}, repo: ${this.repo}, releaseTag: ${this.releaseTag} }`;
   }
+  // No shell: the tag, the repository and the path are separate arguments, nothing in them can be run.
+  // The token goes only to the environment of the child. Every text from gh is cleaned before it is logged or thrown.
   async upload(assetPath) {
-    import_node_process.default.env.GH_TOKEN = this.token;
     if (!this.owner || !this.repo || !this.releaseTag) {
       throw new Error(`\u2757\uFE0F Incorrect initialization of AssetUploader: { owner: ${this.owner}, repo: ${this.repo}, releaseTag: ${this.releaseTag} }`);
     }
     const fileName = import_node_path2.default.basename(assetPath);
     const absPath = import_node_path2.default.resolve(assetPath);
     const repoArg = `${this.owner}/${this.repo}`;
-    const cmd = [
-      "gh",
-      "release",
-      "upload",
-      this.releaseTag,
-      `"${absPath}"`,
-      "--repo",
-      repoArg,
-      "--clobber"
-    ].join(" ");
+    const args = ["release", "upload", this.releaseTag, absPath, "--repo", repoArg, "--clobber"];
+    const env = { ...this.baseEnv, GH_TOKEN: this.token };
+    const clean = (text) => redact(text, { GH_TOKEN: this.baseEnv.GH_TOKEN, GITHUB_TOKEN: this.baseEnv.GITHUB_TOKEN }, [this.token]);
     info(`Try Uploading asset: ${fileName} to release: ${this.releaseTag} in repo: ${repoArg}`);
-    (0, import_node_child_process.execSync)(cmd, { stdio: "inherit", env: import_node_process.default.env });
+    let result;
+    try {
+      result = (0, import_node_child_process.execFileSync)(this.executable, args, {
+        env,
+        timeout: this.timeoutMs,
+        killSignal: "SIGKILL",
+        maxBuffer: MAX_BUFFER,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } catch (error2) {
+      if (error2?.code === "ETIMEDOUT") {
+        throw new Error(`The upload of ${fileName} did not end in ${this.timeoutMs / 1e3} s and was stopped`);
+      }
+      if (error2?.code === "ENOBUFS") {
+        throw new Error(`The output of gh for ${fileName} is over ${MAX_BUFFER / 1024 / 1024} MB and the upload was stopped`);
+      }
+      const message = error2?.stderr || error2?.stdout || error2?.message || String(error2);
+      throw new Error(`gh release upload failed for ${fileName}: ${tail(clean(message))}`);
+    }
+    if (result && String(result).trim()) info(tail(clean(result)));
     info(`\u2714\uFE0F Asset uploaded successfully: ${fileName} 
 `);
   }
 };
 var assetsUploader_default = AssetUploader;
+
+// src/inputs.js
+var DEFAULT_GH_TIMEOUT = 600;
+var GH_TIMEOUT_RANGE = { min: 5, max: 3600 };
+function parseGhTimeout(value) {
+  const text = String(value ?? "").trim();
+  if (text === "") return DEFAULT_GH_TIMEOUT;
+  if (!/^[0-9]+$/.test(text)) return null;
+  const seconds = Number(text);
+  return seconds >= GH_TIMEOUT_RANGE.min && seconds <= GH_TIMEOUT_RANGE.max ? seconds : null;
+}
+var GH_TIMEOUT_ERROR = `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.`;
+function resolveToken(env) {
+  for (const name of ["GITHUB_TOKEN", "GH_TOKEN"]) {
+    const value = env[name]?.trim();
+    if (value) return value;
+  }
+  return null;
+}
 
 // node_modules/@qubership/action-logger/index.js
 var COLORS = {
@@ -43262,13 +43316,20 @@ async function getInput2() {
     delay: parseInt(getInput("retry-delay-ms"), 10) || 1e3,
     factor: parseFloat(getInput("factor")) || 1,
     dryRun: getInput("dry-run") === "true",
-    compressionLevel: parseInt(getInput("compression-level"), 10) || 9
+    compressionLevel: parseInt(getInput("compression-level"), 10) || 9,
+    ghTimeout: parseGhTimeout(getInput("gh-timeout"))
   };
 }
 async function run() {
   try {
-    const token = import_node_process2.default.env.GITHUB_TOKEN;
     const input = await getInput2();
+    if (input.ghTimeout === null) {
+      throw new Error(`\u2757\uFE0F ${GH_TIMEOUT_ERROR}`);
+    }
+    const token = resolveToken(import_node_process3.default.env);
+    if (!token) {
+      throw new Error("\u2757\uFE0F No token: set GITHUB_TOKEN (or GH_TOKEN) in the env of the step");
+    }
     const { owner, repo } = context2.repo;
     if (!owner || !repo) {
       throw new Error("\u2757\uFE0F Failed to get owner/repo from github.context.repository");
@@ -43306,7 +43367,7 @@ async function run() {
       setFailed(`\u2757\uFE0F No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
       return;
     }
-    const assetsUploader = new assetsUploader_default(token, input.releaseTag, owner, repo);
+    const assetsUploader = new assetsUploader_default(token, input.releaseTag, owner, repo, { timeoutMs: input.ghTimeout * 1e3 });
     if (!assetsUploader) {
       throw new Error("\u2757\uFE0F Failed to initialize AssetUploader");
     }

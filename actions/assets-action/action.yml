@@ -27,6 +27,10 @@ inputs:
     description: "Exponential backoff factor for retries"
     required: false
     default: "1"
+  gh-timeout:
+    description: "Seconds for one upload attempt (5 to 3600). An attempt that does not end in time is stopped and counts as failed, then the retries go on."
+    required: false
+    default: "600"
 runs:
   using: "node24"
   main: "dist/index.js"
