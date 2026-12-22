@@ -163,13 +163,25 @@ jobs:
           HELM_VERSION_DEFAULT: ${{ steps.replace.outputs.helm-version }}
         run: |
           fail=0
+          summary_rows=()
+          escape_cell() {
+              local value=$1
+              value=${value//$'\r'/}
+              value=${value//$'\n'/ }
+              value=${value//|/\\|}
+              printf '%s' "$value"
+          }
           check() {
-              if [[ "$2" == "$3" ]]; then
-                  echo "OK: $1 = $2"
+              local actual="$2" expected="$3" status
+              if [[ "$actual" == "$expected" ]]; then
+                  echo "OK: $1 = $actual"
+                  status="PASS"
               else
-                  echo "::error::$1: expected '$3', got '$2'"
+                  echo "::error::$1: expected '$expected', got '$actual'"
+                  status="FAIL"
                   fail=1
               fi
+              summary_rows+=("| $(escape_cell "$1") | $(escape_cell "$expected") | $(escape_cell "$actual") | ${status} |")
           }
           latest() {
               skopeo list-tags "docker://$1" | jq -r '.Tags[]' | grep -xE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1
@@ -220,6 +232,13 @@ jobs:
               expected_helm=$(sed 's/^v//' <<<"$EXPECTED_HELM_INPUT")
           fi
           check "installed helm version" "$(helm version --short | sed -E 's/^v//; s/\+.*$//')" "$expected_helm"
+          {
+              echo "## Test results (Helm ${EXPECTED_HELM_INPUT}, chart version ${EXPECTED_CHART_VERSION})"
+              echo ""
+              echo "| Case | Expected | Actual | Result |"
+              echo "| --- | --- | --- | --- |"
+              printf '%s\n' "${summary_rows[@]}"
+          } >> "${GITHUB_STEP_SUMMARY}"
           exit $fail
 
       - name: Getting published charts
