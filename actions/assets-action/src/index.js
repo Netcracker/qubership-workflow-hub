@@ -7,11 +7,10 @@ import path from "node:path";
 import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
 import { GH_TIMEOUT_ERROR, parseGhTimeout, resolveToken } from "./inputs.js";
+import { collectMatchedItems } from "./matcher.js";
 import { retryAsync } from "./retry.js";
 import Report from "./report.js";
-import * as glob from "@actions/glob";
 
-const { promises: fsPromises } = fs;
 
 
 async function getInput() {
@@ -51,36 +50,9 @@ async function run() {
       throw new Error("❗️ No file or folder paths provided for processing");
     }
 
-    const matchedFilesSet = new Set();
-    const foundDirs = new Set();
+    const { items: matchedFiles } = await collectMatchedItems(itemsPath);
 
-    for (const pattern of itemsPath) {
-
-      core.info(`🔍 Processing pattern: ${pattern}`);
-      const globber = await glob.create(pattern, { followSymbolicLinks: false });
-
-      for await (const filePath of globber.globGenerator()) {
-        try {
-          const stat = await fsPromises.stat(filePath);
-
-          if (stat.isDirectory()) {
-            matchedFilesSet.add(filePath);
-            foundDirs.add(filePath);
-            break; // If it's a directory, we can skip further checks for this pattern
-          }
-          if (stat.isFile()) {
-            matchedFilesSet.add(filePath);
-          } else {
-            core.warning(`Skipping non-file/non-directory: ${filePath}`);
-          }
-        } catch (e) {
-          core.warning(`Could not access file: ${filePath}. Error: ${e.message}`);
-        }
-      }
-    }
-
-    core.info(`🔹 Found ${matchedFilesSet.size} files/directories matching the patterns: ${Array.from(matchedFilesSet).join(", ")}`);
-    const matchedFiles = Array.from(matchedFilesSet);
+    core.info(`🔹 Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
       core.setFailed(`❗️ No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
       return;

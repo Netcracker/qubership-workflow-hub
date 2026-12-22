@@ -60,7 +60,9 @@ This action does not produce any step outputs. Upload results are written to the
 item-path: "dist/my-app, artifacts/**/*.jar"
 ```
 
-When a glob resolves to a directory, the directory is treated as a whole and archived.
+When a pattern matches a directory, the directory is taken whole and archived, and what lies inside it is not uploaded again; the entries of the same pattern that come after the directory are still processed. For example `dist/*` over `dist/a.txt`, `dist/sub/f.txt` and `dist/z.txt` uploads `a.txt`, the archive `sub.zip` and `z.txt`. `dist/**` takes the directory `dist` alone.
+
+Patterns are independent: `dist, dist/a.txt` uploads both the archive `dist.zip` and `a.txt`, because the second pattern names the file itself. A path that several patterns return is processed once. The log names every directory taken whole and how many entries inside it were left out.
 
 ### Archive naming
 
