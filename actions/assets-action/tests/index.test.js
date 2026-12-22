@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, jest, test } from "@jest/globals";
+import process from "node:process";
+import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const getInput = jest.fn();
 const setFailed = jest.fn();
@@ -8,6 +9,7 @@ const statSync = jest.fn();
 const createGlob = jest.fn();
 const archive = jest.fn();
 const upload = jest.fn();
+const Uploader = jest.fn();
 const writeSummary = jest.fn();
 
 jest.unstable_mockModule("@actions/core", () => ({
@@ -22,7 +24,7 @@ jest.unstable_mockModule("node:fs", () => ({
 jest.unstable_mockModule("@actions/glob", () => ({ create: createGlob }));
 jest.unstable_mockModule("../src/archiveUtils.js", () => ({ addToArchive: archive }));
 jest.unstable_mockModule("../src/assetsUploader.js", () => ({
-  default: jest.fn().mockImplementation(() => ({ upload })),
+  default: Uploader,
 }));
 jest.unstable_mockModule("../src/report.js", () => ({
   default: jest.fn().mockImplementation(() => ({ writeSummary })),
@@ -37,9 +39,17 @@ async function executeAction() {
 }
 
 describe("assets action execution", () => {
+  afterEach(() => {
+    delete process.env.GITHUB_TOKEN;
+    delete process.env.GH_TOKEN;
+  });
+
   beforeEach(() => {
     jest.resetModules();
     jest.resetAllMocks();
+    Uploader.mockImplementation(() => ({ upload }));
+    process.env.GITHUB_TOKEN = "test-token";
+    delete process.env.GH_TOKEN;
     getInput.mockImplementation(name => ({
       tag: "test-release", "item-path": "files", retries: "1",
     })[name] || "");
@@ -98,5 +108,46 @@ describe("assets action execution", () => {
     await executeAction();
     expect(upload).not.toHaveBeenCalled();
     expect(setFailed).toHaveBeenCalledWith(expect.stringContaining("could not be prepared or uploaded"));
+  });
+
+  describe("gh-timeout and the token", () => {
+    const withInputs = extra => getInput.mockImplementation(name => ({ tag: "test-release", "item-path": "files", retries: "1", ...extra })[name] || "");
+
+    test("the default timeout is 600 s and is passed to the uploader for each attempt", async () => {
+      await executeAction();
+      expect(Uploader).toHaveBeenCalledWith("test-token", "test-release", "owner", "repo", { timeoutMs: 600000 });
+    });
+
+    test("the given number of seconds is passed", async () => {
+      withInputs({ "gh-timeout": "30" });
+      await executeAction();
+      expect(Uploader).toHaveBeenCalledWith("test-token", "test-release", "owner", "repo", { timeoutMs: 30000 });
+    });
+
+    test.each(["4", "3601", "1.5", "-1", "10abc", "1e2", "abc"])("an invalid gh-timeout %p fails before the glob", async value => {
+      withInputs({ "gh-timeout": value });
+      await executeAction();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining('Input "gh-timeout" must be a whole number of seconds from 5 to 3600.'));
+      expect(createGlob).not.toHaveBeenCalled();
+      expect(upload).not.toHaveBeenCalled();
+    });
+
+    test("no token fails before any file is processed", async () => {
+      delete process.env.GITHUB_TOKEN;
+      await executeAction();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining("No token"));
+      expect(createGlob).not.toHaveBeenCalled();
+    });
+
+    test("GH_TOKEN is used when GITHUB_TOKEN is not set, and GITHUB_TOKEN wins when both are", async () => {
+      delete process.env.GITHUB_TOKEN;
+      process.env.GH_TOKEN = "gh-token";
+      await executeAction();
+      expect(Uploader.mock.calls.at(-1)[0]).toBe("gh-token");
+      jest.resetModules();
+      process.env.GITHUB_TOKEN = "github-token";
+      await executeAction();
+      expect(Uploader.mock.calls.at(-1)[0]).toBe("github-token");
+    });
   });
 });

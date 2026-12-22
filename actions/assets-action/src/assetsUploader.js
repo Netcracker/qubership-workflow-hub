@@ -1,22 +1,30 @@
-import process from "node:process";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
+import process from "node:process";
 import * as core from "@actions/core";
+import { redact, tail } from "./errors.js";
+
+const MAX_BUFFER = 10 * 1024 * 1024;
 
 class AssetUploader {
-    constructor(token, releaseTag, owner, repo) {
+    // timeoutMs is for each attempt. executable and baseEnv can be replaced in the tests.
+    constructor(token, releaseTag, owner, repo, { timeoutMs = 600000, executable = "gh", baseEnv = process.env } = {}) {
         this.token = token;
         this.releaseTag = releaseTag;
         this.owner = owner;
         this.repo = repo;
+        this.timeoutMs = timeoutMs;
+        this.executable = executable;
+        this.baseEnv = baseEnv;
     }
 
-    async toString() {
+    toString() {
         return `AssetUploader: { owner: ${this.owner}, repo: ${this.repo}, releaseTag: ${this.releaseTag} }`;
     }
 
+    // No shell: the tag, the repository and the path are separate arguments, nothing in them can be run.
+    // The token goes only to the environment of the child. Every text from gh is cleaned before it is logged or thrown.
     async upload(assetPath) {
-        process.env.GH_TOKEN = this.token;
         if (!this.owner || !this.repo || !this.releaseTag) {
             throw new Error(`❗️ Incorrect initialization of AssetUploader: { owner: ${this.owner}, repo: ${this.repo}, releaseTag: ${this.releaseTag} }`);
         }
@@ -24,17 +32,29 @@ class AssetUploader {
         const fileName = path.basename(assetPath);
         const absPath = path.resolve(assetPath);
         const repoArg = `${this.owner}/${this.repo}`;
-
-        const cmd = [
-            "gh", "release", "upload",
-            this.releaseTag,
-            `"${absPath}"`,
-            "--repo", repoArg,
-            "--clobber",
-        ].join(" ");
+        const args = ["release", "upload", this.releaseTag, absPath, "--repo", repoArg, "--clobber"];
+        const env = { ...this.baseEnv, GH_TOKEN: this.token };
+        const clean = text => redact(text, { GH_TOKEN: this.token, GITHUB_TOKEN: this.token });
 
         core.info(`Try Uploading asset: ${fileName} to release: ${this.releaseTag} in repo: ${repoArg}`);
-        execSync(cmd, { stdio: "inherit", env: process.env });
+        let result;
+        try {
+            result = execFileSync(this.executable, args, {
+                env,
+                timeout: this.timeoutMs,
+                killSignal: "SIGKILL",
+                maxBuffer: MAX_BUFFER,
+                encoding: "utf8",
+                stdio: ["ignore", "pipe", "pipe"],
+            });
+        } catch (error) {
+            if (error?.code === "ETIMEDOUT") {
+                throw new Error(`The upload of ${fileName} did not end in ${this.timeoutMs / 1000} s and was stopped`);
+            }
+            const output = tail(clean(error?.stderr || error?.stdout || ""));
+            throw new Error(clean(output ? `gh release upload failed for ${fileName}: ${output}` : `gh release upload failed for ${fileName}: ${error?.message ?? error}`));
+        }
+        if (result && String(result).trim()) core.info(clean(tail(result)));
         core.info(`✔️ Asset uploaded successfully: ${fileName} \n`);
     }
 }

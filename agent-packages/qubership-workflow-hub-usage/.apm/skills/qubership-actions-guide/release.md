@@ -199,6 +199,7 @@ are saved as artifacts and downloaded in the `github-release` job before `assets
 | `item-path` | Comma-separated file paths or glob patterns, e.g. `./*.tgz` |
 | `archive-type` | `zip` (default), `tar`, `tar.gz` — used when item is a directory |
 | `retries` | Upload retry attempts, default `3` |
+| `gh-timeout` | Seconds for one upload attempt, 5 to 3600, default `600`. Needs the release after v3.2.0 |
 
 Requires `permissions: contents: write`.
 

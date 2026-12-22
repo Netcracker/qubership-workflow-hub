@@ -1,0 +1,22 @@
+export const DEFAULT_GH_TIMEOUT = 600;
+export const GH_TIMEOUT_RANGE = { min: 5, max: 3600 };
+
+// gh-timeout in seconds: an empty value is the default, anything that is not a whole number in the range is an error.
+export function parseGhTimeout(value) {
+    const text = String(value ?? "").trim();
+    if (text === "") return DEFAULT_GH_TIMEOUT;
+    if (!/^[0-9]+$/.test(text)) return null;
+    const seconds = Number(text);
+    return seconds >= GH_TIMEOUT_RANGE.min && seconds <= GH_TIMEOUT_RANGE.max ? seconds : null;
+}
+
+export const GH_TIMEOUT_ERROR = `Input "gh-timeout" must be a whole number of seconds from ${GH_TIMEOUT_RANGE.min} to ${GH_TIMEOUT_RANGE.max}.`;
+
+// GITHUB_TOKEN first, as in the earlier versions, then GH_TOKEN; a value of only spaces is not a token.
+export function resolveToken(env) {
+    for (const name of ["GITHUB_TOKEN", "GH_TOKEN"]) {
+        const value = env[name]?.trim();
+        if (value) return value;
+    }
+    return null;
+}
