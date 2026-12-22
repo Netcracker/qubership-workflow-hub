@@ -136,18 +136,18 @@ describe("AssetUploader.upload", () => {
   });
 
   test("a token on the border of the stored part of an output leaves no piece", async () => {
-    const long = `${"x".repeat(4096 - 12)}${TOKEN}${"y".repeat(50)}`;
+    const long = `${"x".repeat(10)}${TOKEN}${"y".repeat(4070)}`;
     execFileSync.mockReturnValue(long);
     await make().upload("a.zip");
     const second = info.mock.calls.map(([text]) => text).join("\n");
-    expect(second).not.toMatch(/ghp_|ghs_|abcdefghijklmnop/);
+    expect(second).not.toMatch(/ghs_|abcdefghijklmnop|qrstuvwxyz0123456789/);
     expect(second).toContain("***");
   });
 
   test("a failure with a long stderr and a token on the border of the cut leaves no piece", async () => {
-    execFileSync.mockImplementation(() => { throw failure({ stderr: `${"x".repeat(4096 - 12)}${TOKEN}${"y".repeat(50)}` }); });
+    execFileSync.mockImplementation(() => { throw failure({ stderr: `${"x".repeat(10)}${TOKEN}${"y".repeat(4070)}` }); });
     const error = await make().upload("a.zip").catch(caught => caught);
-    expect(error.message).not.toMatch(/ghs_|abcdefghijklmnop/);
+    expect(error.message).not.toMatch(/ghs_|abcdefghijklmnop|qrstuvwxyz0123456789/);
   });
 
   test("both tokens of the environment are removed, and the one in use", async () => {
