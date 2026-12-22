@@ -110,6 +110,14 @@ Action ref (from Pin table):
 uses: netcracker/qubership-workflow-hub/actions/pr-assigner@<sha>  # vX.Y.Z
 ```
 
+Always add a queue per pull request to the workflow, so two overlapping runs do not draw two different assignees. Keep `cancel-in-progress: false`: a cancelled run could leave the pull request without an assignee.
+
+```yaml
+concurrency:
+  group: pr-assigner-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+```
+
 ### Fork safety note
 
 For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assignment may fail if the token lacks write permissions. The action does not automatically skip fork pull requests. To avoid a possible error, skip fork PRs with an explicit check step before the action. If assignment for fork PRs is needed, use `pull_request_target` with an explicit fork check step before the action.

@@ -79,6 +79,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
+Add a `concurrency` block to a workflow like these, see [Parallel Runs](#parallel-runs).
+
 ## Assignees Input
 
 With `assignees` set, no file is read: neither a configuration file nor CODEOWNERS. Logins are separated by commas, spaces or new lines. One line is one entry, so a double quote drops that whole line with a warning.
@@ -256,6 +258,22 @@ env:
 ```
 
 For pull requests from forks, `GITHUB_TOKEN` is read-only by default. The assignment may fail if the token lacks write permissions. The action does not automatically skip fork pull requests. Skip such pull requests in the workflow if you do not want the possible error.
+
+## Parallel Runs
+
+The workflow runs on several events (`opened`, `reopened`, `synchronize`, sometimes `ready_for_review`), so two runs for one pull request can overlap: for example `opened` and a push right after it, or a re-run. Each run reads the state of the pull request, and both can see no assignee before either has written. Both then draw at random and both assign, so the pull request ends up with two different assignees (and, with `request-review`, two sets of reviewers).
+
+Put the runs for one pull request in a queue in the workflow that calls the action:
+
+```yaml
+concurrency:
+  group: pr-assigner-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+```
+
+- With `cancel-in-progress: false` the second run waits for the first, then reads the state, sees the assignee and does nothing.
+- Do not set it to `true`: a cancelled run could leave the pull request without an assignee.
+- This protects the runs of one workflow in one repository. The action itself does not check the state again before it writes.
 
 ## Job Summary
 
