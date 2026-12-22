@@ -42342,9 +42342,9 @@ var import_node_process2 = __toESM(require("node:process"), 1);
 
 // src/errors.js
 var import_node_process = __toESM(require("node:process"), 1);
-function redact(value, env = import_node_process.default.env) {
+function redact(value, env = import_node_process.default.env, extra = []) {
   let text = String(value ?? "");
-  for (const secret of [env.GH_TOKEN, env.GITHUB_TOKEN]) {
+  for (const secret of [env.GH_TOKEN, env.GITHUB_TOKEN, ...extra]) {
     if (secret && secret.length >= 4) text = text.split(secret).join("***");
   }
   return text.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, "***").replace(/\bBearer\s+\S+/gi, "Bearer ***");
@@ -42381,7 +42381,7 @@ var AssetUploader = class {
     const repoArg = `${this.owner}/${this.repo}`;
     const args = ["release", "upload", this.releaseTag, absPath, "--repo", repoArg, "--clobber"];
     const env = { ...this.baseEnv, GH_TOKEN: this.token };
-    const clean = (text) => redact(text, { GH_TOKEN: this.token, GITHUB_TOKEN: this.token });
+    const clean = (text) => redact(text, { GH_TOKEN: this.baseEnv.GH_TOKEN, GITHUB_TOKEN: this.baseEnv.GITHUB_TOKEN }, [this.token]);
     info(`Try Uploading asset: ${fileName} to release: ${this.releaseTag} in repo: ${repoArg}`);
     let result;
     try {
@@ -42397,10 +42397,13 @@ var AssetUploader = class {
       if (error2?.code === "ETIMEDOUT") {
         throw new Error(`The upload of ${fileName} did not end in ${this.timeoutMs / 1e3} s and was stopped`);
       }
-      const output = tail(clean(error2?.stderr || error2?.stdout || ""));
-      throw new Error(clean(output ? `gh release upload failed for ${fileName}: ${output}` : `gh release upload failed for ${fileName}: ${error2?.message ?? error2}`));
+      if (error2?.code === "ENOBUFS") {
+        throw new Error(`The output of gh for ${fileName} is over ${MAX_BUFFER / 1024 / 1024} MB and the upload was stopped`);
+      }
+      const message = error2?.stderr || error2?.stdout || error2?.message || String(error2);
+      throw new Error(`gh release upload failed for ${fileName}: ${tail(clean(message))}`);
     }
-    if (result && String(result).trim()) info(clean(tail(result)));
+    if (result && String(result).trim()) info(tail(clean(result)));
     info(`\u2714\uFE0F Asset uploaded successfully: ${fileName} 
 `);
   }

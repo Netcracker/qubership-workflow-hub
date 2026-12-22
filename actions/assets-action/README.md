@@ -56,7 +56,7 @@ This action does not produce any step outputs. Upload results are written to the
 
 `item-path` is split on commas and each part is passed to `@actions/glob`. You can mix exact paths with glob patterns:
 
-```
+```yaml
 item-path: "dist/my-app, artifacts/**/*.jar"
 ```
 
@@ -72,7 +72,7 @@ The token is read from the environment of the step: `GITHUB_TOKEN` first, then `
 
 ### Timeout
 
-`gh-timeout` is for each attempt, not for all of them; the default of 600 s leaves room for a large file (500 MB at 5 MB/s takes about 100 s). A hung `gh` is killed, the attempt fails with the message "did not end in N s", and the retries go on. The output of `gh` is captured, cleaned of tokens and written to the log; an error message and the summary hold only its last 4 KB.
+`gh-timeout` is for each attempt, not for all of them; the default of 600 s leaves room for a large file (500 MB at 5 MB/s takes about 100 s). A hung `gh` is killed, the attempt fails with the message "did not end in N s", and the retries go on. The output of `gh` is captured, cleaned of tokens and written to the log; an error message and the summary hold only its last 4096 characters.
 
 ### Retry backoff
 

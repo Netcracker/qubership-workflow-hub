@@ -1,3 +1,4 @@
+import process from "node:process";
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 
 const execFileSync = jest.fn();
@@ -14,6 +15,7 @@ const { default: AssetUploader } = await import("../src/assetsUploader.js");
 const { retryAsync } = await import("../src/retry.js");
 
 const TOKEN = "ghs_abcdefghijklmnopqrstuvwxyz0123456789";
+const OTHER = "ghp_zyxwvutsrqponmlkjihgfedcba9876543210";
 const make = (overrides = {}) => new AssetUploader(TOKEN, "v1.0.0", "owner", "repo", { baseEnv: { PATH: "/bin" }, ...overrides });
 const failure = (props = {}) => Object.assign(new Error("Command failed: gh release upload"), props);
 
@@ -131,5 +133,47 @@ describe("AssetUploader.upload", () => {
     expect(warn).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(warn.mock.calls)).not.toContain(TOKEN);
     expect(JSON.stringify(warn.mock.calls)).toContain("HTTP 502 for ***");
+  });
+
+  test("a token on the border of the stored part of an output leaves no piece", async () => {
+    const long = `${"x".repeat(4096 - 12)}${TOKEN}${"y".repeat(50)}`;
+    execFileSync.mockReturnValue(long);
+    await make().upload("a.zip");
+    const second = info.mock.calls.map(([text]) => text).join("\n");
+    expect(second).not.toMatch(/ghp_|ghs_|abcdefghijklmnop/);
+    expect(second).toContain("***");
+  });
+
+  test("a failure with a long stderr and a token on the border of the cut leaves no piece", async () => {
+    execFileSync.mockImplementation(() => { throw failure({ stderr: `${"x".repeat(4096 - 12)}${TOKEN}${"y".repeat(50)}` }); });
+    const error = await make().upload("a.zip").catch(caught => caught);
+    expect(error.message).not.toMatch(/ghs_|abcdefghijklmnop/);
+  });
+
+  test("both tokens of the environment are removed, and the one in use", async () => {
+    const uploader = new AssetUploader(TOKEN, "v1", "owner", "repo", { baseEnv: { GITHUB_TOKEN: "env-github-token-1", GH_TOKEN: OTHER } });
+    execFileSync.mockImplementation(() => { throw failure({ stderr: `a env-github-token-1 b ${OTHER} c ${TOKEN}` }); });
+    const error = await uploader.upload("a.zip").catch(caught => caught);
+    expect(error.message).toContain("a *** b *** c ***");
+  });
+
+  test("an output over the limit has its own message", async () => {
+    execFileSync.mockImplementation(() => { throw failure({ code: "ENOBUFS", stderr: "partial output" }); });
+    const error = await make().upload("a.zip").catch(caught => caught);
+    expect(error.message).toBe("The output of gh for a.zip is over 10 MB and the upload was stopped");
+  });
+
+  test("a failure with only a long message is cut like the rest", async () => {
+    execFileSync.mockImplementation(() => { throw failure({ message: `${"m".repeat(50000)}END ${TOKEN}` }); });
+    const error = await make().upload("a.zip").catch(caught => caught);
+    expect(error.message.length).toBeLessThan(5000);
+    expect(error.message).not.toContain(TOKEN);
+    expect(error.message.endsWith("END ***")).toBe(true);
+  });
+
+  test("a failure with nothing in it still has a message", async () => {
+    execFileSync.mockImplementation(() => { throw "plain"; });
+    const error = await make().upload("a.zip").catch(caught => caught);
+    expect(error.message).toBe("gh release upload failed for a.zip: plain");
   });
 });

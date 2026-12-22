@@ -34,7 +34,8 @@ class AssetUploader {
         const repoArg = `${this.owner}/${this.repo}`;
         const args = ["release", "upload", this.releaseTag, absPath, "--repo", repoArg, "--clobber"];
         const env = { ...this.baseEnv, GH_TOKEN: this.token };
-        const clean = text => redact(text, { GH_TOKEN: this.token, GITHUB_TOKEN: this.token });
+        // Both tokens of the environment and the one in use: whichever of them shows up in the output is removed.
+        const clean = text => redact(text, { GH_TOKEN: this.baseEnv.GH_TOKEN, GITHUB_TOKEN: this.baseEnv.GITHUB_TOKEN }, [this.token]);
 
         core.info(`Try Uploading asset: ${fileName} to release: ${this.releaseTag} in repo: ${repoArg}`);
         let result;
@@ -51,10 +52,13 @@ class AssetUploader {
             if (error?.code === "ETIMEDOUT") {
                 throw new Error(`The upload of ${fileName} did not end in ${this.timeoutMs / 1000} s and was stopped`);
             }
-            const output = tail(clean(error?.stderr || error?.stdout || ""));
-            throw new Error(clean(output ? `gh release upload failed for ${fileName}: ${output}` : `gh release upload failed for ${fileName}: ${error?.message ?? error}`));
+            if (error?.code === "ENOBUFS") {
+                throw new Error(`The output of gh for ${fileName} is over ${MAX_BUFFER / 1024 / 1024} MB and the upload was stopped`);
+            }
+            const message = error?.stderr || error?.stdout || error?.message || String(error);
+            throw new Error(`gh release upload failed for ${fileName}: ${tail(clean(message))}`);
         }
-        if (result && String(result).trim()) core.info(clean(tail(result)));
+        if (result && String(result).trim()) core.info(tail(clean(result)));
         core.info(`✔️ Asset uploaded successfully: ${fileName} \n`);
     }
 }
