@@ -21,6 +21,8 @@ jest.unstable_mockModule("@actions/github", () => ({
 jest.unstable_mockModule("node:fs", () => ({
   default: { promises: { stat }, existsSync, statSync },
 }));
+// assetName.js takes the archive types from archiver, which needs the real node:fs.
+jest.unstable_mockModule("archiver", () => ({ JsonArchive: class {}, TarArchive: class {}, ZipArchive: class {} }));
 jest.unstable_mockModule("@actions/glob", () => ({ create: createGlob }));
 jest.unstable_mockModule("../src/archiveUtils.js", () => ({ addToArchive: archive }));
 jest.unstable_mockModule("../src/assetsUploader.js", () => ({

@@ -30,12 +30,12 @@ async function getInput() {
 }
 
 // What a real run would upload: nothing is archived and gh is not called.
-async function reportDryRun(items, input, owner, repo) {
+async function reportDryRun(items, directories, input, owner, repo) {
   const entries = items.map(itemPath => {
     if (!fs.existsSync(itemPath)) {
       return { fileName: null, itemPath, success: "NotFound", error: `File or folder not found: ${itemPath}` };
     }
-    const archived = fs.statSync(itemPath).isDirectory();
+    const archived = directories.has(itemPath);
     try {
       const fileName = assetName(itemPath, archived, input.archiveType);
       core.info(`🔎 Dry run: would ${archived ? "archive and upload" : "upload"} ${itemPath} as ${fileName}`);
@@ -82,7 +82,7 @@ async function run() {
       throw new Error("❗️ No file or folder paths provided for processing");
     }
 
-    const { items: matchedFiles } = await collectMatchedItems(itemsPath);
+    const { items: matchedFiles, directories } = await collectMatchedItems(itemsPath);
 
     core.info(`🔹 Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
@@ -91,7 +91,7 @@ async function run() {
     }
 
     if (input.dryRun) {
-      await reportDryRun(matchedFiles, input, owner, repo);
+      await reportDryRun(matchedFiles, directories, input, owner, repo);
       return;
     }
 

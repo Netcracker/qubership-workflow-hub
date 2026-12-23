@@ -37522,6 +37522,9 @@ var import_node_path5 = __toESM(require("node:path"), 1);
 var import_node_fs = __toESM(require("node:fs"), 1);
 var import_node_path2 = __toESM(require("node:path"), 1);
 
+// src/assetName.js
+var import_node_path = __toESM(require("node:path"), 1);
+
 // node_modules/archiver/lib/core.js
 var import_fs3 = require("fs");
 
@@ -42302,11 +42305,10 @@ var JsonArchive = class extends Archiver {
 };
 
 // src/assetName.js
-var import_node_path = __toESM(require("node:path"), 1);
-var ARCHIVE_TYPES = ["zip", "tar", "tar.gz", "json"];
+var ARCHIVERS = /* @__PURE__ */ new Map([["zip", ZipArchive], ["tar", TarArchive], ["tar.gz", TarArchive], ["json", JsonArchive]]);
 function assetName(itemPath, isDirectory2, archiveType) {
   if (!isDirectory2) return import_node_path.default.basename(itemPath);
-  if (!ARCHIVE_TYPES.includes(archiveType)) {
+  if (!ARCHIVERS.has(archiveType)) {
     throw new Error(`Unsupported archive type: ${archiveType}`);
   }
   return `${import_node_path.default.basename(itemPath)}.${archiveType}`;
@@ -42320,7 +42322,7 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
   }
   const archiveName = assetName(itemPath, true, archiveType);
   const archivePath = import_node_path2.default.join(import_node_path2.default.dirname(itemPath), archiveName);
-  const Archive = { zip: ZipArchive, tar: TarArchive, json: JsonArchive, "tar.gz": TarArchive }[archiveType];
+  const Archive = ARCHIVERS.get(archiveType);
   const output = import_node_fs.default.createWriteStream(archivePath);
   const archive = new Archive({
     zlib: { level: compressionLevel },
@@ -43411,12 +43413,12 @@ async function getInput2() {
     ghTimeout: parseGhTimeout(getInput("gh-timeout"))
   };
 }
-async function reportDryRun(items, input, owner, repo) {
+async function reportDryRun(items, directories, input, owner, repo) {
   const entries = items.map((itemPath) => {
     if (!import_node_fs3.default.existsSync(itemPath)) {
       return { fileName: null, itemPath, success: "NotFound", error: `File or folder not found: ${itemPath}` };
     }
-    const archived = import_node_fs3.default.statSync(itemPath).isDirectory();
+    const archived = directories.has(itemPath);
     try {
       const fileName = assetName(itemPath, archived, input.archiveType);
       info(`\u{1F50E} Dry run: would ${archived ? "archive and upload" : "upload"} ${itemPath} as ${fileName}`);
@@ -43454,14 +43456,14 @@ async function run() {
     if (itemsPath.length === 0) {
       throw new Error("\u2757\uFE0F No file or folder paths provided for processing");
     }
-    const { items: matchedFiles } = await collectMatchedItems(itemsPath);
+    const { items: matchedFiles, directories } = await collectMatchedItems(itemsPath);
     info(`\u{1F539} Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
       setFailed(`\u2757\uFE0F No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
       return;
     }
     if (input.dryRun) {
-      await reportDryRun(matchedFiles, input, owner, repo);
+      await reportDryRun(matchedFiles, directories, input, owner, repo);
       return;
     }
     const assetsUploader = new assetsUploader_default(token, input.releaseTag, owner, repo, { timeoutMs: input.ghTimeout * 1e3 });
