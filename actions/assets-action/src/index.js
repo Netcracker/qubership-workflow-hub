@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
-import { GH_TIMEOUT_ERROR, parseGhTimeout, parseNumber, resolveToken } from "./inputs.js";
+import { GH_TIMEOUT_ERROR, parseDryRun, parseGhTimeout, parseNumber, resolveToken, DRY_RUN_ERROR } from "./inputs.js";
+import { assetName } from "./assetName.js";
 import { collectMatchedItems } from "./matcher.js";
 import { retryAsync } from "./retry.js";
 import Report from "./report.js";
@@ -22,20 +23,50 @@ async function getInput() {
     retries: number("retries"),
     delay: number("retry-delay-ms"),
     factor: number("factor"),
-    dryRun: core.getInput("dry-run") === "true",
+    dryRun: parseDryRun(core.getInput("dry-run")),
     compressionLevel: number("compression-level"),
     ghTimeout: parseGhTimeout(core.getInput("gh-timeout"))
   };
 }
 
+// What a real run would upload: nothing is archived and gh is not called.
+async function reportDryRun(items, directories, input, owner, repo) {
+  const entries = items.map(itemPath => {
+    if (!fs.existsSync(itemPath)) {
+      return { fileName: null, itemPath, success: "NotFound", error: `File or folder not found: ${itemPath}` };
+    }
+    const archived = directories.has(itemPath);
+    try {
+      const fileName = assetName(itemPath, archived, input.archiveType);
+      core.info(`🔎 Dry run: would ${archived ? "archive and upload" : "upload"} ${itemPath} as ${fileName}`);
+      return { fileName, itemPath, success: "DryRun", archived, error: "" };
+    } catch (error) {
+      core.error(`Error packaging ${itemPath}: ${error.message}`);
+      return { fileName: null, itemPath, success: "Failed", error: `Error packaging ${itemPath}: ${error.message}` };
+    }
+  });
+
+  await new Report().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: true });
+
+  if (entries.some(entry => entry.success !== "DryRun")) {
+    core.setFailed("One or more release assets could not be prepared.");
+    return;
+  }
+  core.info("✅ Dry run completed: nothing was uploaded.");
+}
+
 async function run() {
   try {
     const input = await getInput();
+    if (input.dryRun === null) {
+      throw new Error(`❗️ ${DRY_RUN_ERROR}`);
+    }
     if (input.ghTimeout === null) {
       throw new Error(`❗️ ${GH_TIMEOUT_ERROR}`);
     }
-    const token = resolveToken(process.env);
-    if (!token) {
+    // A dry run does not call gh and needs no token.
+    const token = input.dryRun ? undefined : resolveToken(process.env);
+    if (!input.dryRun && !token) {
       throw new Error("❗️ No token: set GITHUB_TOKEN (or GH_TOKEN) in the env of the step");
     }
     const { owner, repo } = github.context.repo;
@@ -51,11 +82,16 @@ async function run() {
       throw new Error("❗️ No file or folder paths provided for processing");
     }
 
-    const { items: matchedFiles } = await collectMatchedItems(itemsPath);
+    const { items: matchedFiles, directories } = await collectMatchedItems(itemsPath);
 
     core.info(`🔹 Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
       core.setFailed(`❗️ No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
+      return;
+    }
+
+    if (input.dryRun) {
+      await reportDryRun(matchedFiles, directories, input, owner, repo);
       return;
     }
 

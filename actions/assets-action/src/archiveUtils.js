@@ -2,7 +2,7 @@ import process from "node:process";
 import * as core from "@actions/core";
 import fs from "node:fs";
 import path from "node:path";
-import { JsonArchive, TarArchive, ZipArchive } from "archiver";
+import { ARCHIVERS, assetName } from "./assetName.js";
 
 
 async function addToArchive(itemPath, archiveType, compressionLevel) {
@@ -12,13 +12,10 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
         return itemPath;
     }
 
-    const archiveName = `${path.basename(itemPath)}.${archiveType}`;
+    const archiveName = assetName(itemPath, true, archiveType);
     const archivePath = path.join(path.dirname(itemPath), archiveName);
 
-    const Archive = { zip: ZipArchive, tar: TarArchive, json: JsonArchive, "tar.gz": TarArchive }[archiveType];
-    if (!Archive) {
-        throw new Error(`Unsupported archive type: ${archiveType}`);
-    }
+    const Archive = ARCHIVERS.get(archiveType); // assetName has refused any other type
     const output = fs.createWriteStream(archivePath);
     const archive = new Archive({
         zlib: { level: compressionLevel }, // zip

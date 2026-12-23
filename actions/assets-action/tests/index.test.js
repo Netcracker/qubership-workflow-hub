@@ -21,6 +21,8 @@ jest.unstable_mockModule("@actions/github", () => ({
 jest.unstable_mockModule("node:fs", () => ({
   default: { promises: { stat }, existsSync, statSync },
 }));
+// assetName.js takes the archive types from archiver, which needs the real node:fs.
+jest.unstable_mockModule("archiver", () => ({ JsonArchive: class {}, TarArchive: class {}, ZipArchive: class {} }));
 jest.unstable_mockModule("@actions/glob", () => ({ create: createGlob }));
 jest.unstable_mockModule("../src/archiveUtils.js", () => ({ addToArchive: archive }));
 jest.unstable_mockModule("../src/assetsUploader.js", () => ({
@@ -55,7 +57,7 @@ describe("assets action execution", () => {
     process.env.GITHUB_TOKEN = "test-token";
     delete process.env.GH_TOKEN;
     getInput.mockImplementation(name => ({
-      tag: "test-release", "item-path": "files", retries: "1",
+      tag: "test-release", "item-path": "files", retries: "1", "dry-run": "false",
     })[name] || "");
     existsSync.mockReturnValue(true);
     stat.mockResolvedValue({ isDirectory: () => false, isFile: () => true });
@@ -70,7 +72,7 @@ describe("assets action execution", () => {
 
   test("0 in the numeric inputs is passed on, not replaced by the default", async () => {
     getInput.mockImplementation(name => ({
-      tag: "test-release", "item-path": "files", retries: "0", "retry-delay-ms": "0", factor: "0", "compression-level": "0",
+      tag: "test-release", "item-path": "files", retries: "0", "retry-delay-ms": "0", factor: "0", "compression-level": "0", "dry-run": "false",
     })[name] || "");
     stat.mockResolvedValue({ isDirectory: () => true, isFile: () => false });
     statSync.mockReturnValue({ isDirectory: () => true });
@@ -126,7 +128,7 @@ describe("assets action execution", () => {
   });
 
   describe("gh-timeout and the token", () => {
-    const withInputs = extra => getInput.mockImplementation(name => ({ tag: "test-release", "item-path": "files", retries: "1", ...extra })[name] || "");
+    const withInputs = extra => getInput.mockImplementation(name => ({ tag: "test-release", "item-path": "files", retries: "1", "dry-run": "false", ...extra })[name] || "");
 
     test("the default timeout is 600 s and is passed to the uploader for each attempt", async () => {
       await executeAction();
@@ -163,6 +165,96 @@ describe("assets action execution", () => {
       process.env.GITHUB_TOKEN = "github-token";
       await executeAction();
       expect(Uploader.mock.calls.at(-1)[0]).toBe("github-token");
+    });
+  });
+
+  describe("dry run", () => {
+    const withInputs = extra => getInput.mockImplementation(name => ({
+      tag: "test-release", "item-path": "files", "dry-run": "true", ...extra,
+    })[name] ?? "");
+    const matching = byPattern => createGlob.mockImplementation(async pattern => ({
+      async *globGenerator() { yield* byPattern[pattern] ?? []; },
+    }));
+    const directories = (...paths) => {
+      stat.mockImplementation(async item => ({ isDirectory: () => paths.includes(item), isFile: () => !paths.includes(item) }));
+      statSync.mockImplementation(item => ({ isDirectory: () => paths.includes(item) }));
+    };
+    const entries = () => writeSummary.mock.calls[0][0].map(({ itemPath, fileName, success }) => [itemPath, fileName, success]);
+    const nothingDone = () => {
+      expect(upload).not.toHaveBeenCalled();
+      expect(Uploader).not.toHaveBeenCalled();
+      expect(archive).not.toHaveBeenCalled();
+    };
+
+    test.each([["with a token", "test-token"], ["without a token", undefined]])("%s succeeds and changes nothing", async (_, token) => {
+      if (!token) delete process.env.GITHUB_TOKEN;
+      withInputs({});
+      await executeAction();
+      nothingDone();
+      expect(setFailed).not.toHaveBeenCalled();
+      expect(entries()).toEqual([["file.txt", "file.txt", "DryRun"]]);
+      expect(writeSummary.mock.calls[0][4]).toEqual({ dryRun: true });
+    });
+
+    test.each([["zip"], ["tar.gz"]])("names a directory <name>.%s", async type => {
+      withInputs({ "archive-type": type });
+      directories("file.txt");
+      await executeAction();
+      nothingDone();
+      expect(entries()).toEqual([["file.txt", `file.txt.${type}`, "DryRun"]]);
+    });
+
+    test("lists several patterns without repeats, and a pattern with no match does not fail it", async () => {
+      withInputs({ "item-path": "a,b,missing" });
+      matching({ a: ["dist/app.jar"], b: ["dist/app.jar", "dist/lib.jar"] });
+      await executeAction();
+      expect(setFailed).not.toHaveBeenCalled();
+      expect(entries()).toEqual([["dist/app.jar", "app.jar", "DryRun"], ["dist/lib.jar", "lib.jar", "DryRun"]]);
+    });
+
+    test("fails when no pattern matches", async () => {
+      withInputs({ "item-path": "missing,other" });
+      matching({});
+      await executeAction();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining("No files or directories matched"));
+    });
+
+    test("fails for a directory with an unsupported archive type, and not for a file", async () => {
+      withInputs({ "archive-type": "rar", "item-path": "a" });
+      matching({ a: ["dist", "app.jar"] });
+      directories("dist");
+      await executeAction();
+      nothingDone();
+      expect(entries()).toEqual([["dist", null, "Failed"], ["app.jar", "app.jar", "DryRun"]]);
+      expect(setFailed).toHaveBeenCalledWith("One or more release assets could not be prepared.");
+    });
+
+    test.each([["True"], ["TRUE"]])("%s is a dry run too", async value => {
+      withInputs({ "dry-run": value });
+      await executeAction();
+      nothingDone();
+      expect(setFailed).not.toHaveBeenCalled();
+    });
+
+    test.each([["yes"], ["1"], ["ture"], [""]])("dry-run %p fails before the files are matched", async value => {
+      withInputs({ "dry-run": value });
+      await executeAction();
+      nothingDone();
+      expect(createGlob).not.toHaveBeenCalled();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining('Input "dry-run" must be'));
+    });
+
+    test("an invalid gh-timeout fails a dry run", async () => {
+      withInputs({ "gh-timeout": "1" });
+      await executeAction();
+      expect(createGlob).not.toHaveBeenCalled();
+      expect(setFailed).toHaveBeenCalledWith(expect.stringContaining("gh-timeout"));
+    });
+
+    test("dry-run False uploads", async () => {
+      withInputs({ "dry-run": "False", retries: "1" });
+      await executeAction();
+      expect(upload).toHaveBeenCalledWith("file.txt");
     });
   });
 });
