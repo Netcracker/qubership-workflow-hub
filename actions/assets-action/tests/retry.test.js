@@ -5,6 +5,7 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
 }));
 
 const { retryAsync } = await import("../src/retry.js");
+const { default: log } = await import("@qubership/action-logger");
 
 describe("retryAsync", () => {
   beforeEach(() => {
@@ -43,24 +44,27 @@ describe("retryAsync", () => {
     expect(fn).toHaveBeenCalledTimes(5);
   });
 
-  test("applies factor to delay on each retry", async () => {
+  test.each([[1, [100, 100]], [2, [100, 200]], [0.5, [100, 50]]])("factor %p waits %p ms and logs the same numbers", async (factor, expected) => {
     const delays = [];
     const originalSetTimeout = globalThis.setTimeout;
-    jest.spyOn(globalThis, "setTimeout").mockImplementation((fn, ms) => {
+    globalThis.setTimeout = (callback, ms) => {
       delays.push(ms);
-      return originalSetTimeout(fn, 0);
-    });
+      return originalSetTimeout(callback, 0);
+    };
 
     const fn = jest.fn()
       .mockRejectedValueOnce(new Error("fail"))
       .mockRejectedValueOnce(new Error("fail"))
       .mockResolvedValue("ok");
 
-    // constDelay starts at 100, then *=2 before each sleep: 200, 400
-    await retryAsync(fn, { retries: 3, delay: 100, factor: 2 });
+    try {
+      await retryAsync(fn, { retries: 3, delay: 100, factor });
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+    }
 
-    expect(delays[0]).toBe(200);
-    expect(delays[1]).toBe(400);
+    expect(delays).toEqual(expected);
+    expect(log.warn.mock.calls.map(([message]) => Number(/Delay: ([0-9.]+)ms/.exec(message)[1]))).toEqual(expected);
   });
 
   test.each([[0], [1], [-2]])("retries %p makes one attempt and reports its error", async retries => {
