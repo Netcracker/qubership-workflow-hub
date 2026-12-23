@@ -1072,14 +1072,14 @@ var require_util = __commonJS({
         }
         const port = url.port != null ? url.port : url.protocol === "https:" ? 443 : 80;
         let origin = url.origin != null ? url.origin : `${url.protocol || ""}//${url.hostname || ""}:${port}`;
-        let path10 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
+        let path11 = url.path != null ? url.path : `${url.pathname || ""}${url.search || ""}`;
         if (origin[origin.length - 1] === "/") {
           origin = origin.slice(0, origin.length - 1);
         }
-        if (path10 && path10[0] !== "/") {
-          path10 = `/${path10}`;
+        if (path11 && path11[0] !== "/") {
+          path11 = `/${path11}`;
         }
-        return new URL(`${origin}${path10}`);
+        return new URL(`${origin}${path11}`);
       }
       if (!isHttpOrHttpsPrefixed(url.origin || url.protocol)) {
         throw new InvalidArgumentError("Invalid URL protocol: the URL must start with `http:` or `https:`.");
@@ -1530,39 +1530,39 @@ var require_diagnostics = __commonJS({
       });
       diagnosticsChannel.channel("undici:client:sendHeaders").subscribe((evt) => {
         const {
-          request: { method, path: path10, origin }
+          request: { method, path: path11, origin }
         } = evt;
-        debuglog("sending request to %s %s/%s", method, origin, path10);
+        debuglog("sending request to %s %s/%s", method, origin, path11);
       });
       diagnosticsChannel.channel("undici:request:headers").subscribe((evt) => {
         const {
-          request: { method, path: path10, origin },
+          request: { method, path: path11, origin },
           response: { statusCode }
         } = evt;
         debuglog(
           "received response to %s %s/%s - HTTP %d",
           method,
           origin,
-          path10,
+          path11,
           statusCode
         );
       });
       diagnosticsChannel.channel("undici:request:trailers").subscribe((evt) => {
         const {
-          request: { method, path: path10, origin }
+          request: { method, path: path11, origin }
         } = evt;
-        debuglog("trailers received from %s %s/%s", method, origin, path10);
+        debuglog("trailers received from %s %s/%s", method, origin, path11);
       });
       diagnosticsChannel.channel("undici:request:error").subscribe((evt) => {
         const {
-          request: { method, path: path10, origin },
+          request: { method, path: path11, origin },
           error: error2
         } = evt;
         debuglog(
           "request to %s %s/%s errored - %s",
           method,
           origin,
-          path10,
+          path11,
           error2.message
         );
       });
@@ -1611,9 +1611,9 @@ var require_diagnostics = __commonJS({
         });
         diagnosticsChannel.channel("undici:client:sendHeaders").subscribe((evt) => {
           const {
-            request: { method, path: path10, origin }
+            request: { method, path: path11, origin }
           } = evt;
-          debuglog("sending request to %s %s/%s", method, origin, path10);
+          debuglog("sending request to %s %s/%s", method, origin, path11);
         });
       }
       diagnosticsChannel.channel("undici:websocket:open").subscribe((evt) => {
@@ -1676,7 +1676,7 @@ var require_request = __commonJS({
     var kHandler = /* @__PURE__ */ Symbol("handler");
     var Request = class {
       constructor(origin, {
-        path: path10,
+        path: path11,
         method,
         body,
         headers,
@@ -1691,11 +1691,11 @@ var require_request = __commonJS({
         expectContinue,
         servername
       }, handler2) {
-        if (typeof path10 !== "string") {
+        if (typeof path11 !== "string") {
           throw new InvalidArgumentError("path must be a string");
-        } else if (path10[0] !== "/" && !(path10.startsWith("http://") || path10.startsWith("https://")) && method !== "CONNECT") {
+        } else if (path11[0] !== "/" && !(path11.startsWith("http://") || path11.startsWith("https://")) && method !== "CONNECT") {
           throw new InvalidArgumentError("path must be an absolute URL or start with a slash");
-        } else if (invalidPathRegex.test(path10)) {
+        } else if (invalidPathRegex.test(path11)) {
           throw new InvalidArgumentError("invalid request path");
         }
         if (typeof method !== "string") {
@@ -1761,7 +1761,7 @@ var require_request = __commonJS({
         this.completed = false;
         this.aborted = false;
         this.upgrade = upgrade || null;
-        this.path = query ? buildURL(path10, query) : path10;
+        this.path = query ? buildURL(path11, query) : path11;
         this.origin = origin;
         this.idempotent = idempotent == null ? method === "HEAD" || method === "GET" : idempotent;
         this.blocking = blocking == null ? false : blocking;
@@ -6466,7 +6466,7 @@ var require_client_h1 = __commonJS({
       return method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && method !== "TRACE" && method !== "CONNECT";
     }
     function writeH1(client, request2) {
-      const { method, path: path10, host, upgrade, blocking, reset } = request2;
+      const { method, path: path11, host, upgrade, blocking, reset } = request2;
       let { body, headers, contentLength } = request2;
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH" || method === "QUERY" || method === "PROPFIND" || method === "PROPPATCH";
       if (util3.isFormDataLike(body)) {
@@ -6547,7 +6547,7 @@ var require_client_h1 = __commonJS({
       if (blocking) {
         socket[kBlocking] = true;
       }
-      let header = `${method} ${path10} HTTP/1.1\r
+      let header = `${method} ${path11} HTTP/1.1\r
 `;
       if (typeof host === "string") {
         header += `host: ${host}\r
@@ -7076,7 +7076,7 @@ var require_client_h2 = __commonJS({
     }
     function writeH2(client, request2) {
       const session = client[kHTTP2Session];
-      const { method, path: path10, host, upgrade, expectContinue, signal, headers: reqHeaders } = request2;
+      const { method, path: path11, host, upgrade, expectContinue, signal, headers: reqHeaders } = request2;
       let { body } = request2;
       if (upgrade) {
         util3.errorRequest(client, request2, new Error("Upgrade not supported for H2"));
@@ -7173,7 +7173,7 @@ var require_client_h2 = __commonJS({
         });
         return true;
       }
-      headers[HTTP2_HEADER_PATH] = path10;
+      headers[HTTP2_HEADER_PATH] = path11;
       headers[HTTP2_HEADER_SCHEME] = "https";
       const expectsPayload = method === "PUT" || method === "POST" || method === "PATCH";
       if (body && typeof body.read === "function") {
@@ -7526,10 +7526,10 @@ var require_redirect_handler = __commonJS({
           return this.handler.onHeaders(statusCode, headers, resume, statusText);
         }
         const { origin, pathname, search } = util3.parseURL(new URL(this.location, this.opts.origin && new URL(this.opts.path, this.opts.origin)));
-        const path10 = search ? `${pathname}${search}` : pathname;
+        const path11 = search ? `${pathname}${search}` : pathname;
         const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin;
         this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin);
-        this.opts.path = path10;
+        this.opts.path = path11;
         if (crossOrigin && this.opts.servername != null) {
           this.opts.servername = null;
         }
@@ -8771,10 +8771,10 @@ var require_proxy_agent = __commonJS({
         };
         const {
           origin,
-          path: path10 = "/",
+          path: path11 = "/",
           headers = {}
         } = opts;
-        opts.path = origin + path10;
+        opts.path = origin + path11;
         if (!("host" in headers) && !("Host" in headers)) {
           const { host } = new URL2(origin);
           headers.host = host;
@@ -10756,20 +10756,20 @@ var require_mock_utils = __commonJS({
       }
       return true;
     }
-    function safeUrl(path10) {
-      if (typeof path10 !== "string") {
-        return path10;
+    function safeUrl(path11) {
+      if (typeof path11 !== "string") {
+        return path11;
       }
-      const pathSegments = path10.split("?");
+      const pathSegments = path11.split("?");
       if (pathSegments.length !== 2) {
-        return path10;
+        return path11;
       }
       const qp = new URLSearchParams(pathSegments.pop());
       qp.sort();
       return [...pathSegments, qp.toString()].join("?");
     }
-    function matchKey(mockDispatch2, { path: path10, method, body, headers }) {
-      const pathMatch = matchValue(mockDispatch2.path, path10);
+    function matchKey(mockDispatch2, { path: path11, method, body, headers }) {
+      const pathMatch = matchValue(mockDispatch2.path, path11);
       const methodMatch = matchValue(mockDispatch2.method, method);
       const bodyMatch = typeof mockDispatch2.body !== "undefined" ? matchValue(mockDispatch2.body, body) : true;
       const headersMatch = matchHeaders(mockDispatch2, headers);
@@ -10791,7 +10791,7 @@ var require_mock_utils = __commonJS({
     function getMockDispatch(mockDispatches, key) {
       const basePath = key.query ? buildURL(key.path, key.query) : key.path;
       const resolvedPath = typeof basePath === "string" ? safeUrl(basePath) : basePath;
-      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path10 }) => matchValue(safeUrl(path10), resolvedPath));
+      let matchedMockDispatches = mockDispatches.filter(({ consumed }) => !consumed).filter(({ path: path11 }) => matchValue(safeUrl(path11), resolvedPath));
       if (matchedMockDispatches.length === 0) {
         throw new MockNotMatchedError(`Mock dispatch not matched for path '${resolvedPath}'`);
       }
@@ -10829,9 +10829,9 @@ var require_mock_utils = __commonJS({
       }
     }
     function buildKey(opts) {
-      const { path: path10, method, body, headers, query } = opts;
+      const { path: path11, method, body, headers, query } = opts;
       return {
-        path: path10,
+        path: path11,
         method,
         body,
         headers,
@@ -11294,10 +11294,10 @@ var require_pending_interceptors_formatter = __commonJS({
       }
       format(pendingInterceptors) {
         const withPrettyHeaders = pendingInterceptors.map(
-          ({ method, path: path10, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
+          ({ method, path: path11, data: { statusCode }, persist, times, timesInvoked, origin }) => ({
             Method: method,
             Origin: origin,
-            Path: path10,
+            Path: path11,
             "Status code": statusCode,
             Persistent: persist ? PERSISTENT : NOT_PERSISTENT,
             Invocations: timesInvoked,
@@ -16185,9 +16185,9 @@ var require_util6 = __commonJS({
         }
       }
     }
-    function validateCookiePath(path10) {
-      for (let i = 0; i < path10.length; ++i) {
-        const code = path10.charCodeAt(i);
+    function validateCookiePath(path11) {
+      for (let i = 0; i < path11.length; ++i) {
+        const code = path11.charCodeAt(i);
         if (code < 32 || // exclude CTLs (0-31)
         code > 126 || // exclude DEL and non-ascii
         code === 59) {
@@ -19119,11 +19119,11 @@ var require_undici = __commonJS({
           if (typeof opts.path !== "string") {
             throw new InvalidArgumentError("invalid opts.path");
           }
-          let path10 = opts.path;
+          let path11 = opts.path;
           if (!opts.path.startsWith("/")) {
-            path10 = `/${path10}`;
+            path11 = `/${path11}`;
           }
-          url = new URL(util3.parseOrigin(url).origin + path10);
+          url = new URL(util3.parseOrigin(url).origin + path11);
         } else {
           if (!opts) {
             opts = typeof url === "object" ? url : {};
@@ -30313,22 +30313,22 @@ var require_ours = __commonJS({
 // node_modules/normalize-path/index.js
 var require_normalize_path = __commonJS({
   "node_modules/normalize-path/index.js"(exports2, module2) {
-    module2.exports = function(path10, stripTrailing) {
-      if (typeof path10 !== "string") {
+    module2.exports = function(path11, stripTrailing) {
+      if (typeof path11 !== "string") {
         throw new TypeError("expected path to be a string");
       }
-      if (path10 === "\\" || path10 === "/") return "/";
-      var len = path10.length;
-      if (len <= 1) return path10;
+      if (path11 === "\\" || path11 === "/") return "/";
+      var len = path11.length;
+      if (len <= 1) return path11;
       var prefix = "";
-      if (len > 4 && path10[3] === "\\") {
-        var ch = path10[2];
-        if ((ch === "?" || ch === ".") && path10.slice(0, 2) === "\\\\") {
-          path10 = path10.slice(2);
+      if (len > 4 && path11[3] === "\\") {
+        var ch = path11[2];
+        if ((ch === "?" || ch === ".") && path11.slice(0, 2) === "\\\\") {
+          path11 = path11.slice(2);
           prefix = "//";
         }
       }
-      var segs = path10.split(/[/\\]+/);
+      var segs = path11.split(/[/\\]+/);
       if (stripTrailing !== false && segs[segs.length - 1] === "") {
         segs.pop();
       }
@@ -33374,8 +33374,8 @@ var Context = class {
       if ((0, import_fs2.existsSync)(process.env.GITHUB_EVENT_PATH)) {
         this.payload = JSON.parse((0, import_fs2.readFileSync)(process.env.GITHUB_EVENT_PATH, { encoding: "utf8" }));
       } else {
-        const path10 = process.env.GITHUB_EVENT_PATH;
-        process.stdout.write(`GITHUB_EVENT_PATH ${path10} does not exist${import_os3.EOL}`);
+        const path11 = process.env.GITHUB_EVENT_PATH;
+        process.stdout.write(`GITHUB_EVENT_PATH ${path11} does not exist${import_os3.EOL}`);
       }
     }
     this.eventName = process.env.GITHUB_EVENT_NAME;
@@ -37516,11 +37516,11 @@ var context2 = new Context();
 
 // src/index.js
 var import_node_fs3 = __toESM(require("node:fs"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 
 // src/archiveUtils.js
 var import_node_fs = __toESM(require("node:fs"), 1);
-var import_node_path = __toESM(require("node:path"), 1);
+var import_node_path2 = __toESM(require("node:path"), 1);
 
 // node_modules/archiver/lib/core.js
 var import_fs3 = require("fs");
@@ -39628,13 +39628,13 @@ function getStat(file, followSymlinks) {
     });
   });
 }
-async function* exploreWalkAsync(dir, path10, followSymlinks, useStat, shouldSkip, strict) {
-  let files = await readdir3(path10 + dir, strict);
+async function* exploreWalkAsync(dir, path11, followSymlinks, useStat, shouldSkip, strict) {
+  let files = await readdir3(path11 + dir, strict);
   for (const file of files) {
     let name = file.name;
     const filename = dir + "/" + name;
     const relative = filename.slice(1);
-    const absolute = path10 + "/" + relative;
+    const absolute = path11 + "/" + relative;
     let stat3 = file;
     if (useStat || followSymlinks) stat3 = await getStat(absolute, followSymlinks) ?? stat3;
     if (stat3.isDirectory()) {
@@ -39644,7 +39644,7 @@ async function* exploreWalkAsync(dir, path10, followSymlinks, useStat, shouldSki
           absolute,
           stat: stat3
         };
-        yield* exploreWalkAsync(filename, path10, followSymlinks, useStat, shouldSkip, false);
+        yield* exploreWalkAsync(filename, path11, followSymlinks, useStat, shouldSkip, false);
       }
     } else yield {
       relative,
@@ -39653,8 +39653,8 @@ async function* exploreWalkAsync(dir, path10, followSymlinks, useStat, shouldSki
     };
   }
 }
-async function* explore(path10, followSymlinks, useStat, shouldSkip) {
-  yield* exploreWalkAsync("", path10, followSymlinks, useStat, shouldSkip, true);
+async function* explore(path11, followSymlinks, useStat, shouldSkip) {
+  yield* exploreWalkAsync("", path11, followSymlinks, useStat, shouldSkip, true);
 }
 function readOptions(options) {
   return {
@@ -42301,18 +42301,26 @@ var JsonArchive = class extends Archiver {
   }
 };
 
+// src/assetName.js
+var import_node_path = __toESM(require("node:path"), 1);
+var ARCHIVE_TYPES = ["zip", "tar", "tar.gz", "json"];
+function assetName(itemPath, isDirectory2, archiveType) {
+  if (!isDirectory2) return import_node_path.default.basename(itemPath);
+  if (!ARCHIVE_TYPES.includes(archiveType)) {
+    throw new Error(`Unsupported archive type: ${archiveType}`);
+  }
+  return `${import_node_path.default.basename(itemPath)}.${archiveType}`;
+}
+
 // src/archiveUtils.js
 async function addToArchive(itemPath, archiveType, compressionLevel) {
   const stat3 = await import_node_fs.default.promises.stat(itemPath);
   if (!stat3.isDirectory()) {
     return itemPath;
   }
-  const archiveName = `${import_node_path.default.basename(itemPath)}.${archiveType}`;
-  const archivePath = import_node_path.default.join(import_node_path.default.dirname(itemPath), archiveName);
+  const archiveName = assetName(itemPath, true, archiveType);
+  const archivePath = import_node_path2.default.join(import_node_path2.default.dirname(itemPath), archiveName);
   const Archive = { zip: ZipArchive, tar: TarArchive, json: JsonArchive, "tar.gz": TarArchive }[archiveType];
-  if (!Archive) {
-    throw new Error(`Unsupported archive type: ${archiveType}`);
-  }
   const output = import_node_fs.default.createWriteStream(archivePath);
   const archive = new Archive({
     zlib: { level: compressionLevel },
@@ -42340,7 +42348,7 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
 
 // src/assetsUploader.js
 var import_node_child_process = require("node:child_process");
-var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
 var import_node_process2 = __toESM(require("node:process"), 1);
 
 // src/errors.js
@@ -42379,8 +42387,8 @@ var AssetUploader = class {
     if (!this.owner || !this.repo || !this.releaseTag) {
       throw new Error(`\u2757\uFE0F Incorrect initialization of AssetUploader: { owner: ${this.owner}, repo: ${this.repo}, releaseTag: ${this.releaseTag} }`);
     }
-    const fileName = import_node_path2.default.basename(assetPath);
-    const absPath = import_node_path2.default.resolve(assetPath);
+    const fileName = import_node_path3.default.basename(assetPath);
+    const absPath = import_node_path3.default.resolve(assetPath);
     const repoArg = `${this.owner}/${this.repo}`;
     const args = ["release", "upload", this.releaseTag, absPath, "--repo", repoArg, "--clobber"];
     const env = { ...this.baseEnv, GH_TOKEN: this.token };
@@ -42446,10 +42454,17 @@ function parseNumber(name, value, warn) {
   warn(`\u26A0\uFE0F Input "${name}" must be ${expected}, got "${text}": the default ${fallback} is used.`);
   return fallback;
 }
+function parseDryRun(value) {
+  const normalized = String(value ?? "").trim().toLowerCase();
+  if (normalized === "true") return true;
+  if (normalized === "false") return false;
+  return null;
+}
+var DRY_RUN_ERROR = 'Input "dry-run" must be "true" or "false".';
 
 // src/matcher.js
 var import_node_fs2 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 
 // node_modules/@actions/glob/lib/internal-globber.js
 var fs4 = __toESM(require("fs"), 1);
@@ -42489,10 +42504,10 @@ function getOptions(copy) {
 }
 
 // node_modules/@actions/glob/lib/internal-globber.js
-var path7 = __toESM(require("path"), 1);
+var path8 = __toESM(require("path"), 1);
 
 // node_modules/@actions/glob/lib/internal-path-helper.js
-var path4 = __toESM(require("path"), 1);
+var path5 = __toESM(require("path"), 1);
 var import_assert = __toESM(require("assert"), 1);
 var IS_WINDOWS3 = process.platform === "win32";
 function dirname3(p) {
@@ -42500,7 +42515,7 @@ function dirname3(p) {
   if (IS_WINDOWS3 && /^\\\\[^\\]+(\\[^\\]+)?$/.test(p)) {
     return p;
   }
-  let result = path4.dirname(p);
+  let result = path5.dirname(p);
   if (IS_WINDOWS3 && /^\\\\[^\\]+\\[^\\]+\\$/.test(result)) {
     result = safeTrimTrailingSeparator(result);
   }
@@ -42537,7 +42552,7 @@ function ensureAbsoluteRoot(root, itemPath) {
   (0, import_assert.default)(hasAbsoluteRoot(root), `ensureAbsoluteRoot parameter 'root' must have an absolute root`);
   if (root.endsWith("/") || IS_WINDOWS3 && root.endsWith("\\")) {
   } else {
-    root += path4.sep;
+    root += path5.sep;
   }
   return root + itemPath;
 }
@@ -42571,10 +42586,10 @@ function safeTrimTrailingSeparator(p) {
     return "";
   }
   p = normalizeSeparators(p);
-  if (!p.endsWith(path4.sep)) {
+  if (!p.endsWith(path5.sep)) {
     return p;
   }
-  if (p === path4.sep) {
+  if (p === path5.sep) {
     return p;
   }
   if (IS_WINDOWS3 && /^[A-Z]:\\$/i.test(p)) {
@@ -42642,11 +42657,11 @@ function partialMatch(patterns, itemPath) {
 
 // node_modules/@actions/glob/lib/internal-pattern.js
 var os4 = __toESM(require("os"), 1);
-var path6 = __toESM(require("path"), 1);
+var path7 = __toESM(require("path"), 1);
 var import_assert3 = __toESM(require("assert"), 1);
 
 // node_modules/@actions/glob/lib/internal-path.js
-var path5 = __toESM(require("path"), 1);
+var path6 = __toESM(require("path"), 1);
 var import_assert2 = __toESM(require("assert"), 1);
 var IS_WINDOWS5 = process.platform === "win32";
 var Path = class {
@@ -42660,12 +42675,12 @@ var Path = class {
       (0, import_assert2.default)(itemPath, `Parameter 'itemPath' must not be empty`);
       itemPath = safeTrimTrailingSeparator(itemPath);
       if (!hasRoot(itemPath)) {
-        this.segments = itemPath.split(path5.sep);
+        this.segments = itemPath.split(path6.sep);
       } else {
         let remaining = itemPath;
         let dir = dirname3(remaining);
         while (dir !== remaining) {
-          const basename3 = path5.basename(remaining);
+          const basename3 = path6.basename(remaining);
           this.segments.unshift(basename3);
           remaining = dir;
           dir = dirname3(remaining);
@@ -42683,7 +42698,7 @@ var Path = class {
           (0, import_assert2.default)(segment === dirname3(segment), `Parameter 'itemPath' root segment contains information for multiple segments`);
           this.segments.push(segment);
         } else {
-          (0, import_assert2.default)(!segment.includes(path5.sep), `Parameter 'itemPath' contains unexpected path separators`);
+          (0, import_assert2.default)(!segment.includes(path6.sep), `Parameter 'itemPath' contains unexpected path separators`);
           this.segments.push(segment);
         }
       }
@@ -42694,12 +42709,12 @@ var Path = class {
    */
   toString() {
     let result = this.segments[0];
-    let skipSlash = result.endsWith(path5.sep) || IS_WINDOWS5 && /^[A-Z]:$/i.test(result);
+    let skipSlash = result.endsWith(path6.sep) || IS_WINDOWS5 && /^[A-Z]:$/i.test(result);
     for (let i = 1; i < this.segments.length; i++) {
       if (skipSlash) {
         skipSlash = false;
       } else {
-        result += path5.sep;
+        result += path6.sep;
       }
       result += this.segments[i];
     }
@@ -42731,7 +42746,7 @@ var Pattern = class _Pattern {
     }
     pattern = _Pattern.fixupPattern(pattern, homedir2);
     this.segments = new Path(pattern).segments;
-    this.trailingSeparator = normalizeSeparators(pattern).endsWith(path6.sep);
+    this.trailingSeparator = normalizeSeparators(pattern).endsWith(path7.sep);
     pattern = safeTrimTrailingSeparator(pattern);
     let foundGlob = false;
     const searchSegments = this.segments.map((x) => _Pattern.getLiteral(x)).filter((x) => !foundGlob && !(foundGlob = x === ""));
@@ -42755,8 +42770,8 @@ var Pattern = class _Pattern {
   match(itemPath) {
     if (this.segments[this.segments.length - 1] === "**") {
       itemPath = normalizeSeparators(itemPath);
-      if (!itemPath.endsWith(path6.sep) && this.isImplicitPattern === false) {
-        itemPath = `${itemPath}${path6.sep}`;
+      if (!itemPath.endsWith(path7.sep) && this.isImplicitPattern === false) {
+        itemPath = `${itemPath}${path7.sep}`;
       }
     } else {
       itemPath = safeTrimTrailingSeparator(itemPath);
@@ -42791,9 +42806,9 @@ var Pattern = class _Pattern {
     (0, import_assert3.default)(literalSegments.every((x, i) => (x !== "." || i === 0) && x !== ".."), `Invalid pattern '${pattern}'. Relative pathing '.' and '..' is not allowed.`);
     (0, import_assert3.default)(!hasRoot(pattern) || literalSegments[0], `Invalid pattern '${pattern}'. Root segment must not contain globs.`);
     pattern = normalizeSeparators(pattern);
-    if (pattern === "." || pattern.startsWith(`.${path6.sep}`)) {
+    if (pattern === "." || pattern.startsWith(`.${path7.sep}`)) {
       pattern = _Pattern.globEscape(process.cwd()) + pattern.substr(1);
-    } else if (pattern === "~" || pattern.startsWith(`~${path6.sep}`)) {
+    } else if (pattern === "~" || pattern.startsWith(`~${path7.sep}`)) {
       homedir2 = homedir2 || os4.homedir();
       (0, import_assert3.default)(homedir2, "Unable to determine HOME directory");
       (0, import_assert3.default)(hasAbsoluteRoot(homedir2), `Expected HOME directory to be a rooted path. Actual '${homedir2}'`);
@@ -42869,8 +42884,8 @@ var Pattern = class _Pattern {
 
 // node_modules/@actions/glob/lib/internal-search-state.js
 var SearchState = class {
-  constructor(path10, level) {
-    this.path = path10;
+  constructor(path11, level) {
+    this.path = path11;
     this.level = level;
   }
 };
@@ -43037,7 +43052,7 @@ var DefaultGlobber = class _DefaultGlobber {
         if (!stats) {
           continue;
         }
-        if (options.excludeHiddenFiles && path7.basename(item.path).match(/^\./)) {
+        if (options.excludeHiddenFiles && path8.basename(item.path).match(/^\./)) {
           continue;
         }
         if (stats.isDirectory()) {
@@ -43047,7 +43062,7 @@ var DefaultGlobber = class _DefaultGlobber {
             continue;
           }
           const childLevel = item.level + 1;
-          const childItems = (yield __await(fs4.promises.readdir(item.path))).map((x) => new SearchState(path7.join(item.path, x), childLevel));
+          const childItems = (yield __await(fs4.promises.readdir(item.path))).map((x) => new SearchState(path8.join(item.path, x), childLevel));
           stack.push(...childItems.reverse());
         } else if (match3 & MatchKind.File) {
           yield yield __await(item.path);
@@ -43147,7 +43162,7 @@ function create(patterns, options) {
 }
 
 // src/matcher.js
-function takenAncestor(taken, filePath, pathApi = import_node_path3.default) {
+function takenAncestor(taken, filePath, pathApi = import_node_path4.default) {
   for (let parent = pathApi.dirname(filePath); ; parent = pathApi.dirname(parent)) {
     if (taken.has(parent)) return parent;
     if (pathApi.dirname(parent) === parent) return void 0;
@@ -43326,12 +43341,14 @@ async function retryAsync(fn, options = {}) {
 
 // src/report.js
 var Report = class {
-  async writeSummary(items, owner, repo, releaseTag) {
+  async writeSummary(items, owner, repo, releaseTag, { dryRun = false } = {}) {
     if (!Array.isArray(items) || items.length === 0) {
       info("\u2757\uFE0F No assets processed.");
       return;
     }
-    summary.addRaw(`## \u{1F9EA} Report Summary
+    summary.addRaw(dryRun ? `## \u{1F50E} Dry Run: nothing was uploaded
+
+` : `## \u{1F9EA} Report Summary
 
 `);
     summary.addRaw(`**Owner:** ${owner}  
@@ -43353,11 +43370,14 @@ var Report = class {
       ]
     ];
     let statusCell = "";
-    items.forEach(({ itemPath, fileName, success, error: error2 }) => {
+    items.forEach(({ itemPath, fileName, success, error: error2, archived }) => {
       const displayName = fileName || "-";
       switch (success) {
         case "Success":
           statusCell = "\u2714\uFE0F Uploaded";
+          break;
+        case "DryRun":
+          statusCell = archived ? "\u{1F50E} Would archive and upload" : "\u{1F50E} Would upload";
           break;
         case "Failed":
           statusCell = `\u2757\uFE0F Failed`;
@@ -43386,19 +43406,44 @@ async function getInput2() {
     retries: number("retries"),
     delay: number("retry-delay-ms"),
     factor: number("factor"),
-    dryRun: getInput("dry-run") === "true",
+    dryRun: parseDryRun(getInput("dry-run")),
     compressionLevel: number("compression-level"),
     ghTimeout: parseGhTimeout(getInput("gh-timeout"))
   };
 }
+async function reportDryRun(items, input, owner, repo) {
+  const entries = items.map((itemPath) => {
+    if (!import_node_fs3.default.existsSync(itemPath)) {
+      return { fileName: null, itemPath, success: "NotFound", error: `File or folder not found: ${itemPath}` };
+    }
+    const archived = import_node_fs3.default.statSync(itemPath).isDirectory();
+    try {
+      const fileName = assetName(itemPath, archived, input.archiveType);
+      info(`\u{1F50E} Dry run: would ${archived ? "archive and upload" : "upload"} ${itemPath} as ${fileName}`);
+      return { fileName, itemPath, success: "DryRun", archived, error: "" };
+    } catch (error2) {
+      error(`Error packaging ${itemPath}: ${error2.message}`);
+      return { fileName: null, itemPath, success: "Failed", error: `Error packaging ${itemPath}: ${error2.message}` };
+    }
+  });
+  await new report_default().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: true });
+  if (entries.some((entry) => entry.success !== "DryRun")) {
+    setFailed("One or more release assets could not be prepared.");
+    return;
+  }
+  info("\u2705 Dry run completed: nothing was uploaded.");
+}
 async function run() {
   try {
     const input = await getInput2();
+    if (input.dryRun === null) {
+      throw new Error(`\u2757\uFE0F ${DRY_RUN_ERROR}`);
+    }
     if (input.ghTimeout === null) {
       throw new Error(`\u2757\uFE0F ${GH_TIMEOUT_ERROR}`);
     }
-    const token = resolveToken(import_node_process3.default.env);
-    if (!token) {
+    const token = input.dryRun ? void 0 : resolveToken(import_node_process3.default.env);
+    if (!input.dryRun && !token) {
       throw new Error("\u2757\uFE0F No token: set GITHUB_TOKEN (or GH_TOKEN) in the env of the step");
     }
     const { owner, repo } = context2.repo;
@@ -43413,6 +43458,10 @@ async function run() {
     info(`\u{1F539} Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
       setFailed(`\u2757\uFE0F No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
+      return;
+    }
+    if (input.dryRun) {
+      await reportDryRun(matchedFiles, input, owner, repo);
       return;
     }
     const assetsUploader = new assetsUploader_default(token, input.releaseTag, owner, repo, { timeoutMs: input.ghTimeout * 1e3 });
@@ -43461,7 +43510,7 @@ async function run() {
           }
         );
         reportEntries.push({
-          fileName: import_node_path4.default.basename(archivePath),
+          fileName: import_node_path5.default.basename(archivePath),
           itemPath,
           success: "Success",
           error: ""
@@ -43469,7 +43518,7 @@ async function run() {
       } catch (uploadErr) {
         info(`Failed to upload asset: ${archivePath}. ${uploadErr.message}`);
         reportEntries.push({
-          fileName: import_node_path4.default.basename(archivePath),
+          fileName: import_node_path5.default.basename(archivePath),
           itemPath,
           success: "Failed",
           error: `Failed to upload asset: ${archivePath}. ${uploadErr.message}`

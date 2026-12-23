@@ -11,6 +11,7 @@ Upload files and folders from the workspace to a GitHub release. Directories are
 - Uploads individual files directly without archiving.
 - Uploads all assets to a GitHub release identified by `tag` using the `gh` CLI with `--clobber` (overwrites existing assets of the same name).
 - Retries failed uploads with configurable delay and exponential backoff factor.
+- Supports a dry run that lists what would be uploaded and uploads nothing.
 - Writes a Job Summary table showing upload status (`Uploaded`, `Failed`, `NotFound`) for every processed item.
 
 ---
@@ -27,6 +28,7 @@ Upload files and folders from the workspace to a GitHub release. Directories are
 | `retry-delay-ms` | Initial delay between retry attempts in milliseconds. | No | `1000` |
 | `gh-timeout` | Seconds for one upload attempt, a whole number from 5 to 3600. An attempt that does not end in time is stopped and counts as failed. | No | `600` |
 | `factor` | Exponential backoff multiplier applied to the delay after each retry. `1` keeps the delay constant. | No | `1` |
+| `dry-run` | `true` lists what would be uploaded and uploads nothing; `true` or `false` in any letter case, anything else is an error. Needs the release after `v3.2.0`, see [Dry run](#dry-run). | No | `false` |
 
 ---
 
@@ -38,9 +40,9 @@ This action does not produce any step outputs. Upload results are written to the
 
 ## How it works
 
-1. Reads all inputs: `tag`, `item-path`, `archive-type`, `compression-level`, `retries`, `retry-delay-ms`, `factor`, `gh-timeout`.
+1. Reads all inputs: `tag`, `item-path`, `archive-type`, `compression-level`, `retries`, `retry-delay-ms`, `factor`, `gh-timeout`, `dry-run`.
 2. Splits `item-path` on commas and expands each entry using `@actions/glob`. Directories and matching files are collected into a de-duplicated set.
-3. Fails immediately if no files or directories match the provided patterns.
+3. Fails immediately if no files or directories match the provided patterns. With `dry-run: true` it lists the items with their asset names and ends here.
 4. For each matched item:
    - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` beside the directory.
    - If it is a **file**, uses the file path directly.
@@ -87,6 +89,23 @@ This needs the release after `v3.2.0`: earlier versions, `v2.2.0` of the example
 With the default `factor: 1` the delay stays constant at `retry-delay-ms` between each retry. Setting `factor: 2` doubles the delay after every failed attempt (e.g. 1 s → 2 s → 4 s for three attempts).
 
 ---
+
+## Dry run
+
+> [!WARNING]
+> `dry-run` needs the release after `v3.2.0`. Earlier versions, `v2.2.0` of the examples below too, ignore the input and **really upload** the files.
+
+With `dry-run: true` the action matches `item-path` as usual and writes each item with the asset name it would get to the log and the job summary. It creates no archive, does not call `gh` and needs no token. As in a real run, it fails when the patterns together match nothing, or when a directory meets an unsupported `archive-type`.
+
+It does not check that the release exists, that GitHub can be reached, that the token may write, or that the archive can be built.
+
+```yaml
+- uses: netcracker/qubership-workflow-hub/actions/assets-action@<release with dry-run>
+  with:
+    tag: v1.0.0
+    item-path: "dist/*"
+    dry-run: "true"
+```
 
 ## Usage
 

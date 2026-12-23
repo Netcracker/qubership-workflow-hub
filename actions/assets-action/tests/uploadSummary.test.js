@@ -31,3 +31,19 @@ describe("the failure of an upload in the job summary", () => {
     expect(process.env.GH_TOKEN).not.toBe(TOKEN);
   });
 });
+
+describe("the job summary of a dry run", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test("says what would be done and never that it was", async () => {
+    await new Report().writeSummary([
+      { fileName: "app.jar", itemPath: "dist/app.jar", success: "DryRun", archived: false, error: "" },
+      { fileName: "web.zip", itemPath: "dist/web", success: "DryRun", archived: true, error: "" },
+    ], "owner", "repo", "v1", { dryRun: true });
+    const written = JSON.stringify([summary.addRaw.mock.calls, summary.addTable.mock.calls]);
+    expect(written).toContain("Dry Run");
+    expect(written).toContain("🔎 Would upload");
+    expect(written).toContain("🔎 Would archive and upload");
+    expect(written).not.toMatch(/Uploaded|unknown/);
+  });
+});
