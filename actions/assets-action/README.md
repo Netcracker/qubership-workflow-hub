@@ -78,7 +78,9 @@ The token is read from the environment of the step: `GITHUB_TOKEN` first, then `
 
 ### Numeric inputs
 
-`retries`, `retry-delay-ms`, `factor` and `compression-level` take `0` as a value; a missing or empty one is the default. A value that is not valid (`abc`, `-1`, `1.5` where a whole number is expected, a level above 9) gives a warning and the default.
+`retries`, `retry-delay-ms`, `factor` and `compression-level` take `0` as a value; a missing or empty one is the default. A value that is not valid (`abc`, `-1`, `1.5` where a whole number is expected, a level above 9) gives a warning and the default. Numbers are written in plain decimal form: `factor` takes `2` or `1.5`, not `1e2`.
+
+This needs the release after `v3.2.0`: earlier versions, `v2.2.0` of the examples below too, read `0` as the default and do not apply the level to `tar.gz`.
 
 ### Retry backoff
 

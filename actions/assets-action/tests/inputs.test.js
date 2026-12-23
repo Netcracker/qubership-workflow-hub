@@ -57,7 +57,7 @@ describe("parseNumber", () => {
       expect(read(name, value).result).toBe(expected);
     });
 
-  test.each([["retries", "-1", 3], ["retries", "1.5", 3], ["retries", "abc", 3], ["retries", "3x", 3], ["retry-delay-ms", "1e3", 1000], ["factor", "-2", 1], ["factor", "Infinity", 1], ["compression-level", "10", 9], ["compression-level", "-1", 9]])(
+  test.each([["retries", "-1", 3], ["retries", "1.5", 3], ["retries", "abc", 3], ["retries", "3x", 3], ["retry-delay-ms", "1e3", 1000], ["factor", "-2", 1], ["factor", "Infinity", 1], ["factor", "1e2", 1], ["compression-level", "10", 9], ["compression-level", "-1", 9]])(
     "%s %p gives a warning and the default %p", (name, value, expected) => {
       const { result, warn } = read(name, value);
       expect(result).toBe(expected);
