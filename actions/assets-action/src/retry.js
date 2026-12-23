@@ -15,8 +15,8 @@ import log from "@qubership/action-logger";
                 throw error;
             }
             log.warn(`⚠️ Retrying due to error: ${error.message}. Retries left: ${attempts}. Delay: ${constDelay}ms`);
-            constDelay *= factor; // Increase delay for next retry
             await new Promise(resolve => globalThis.setTimeout(resolve, constDelay));
+            constDelay *= factor; // for the next pause
         }
     }
     throw new Error("❗️ Unknown error. All retries failed.");

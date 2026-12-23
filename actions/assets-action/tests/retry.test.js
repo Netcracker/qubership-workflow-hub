@@ -5,6 +5,7 @@ jest.unstable_mockModule("@qubership/action-logger", () => ({
 }));
 
 const { retryAsync } = await import("../src/retry.js");
+const { default: log } = await import("@qubership/action-logger");
 
 describe("retryAsync", () => {
   beforeEach(() => {
@@ -43,24 +44,30 @@ describe("retryAsync", () => {
     expect(fn).toHaveBeenCalledTimes(5);
   });
 
-  test("applies factor to delay on each retry", async () => {
-    const delays = [];
-    const originalSetTimeout = globalThis.setTimeout;
-    jest.spyOn(globalThis, "setTimeout").mockImplementation((fn, ms) => {
-      delays.push(ms);
-      return originalSetTimeout(fn, 0);
-    });
+  test.each([[1, [100, 100]], [2, [100, 200]], [0.5, [100, 50]], [0, [100, 0]]])("factor %p waits %p ms and logs the same numbers", async (factor, pauses) => {
+    jest.useFakeTimers();
+    try {
+      const fn = jest.fn()
+        .mockRejectedValueOnce(new Error("fail"))
+        .mockRejectedValueOnce(new Error("fail"))
+        .mockResolvedValue("ok");
 
-    const fn = jest.fn()
-      .mockRejectedValueOnce(new Error("fail"))
-      .mockRejectedValueOnce(new Error("fail"))
-      .mockResolvedValue("ok");
+      const result = retryAsync(fn, { retries: 3, delay: 100, factor });
+      await jest.advanceTimersByTimeAsync(0);
 
-    // constDelay starts at 100, then *=2 before each sleep: 200, 400
-    await retryAsync(fn, { retries: 3, delay: 100, factor: 2 });
+      for (const [index, pause] of pauses.entries()) {
+        const wait = Math.max(pause, 1); // a timer of 0 ms takes 1 ms, as in Node.js
+        await jest.advanceTimersByTimeAsync(wait - 1);
+        expect(fn).toHaveBeenCalledTimes(index + 1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(fn).toHaveBeenCalledTimes(index + 2);
+      }
 
-    expect(delays[0]).toBe(200);
-    expect(delays[1]).toBe(400);
+      await expect(result).resolves.toBe("ok");
+      expect(log.warn.mock.calls.map(([message]) => Number(/Delay: ([0-9.]+)ms/.exec(message)[1]))).toEqual(pauses);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test.each([[0], [1], [-2]])("retries %p makes one attempt and reports its error", async retries => {

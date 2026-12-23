@@ -39,3 +39,14 @@ export function parseNumber(name, value, warn) {
     warn(`⚠️ Input "${name}" must be ${expected}, got "${text}": the default ${fallback} is used.`);
     return fallback;
 }
+
+// dry-run is strict: a value read as "false" by mistake would publish. true or false in any letter case, else null.
+// An input that is not set arrives as "false", the default of action.yml, so an empty value was set by the caller.
+export function parseDryRun(value) {
+    const normalized = String(value ?? "").trim().toLowerCase();
+    if (normalized === "true") return true;
+    if (normalized === "false") return false;
+    return null;
+}
+
+export const DRY_RUN_ERROR = 'Input "dry-run" must be "true" or "false".';

@@ -27,6 +27,10 @@ inputs:
     description: "Exponential backoff factor for retries, 0 or more"
     required: false
     default: "1"
+  dry-run:
+    description: "true: list what would be uploaded and upload nothing; no token needed. true or false, anything else is an error."
+    required: false
+    default: "false"
   gh-timeout:
     description: "Seconds for one upload attempt (5 to 3600). An attempt that does not end in time is stopped and counts as failed, then the retries go on."
     required: false

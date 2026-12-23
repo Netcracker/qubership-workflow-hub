@@ -2,14 +2,14 @@ import * as core from "@actions/core";
 
 class Report {
 
-    async writeSummary(items, owner, repo, releaseTag) {
+    async writeSummary(items, owner, repo, releaseTag, { dryRun = false } = {}) {
 
         if (!Array.isArray(items) || items.length === 0) {
             core.info("❗️ No assets processed.");
             return;
         }
 
-        core.summary.addRaw(`## 🧪 Report Summary\n\n`);
+        core.summary.addRaw(dryRun ? `## 🔎 Dry Run: nothing was uploaded\n\n` : `## 🧪 Report Summary\n\n`);
         core.summary.addRaw(`**Owner:** ${owner}  \n`);
         core.summary.addRaw(`**Repo:** ${repo}  \n`);
         core.summary.addRaw(`**Release Tag:** \`${releaseTag}\`  \n\n`);
@@ -26,11 +26,14 @@ class Report {
 
         let statusCell = '';
 
-         items.forEach(({ itemPath, fileName, success, error }) => {
+         items.forEach(({ itemPath, fileName, success, error, archived }) => {
             const displayName = fileName || "-";
             switch (success) {
                 case "Success":
                     statusCell = "✔️ Uploaded";
+                    break;
+                case "DryRun":
+                    statusCell = archived ? "🔎 Would archive and upload" : "🔎 Would upload";
                     break;
                 case "Failed":
                     statusCell = `❗️ Failed`;
