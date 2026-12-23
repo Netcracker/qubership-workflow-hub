@@ -56,9 +56,3 @@ produces version     updates values.yaml images        updates Chart.yaml
 `charts-values-update-action` reads the config, substitutes `${tag}` with
 the release version, and updates image references in `values.yaml`.
 `chart-version` then updates `version` and `appVersion` in `Chart.yaml`.
-
-When the workflow both builds Docker images and publishes charts, push the images before publishing
-the charts: run `charts-values-update-action` with `create-release-branch: true` and
-`publish-charts: false` first, then after the image build succeeds run it again on the release branch
-with `create-release-branch: false`, `skip-version-update: true`, and `publish-charts: true`.
-This prevents publishing a chart that references an image tag that was never pushed.
