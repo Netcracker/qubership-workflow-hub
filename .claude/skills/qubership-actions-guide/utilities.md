@@ -236,7 +236,7 @@ jobs:
       contents: write
     steps:
       - name: Dispatch downstream workflow
-        uses: netcracker/qubership-workflow-hub/actions/custom-event@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
+        uses: netcracker/qubership-workflow-hub/actions/custom-event@2ce06b6025299e677e945f75bd627b13e6b82e49  # v3.2.0
         with:
           event-type: run-integration-tests
           client-payload: '{"ref": "${{ github.sha }}"}'
@@ -250,7 +250,7 @@ jobs:
       actions: read
     steps:
       - name: Wait for integration tests
-        uses: netcracker/qubership-workflow-hub/actions/wait-for-workflow@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
+        uses: netcracker/qubership-workflow-hub/actions/wait-for-workflow@2ce06b6025299e677e945f75bd627b13e6b82e49  # v3.2.0
         with:
           workflow: integration-tests.yml
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -295,6 +295,7 @@ permissions:
 | `payload-vars` | No | — | Names of environment variables (comma, space or new line separated) added to the payload as string properties; an unset variable or a name already in the payload fails; never list secrets |
 | `owner` | No | current owner | Target repo owner — provide both `owner` and `repo` for cross-repo dispatch |
 | `repo` | No | current repo | Target repository name |
+| `targets` | No | — | Up to 20 `owner/repo`, comma, space or new line separated; the same event, payload and token to each, one after another; a failure on one does not stop the others and the step then fails, except a rate limit, after which the rest are skipped; duplicates in any case are removed; not combined with `owner`/`repo`; the token must reach every target; delivery is not atomic, receivers must tolerate a duplicate; needs `v3.2.0` or later |
 | `dry-run` | No | `false` | `true` checks the inputs and resolves the target without a token or any request; `true` or `false` only, other values fail |
 | `inject-context` | No | `false` | `true` adds `context` (`sha`, `ref`, `run-id` as a string, `actor`, `repository` of the sender) to the payload; fails if the payload already has `context`; counts toward the 10-property limit; `true` or `false` only |
 | `retries` | No | `0` | Repeats after no response, `429`, `500`, `502`, `503`, `504` or a `403` with `retry-after` or no requests left; waits as GitHub asks (`retry-after`, `x-ratelimit-reset`, 60 s for a bare `429`), at most 60 s; integer `0`-`5`; not after `401`, `404`, `422`; a repeat can deliver the event twice, so the receiver must tolerate a duplicate |
@@ -304,10 +305,11 @@ permissions:
 
 | Output | Description |
 | --- | --- |
-| `status` | HTTP status code — `204` on success; not set in a dry run |
+| `status` | HTTP status code — `204` on success (with `targets`, only when every target succeeded); not set in a dry run |
 | `payload-size` | Size in bytes (UTF-8) of the payload that is sent, including the injected `context`; also set in a dry run and after a failed request |
-| `target` | Target repository as `owner/repo`; also set in a dry run and after a failed request |
+| `target` | Target repository as `owner/repo` (with `targets`, joined by commas); also set in a dry run and after a failed request |
 | `attempts` | Number of requests that were sent, set after the last attempt even when it failed; not set in a dry run |
+| `results` | With `targets` only: JSON array of `{target, status, attempts}` per target (`status` null without a response); not set in a dry run; needs `v3.2.0` or later |
 
 ### Receiving workflow pattern
 
@@ -332,7 +334,7 @@ jobs:
 ### Same-repo dispatch
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/custom-event@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
+- uses: netcracker/qubership-workflow-hub/actions/custom-event@2ce06b6025299e677e945f75bd627b13e6b82e49  # v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3", "environment": "staging"}'
@@ -342,7 +344,7 @@ jobs:
 ### Cross-repo dispatch
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/custom-event@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
+- uses: netcracker/qubership-workflow-hub/actions/custom-event@2ce06b6025299e677e945f75bd627b13e6b82e49  # v3.2.0
   with:
     event-type: deploy-staging
     client-payload: '{"version": "1.2.3"}'
@@ -393,7 +395,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: netcracker/qubership-workflow-hub/actions/store-input-params@bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c  # v3.1.0
+      - uses: netcracker/qubership-workflow-hub/actions/store-input-params@2ce06b6025299e677e945f75bd627b13e6b82e49  # v3.2.0
         with:
           input: ${{ toJSON(inputs) }}
 ```
