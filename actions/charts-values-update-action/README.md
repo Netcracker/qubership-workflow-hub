@@ -13,6 +13,8 @@ packages and publishes the charts and creates a release branch.
 - Updates `version` in `Chart.yaml` and image tags in `values.yaml` across multiple charts in one pass
 - Optionally creates a `release-<version>` branch, commits all changed files, and pushes it
 - Optionally packages charts with `helm package` and publishes them to GHCR via `oci://`
+- Optionally skips the version update (`skip-version-update: true`) to package or publish charts
+  already updated by a previous run
 - Emits a collapsible GitHub Actions job summary listing each updated image and its resolved version
 - Outputs updated image versions as JSON for downstream steps
 
@@ -31,6 +33,7 @@ packages and publishes the charts and creates a release branch.
 | `working-directory` | Working directory for all action steps. Useful for monorepos or test pipelines. | No | `.` |
 | `package-charts` | When `true`, packages each chart with `helm package`. | No | `false` |
 | `publish-charts` | When `true`, pushes packaged charts to `oci://ghcr.io/<repository>/` and uploads metadata. | No | `false` |
+| `skip-version-update` | When `true`, skips updating chart and image versions, the summary, and release branch creation/commit. Only validates inputs and runs packaging/publishing on the existing files. | No | `false` |
 | `helm-version` | Helm version installed when packaging or publishing charts. Overrides `helm_version` from the config file. | No | `helm_version` from config file, else `latest` |
 
 ---
@@ -39,7 +42,7 @@ packages and publishes the charts and creates a release branch.
 
 | Name | Description |
 |------|-------------|
-| `images-versions` | JSON object mapping each image name to its resolved version. |
+| `images-versions` | JSON object mapping each image name to its resolved version. Empty when `skip-version-update` is `true`. |
 | `chart-metadata` | JSON array with metadata of each published chart (name, version, appVersion, OCI reference). Available only when `publish-charts` is `true`. |
 | `released-chart-artifact` | Artifact ID of the uploaded `.tgz` chart packages. Available only when `package-charts` is `true`. |
 | `released-chart-atrifact` | Deprecated alias of `released-chart-artifact`. |
@@ -83,6 +86,12 @@ GHCR and a `chart-metadata` JSON output is produced, for example:
 
 The full metadata of each chart, including the `values.schema.json` and resource profile
 components, is uploaded as the `charts-meta.json` artifact.
+
+When `skip-version-update` is `true`, the action skips version resolution, file updates, the
+summary, and release branch handling, and only runs input validation, packaging, publishing, and
+metadata upload. This supports a two-phase release: run the action with `create-release-branch: true`
+to update versions and build Docker images first, then run it again with `skip-version-update: true`
+on the release branch to package and publish the charts only after every image is available.
 
 After all updates, a collapsible job summary is appended to the GitHub Actions run listing each
 image and its resolved version.
@@ -189,4 +198,8 @@ jobs:
   to create and push the release branch.
 - When `publish-charts` is `true`, the token additionally requires `packages: write` permission to
   push charts to GHCR.
+- Use `skip-version-update: true` with `create-release-branch: false` when publishing a second time;
+  chart files must already contain the final versions.
+- `skip-version-update` needs the release after `v3.2.0`. Earlier versions, `v3.0.1` too, ignore the input and
+  update the versions again instead of only publishing.
 - Always pin to `@v3.0.1` or a specific SHA — never `@main` in production.

@@ -111,7 +111,6 @@ jobs:
           create-release-branch: 'false'
           version-replace-method: 'parse'
           working-directory: './tests'
-          package-charts: 'true'
           publish-charts: 'true'
           helm-version: ${{ inputs.helm-version || 'v4.3.3' }}
         env:
@@ -148,6 +147,24 @@ jobs:
           working-directory: './tests'
           helm-version: 'v3.12.0'
 
+      # So that the archives checked below are those of the next step, not of the publishing one.
+      - name: Remove the packaged charts
+        run: rm -rf .cr-release-packages
+
+      # The second phase of a release: package charts whose versions are already set. The publishing step above does
+      # not set package-charts, so this is the one upload of the released-charts artifact.
+      - name: Run charts-values-update-action skipping version update
+        id: skip-update
+        uses: $/actions/charts-values-update-action
+        with:
+          release-version: '9.9.9'
+          config-file: './config/charts-config.yaml'
+          create-release-branch: 'false'
+          working-directory: './tests'
+          skip-version-update: 'true'
+          package-charts: 'true'
+          helm-version: ${{ inputs.helm-version || 'v4.3.3' }}
+
       - name: Check results
         env:
           EXPECTED_CHART_VERSION: ${{ inputs.chart-version || '2.0.0' }}
@@ -155,12 +172,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           IMAGES_VERSIONS: ${{ steps.parse.outputs.images-versions }}
           CHART_METADATA: ${{ steps.parse.outputs.chart-metadata }}
-          CHART_ARTIFACT: ${{ steps.parse.outputs.released-chart-artifact }}
-          CHART_ARTIFACT_OLD: ${{ steps.parse.outputs.released-chart-atrifact }}
+          CHART_ARTIFACT: ${{ steps.skip-update.outputs.released-chart-artifact }}
+          CHART_ARTIFACT_OLD: ${{ steps.skip-update.outputs.released-chart-atrifact }}
           HELM_VERSION_INPUT: ${{ steps.parse.outputs.helm-version }}
           HELM_VERSION_CONFIG: ${{ steps.helm-config.outputs.helm-version }}
           HELM_VERSION_OVERRIDE: ${{ steps.helm-input-overrides.outputs.helm-version }}
           HELM_VERSION_DEFAULT: ${{ steps.replace.outputs.helm-version }}
+          SKIP_UPDATE_IMAGES_VERSIONS: ${{ steps.skip-update.outputs.images-versions }}
         run: |
           fail=0
           summary_rows=()
@@ -221,6 +239,7 @@ jobs:
           check "replace: alpine" "$(tag docker.io/alpine tests/charts/replace-chart/values.yaml)" "1.29.4"
           check "replace: nginx" "$(tag docker.io/nginx tests/charts/replace-chart/values.yaml)" "1.29.4"
           check "replace: chart version" "$(grep '^version:' tests/charts/replace-chart/Chart.yaml)" "version: 1.29.4"
+          check "skip-version-update: images-versions empty" "$SKIP_UPDATE_IMAGES_VERSIONS" ""
           check "helm version from input" "$HELM_VERSION_INPUT" "$EXPECTED_HELM_INPUT"
           check "helm version from config" "$HELM_VERSION_CONFIG" "v3.13.0"
           check "helm version input overrides config" "$HELM_VERSION_OVERRIDE" "v3.12.0"
