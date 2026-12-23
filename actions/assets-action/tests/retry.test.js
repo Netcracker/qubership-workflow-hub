@@ -44,27 +44,30 @@ describe("retryAsync", () => {
     expect(fn).toHaveBeenCalledTimes(5);
   });
 
-  test.each([[1, [100, 100]], [2, [100, 200]], [0.5, [100, 50]]])("factor %p waits %p ms and logs the same numbers", async (factor, expected) => {
-    const delays = [];
-    const originalSetTimeout = globalThis.setTimeout;
-    globalThis.setTimeout = (callback, ms) => {
-      delays.push(ms);
-      return originalSetTimeout(callback, 0);
-    };
-
-    const fn = jest.fn()
-      .mockRejectedValueOnce(new Error("fail"))
-      .mockRejectedValueOnce(new Error("fail"))
-      .mockResolvedValue("ok");
-
+  test.each([[1, [100, 100]], [2, [100, 200]], [0.5, [100, 50]], [0, [100, 0]]])("factor %p waits %p ms and logs the same numbers", async (factor, pauses) => {
+    jest.useFakeTimers();
     try {
-      await retryAsync(fn, { retries: 3, delay: 100, factor });
-    } finally {
-      globalThis.setTimeout = originalSetTimeout;
-    }
+      const fn = jest.fn()
+        .mockRejectedValueOnce(new Error("fail"))
+        .mockRejectedValueOnce(new Error("fail"))
+        .mockResolvedValue("ok");
 
-    expect(delays).toEqual(expected);
-    expect(log.warn.mock.calls.map(([message]) => Number(/Delay: ([0-9.]+)ms/.exec(message)[1]))).toEqual(expected);
+      const result = retryAsync(fn, { retries: 3, delay: 100, factor });
+      await jest.advanceTimersByTimeAsync(0);
+
+      for (const [index, pause] of pauses.entries()) {
+        const wait = Math.max(pause, 1); // a timer of 0 ms takes 1 ms, as in Node.js
+        await jest.advanceTimersByTimeAsync(wait - 1);
+        expect(fn).toHaveBeenCalledTimes(index + 1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(fn).toHaveBeenCalledTimes(index + 2);
+      }
+
+      await expect(result).resolves.toBe("ok");
+      expect(log.warn.mock.calls.map(([message]) => Number(/Delay: ([0-9.]+)ms/.exec(message)[1]))).toEqual(pauses);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test.each([[0], [1], [-2]])("retries %p makes one attempt and reports its error", async retries => {
