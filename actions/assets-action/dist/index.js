@@ -43317,8 +43317,8 @@ async function retryAsync(fn, options = {}) {
         throw error2;
       }
       action_logger_default.warn(`\u26A0\uFE0F Retrying due to error: ${error2.message}. Retries left: ${attempts}. Delay: ${constDelay}ms`);
-      constDelay *= factor;
       await new Promise((resolve2) => globalThis.setTimeout(resolve2, constDelay));
+      constDelay *= factor;
     }
   }
   throw new Error("\u2757\uFE0F Unknown error. All retries failed.");

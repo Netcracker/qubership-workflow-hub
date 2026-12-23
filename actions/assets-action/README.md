@@ -45,7 +45,7 @@ This action does not produce any step outputs. Upload results are written to the
    - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` beside the directory.
    - If it is a **file**, uses the file path directly.
 5. Calls `gh release upload <tag> <asset> --repo <owner>/<repo> --clobber` to upload the asset. The `--clobber` flag replaces any existing release asset with the same name.
-6. On upload failure, makes up to `retries` attempts in total, with `retry-delay-ms` initial delay, multiplied by `factor` after each attempt.
+6. On upload failure, makes up to `retries` attempts in total, with a first pause of `retry-delay-ms`, multiplied by `factor` for each pause after it.
 7. After all items are processed, writes a Markdown table to the GitHub Actions Job Summary showing each item's path, asset file name, and upload status.
 
 ---
@@ -84,7 +84,7 @@ This needs the release after `v3.2.0`: earlier versions, `v2.2.0` of the example
 
 ### Retry backoff
 
-With the default `factor: 1` the delay stays constant at `retry-delay-ms` between each retry. Setting `factor: 2` doubles the delay after every failed attempt (e.g. 1 s → 2 s → 4 s for three attempts).
+With the default `factor: 1` the delay stays constant at `retry-delay-ms` between each retry. Setting `factor: 2` doubles each next delay: three attempts wait 1 s and then 2 s. Releases up to `v3.2.0` multiply before the first pause too (2 s and 4 s).
 
 ---
 
