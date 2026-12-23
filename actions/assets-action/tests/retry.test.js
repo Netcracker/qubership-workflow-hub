@@ -62,4 +62,10 @@ describe("retryAsync", () => {
     expect(delays[0]).toBe(200);
     expect(delays[1]).toBe(400);
   });
+
+  test.each([[0], [1], [-2]])("retries %p makes one attempt and reports its error", async retries => {
+    const fn = jest.fn(async () => { throw new Error("denied"); });
+    await expect(retryAsync(fn, { retries, delay: 0 })).rejects.toThrow("denied");
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });

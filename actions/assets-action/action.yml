@@ -12,19 +12,19 @@ inputs:
     required: false
     default: "zip"
   compression-level:
-    description: "Compression level for the archive (0-9)"
+    description: "Compression level of zip and tar.gz archives, 0 (none) to 9. An invalid value gives a warning and 9."
     required: false
     default: "9"
   retries:
-    description: "How many times to retry upload on failure"
+    description: "Total number of upload attempts; 0 and 1 mean one attempt, no retry. An invalid value gives a warning and 3."
     required: false
     default: "3"
   retry-delay-ms:
-    description: "Delay between retries in milliseconds"
+    description: "Delay between retries in milliseconds, 0 or more"
     required: false
     default: "1000"
   factor:
-    description: "Exponential backoff factor for retries"
+    description: "Exponential backoff factor for retries, 0 or more"
     required: false
     default: "1"
   gh-timeout:

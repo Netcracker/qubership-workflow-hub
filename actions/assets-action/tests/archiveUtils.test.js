@@ -47,3 +47,17 @@ describe("archive creation", () => {
     await expect(addToArchive(root, "unknown", 9)).rejects.toThrow("Unsupported archive type");
   });
 });
+
+describe("compression level", () => {
+  test.each(["zip", "tar.gz"])("%s: level 0 gives a larger archive than level 9", async (type) => {
+    const size = async (level) => {
+      const dir = path.join(root, String(level), "data");
+      await fs.mkdir(dir, { recursive: true });
+      await fs.writeFile(path.join(dir, "a.txt"), "a".repeat(200000));
+      return (await fs.stat(await addToArchive(dir, type, level))).size;
+    };
+    const stored = await size(0);
+    expect(stored).toBeGreaterThan(200000);
+    expect(await size(9)).toBeLessThan(stored / 10);
+  });
+});

@@ -21,8 +21,9 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     }
     const output = fs.createWriteStream(archivePath);
     const archive = new Archive({
-        zlib: { level: compressionLevel },
+        zlib: { level: compressionLevel }, // zip
         gzip: archiveType === "tar.gz",
+        gzipOptions: { level: compressionLevel }, // tar.gz: the tar archiver does not read zlib
     });
 
     const archiveClosed = new Promise((resolve, reject) => {

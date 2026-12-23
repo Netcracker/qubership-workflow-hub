@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
-import { GH_TIMEOUT_ERROR, parseGhTimeout, resolveToken } from "./inputs.js";
+import { GH_TIMEOUT_ERROR, parseGhTimeout, parseNumber, resolveToken } from "./inputs.js";
 import { collectMatchedItems } from "./matcher.js";
 import { retryAsync } from "./retry.js";
 import Report from "./report.js";
@@ -14,15 +14,16 @@ import Report from "./report.js";
 
 
 async function getInput() {
+  const number = name => parseNumber(name, core.getInput(name), core.warning);
   return {
     releaseTag: core.getInput("tag", { required: true }),
     archiveType: core.getInput("archive-type").trim() || "zip",
     itemPath: core.getInput("item-path").trim(),
-    retries: parseInt(core.getInput("retries"), 10) || 3,
-    delay: parseInt(core.getInput("retry-delay-ms"), 10) || 1000,
-    factor: parseFloat(core.getInput("factor")) || 1,
+    retries: number("retries"),
+    delay: number("retry-delay-ms"),
+    factor: number("factor"),
     dryRun: core.getInput("dry-run") === "true",
-    compressionLevel: parseInt(core.getInput("compression-level"), 10) || 9,
+    compressionLevel: number("compression-level"),
     ghTimeout: parseGhTimeout(core.getInput("gh-timeout"))
   };
 }
