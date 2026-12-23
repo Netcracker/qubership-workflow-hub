@@ -95,7 +95,7 @@ Ask only what is missing after inferring from context:
 | Action | Purpose |
 | --- | --- |
 | `cla-assistant` | CLA / DCO signing via PR comments |
-| `pr-assigner` | Auto-assign reviewers based on config / CODEOWNERS |
+| `pr-assigner` | Assign users to a pull request from the assignees input, a configuration file, or CODEOWNERS |
 | `pr-add-messages` | Append commit messages to PR description |
 
 ### Notifications
@@ -135,7 +135,7 @@ Always resolve the latest release SHA dynamically:
 
 ```text
 1. WebFetch → https://api.github.com/repos/netcracker/qubership-workflow-hub/releases/latest
-   → extract .tag_name (e.g. v3.1.0)
+   → extract .tag_name (e.g. v3.2.0)
 2. WebFetch → https://api.github.com/repos/netcracker/qubership-workflow-hub/git/ref/tags/<tag_name>
    → extract .object.sha and .object.type
    - if .object.type == "commit" → use .object.sha directly
@@ -143,7 +143,7 @@ Always resolve the latest release SHA dynamically:
 3. Use that commit SHA in uses: lines. Never use .target_commitish — it is a branch name, not a SHA.
 ```
 
-If the GitHub API is unavailable, fall back to the last known SHA: `bea3f70f0a42c5e19af0ab3d5ea2d64b9114730c` (v3.1.0).
+If the GitHub API is unavailable, fall back to the last known SHA: `2ce06b6025299e677e945f75bd627b13e6b82e49` (v3.2.0).
 
 ```yaml
 uses: netcracker/qubership-workflow-hub/actions/docker-action@<resolved-sha>  # <resolved-tag>

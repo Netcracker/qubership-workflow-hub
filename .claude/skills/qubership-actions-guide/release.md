@@ -196,9 +196,11 @@ are saved as artifacts and downloaded in the `github-release` job before `assets
 | Input | Description |
 | --- | --- |
 | `tag` | Release tag to upload assets to |
-| `item-path` | Comma-separated file paths or glob patterns, e.g. `./*.tgz` |
+| `item-path` | Comma-separated file paths or glob patterns, e.g. `./*.tgz`. A directory that a pattern matches is archived whole and its contents are not uploaded again; `dist/*` gives each file and one archive per subdirectory |
 | `archive-type` | `zip` (default), `tar`, `tar.gz` — used when item is a directory |
-| `retries` | Upload retry attempts, default `3` |
+| `retries` | Total upload attempts, default `3`; `1` = no retry (`0` too, only after v3.2.0) |
+| `gh-timeout` | Seconds for one upload attempt, 5 to 3600, default `600`. Needs the release after v3.2.0 |
+| `dry-run` | `true` — list what would be uploaded, upload nothing, no token needed. Needs the release after v3.2.0: earlier versions ignore it and **really upload**, so never write it for them |
 
 Requires `permissions: contents: write`.
 
