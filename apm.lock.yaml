@@ -1,5 +1,5 @@
 lockfile_version: '1'
-generated_at: '2026-12-23T08:18:10.088957+00:00'
+generated_at: '2026-12-23T08:47:01.528790+00:00'
 apm_version: 0.20.0
 dependencies:
 - repo_url: Netcracker/qubership-ai-packages
@@ -51,7 +51,7 @@ dependencies:
     .claude/skills/qubership-actions-guide/maven.md: sha256:beaac9a1c0895bc5138f2c48f6dcb11dacef2161d7738ac65bc79ae35ae37c01
     .claude/skills/qubership-actions-guide/notifications.md: sha256:c345b05e92c998d28e42b6948c2d95d73714a4259fdfd15ee291e051ce8bab0c
     .claude/skills/qubership-actions-guide/pr.md: sha256:e6219d54a55ed551be0db5c203b65fc9591a454420f66e27c048dde57eaf48b8
-    .claude/skills/qubership-actions-guide/release.md: sha256:f98ea70c1685f0e0ff8693560a38645e3f03570c5141b7de36ac322f73ed096a
+    .claude/skills/qubership-actions-guide/release.md: sha256:904585a82ebe5b1b52d220607ff0e5e329f9a2ab5971160115e1cd889ac5f6b9
     .claude/skills/qubership-actions-guide/security.md: sha256:f6ca0bf8e7d63e8d30aa8051e7f5a1839e89d3af36f54aea6021907af738fe63
     .claude/skills/qubership-actions-guide/utilities.md: sha256:bc354bbc128481be6f782d17a613ed56e116bb6c7907844fb753189d15525cbe
     .claude/skills/qubership-templates-guide/SKILL.md: sha256:ddd0188459ddeed3d6edd7b593d65302a844c80a5c85989194d81a547b5ee0be

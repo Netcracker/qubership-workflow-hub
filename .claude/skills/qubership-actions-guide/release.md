@@ -200,6 +200,7 @@ are saved as artifacts and downloaded in the `github-release` job before `assets
 | `archive-type` | `zip` (default), `tar`, `tar.gz` — used when item is a directory |
 | `retries` | Total upload attempts, default `3`; `1` = no retry (`0` too, only after v3.2.0) |
 | `gh-timeout` | Seconds for one upload attempt, 5 to 3600, default `600`. Needs the release after v3.2.0 |
+| `dry-run` | `true` — list what would be uploaded, upload nothing, no token needed. Needs the release after v3.2.0: earlier versions ignore it and **really upload**, so never write it for them |
 
 Requires `permissions: contents: write`.
 
