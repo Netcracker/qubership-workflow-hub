@@ -129,7 +129,9 @@ jobs:
 - The `release` tag must already exist; the workflow does not create it.
 - The Docker and Helm configuration paths are evaluated after checkout and must exist in the repository.
 - The chart-update phase creates and pushes a `release-<release>` branch before the final Docker
-  builds. If an image build fails, the branch remains but no charts are published.
+  builds. If an image build fails, the branch remains but no charts are published. Use **Re-run failed jobs**
+  to continue. A new full run with the same version fails on pushing the existing branch: delete
+  `release-<release>` first.
 - The workflow publishes charts to GHCR and creates a GitHub Release, so do not use it with a token
   that lacks `contents: write` and `packages: write`.
 - Pin to a full 40-character commit SHA with the release tag as a trailing comment, e.g.
