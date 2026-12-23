@@ -22,8 +22,8 @@ Upload files and folders from the workspace to a GitHub release. Directories are
 | `tag` | Git tag of the release to upload assets to. | Yes | — |
 | `item-path` | Comma-separated list of file/folder paths or glob patterns to upload. Directories are archived; files are uploaded directly. | Yes | — |
 | `archive-type` | Archive format used when packaging a directory. Supported values: `zip`, `tar`, `tar.gz`. | No | `zip` |
-| `compression-level` | Compression level for the archive (0 = no compression, 9 = maximum). | No | `9` |
-| `retries` | Number of upload retry attempts on failure. | No | `3` |
+| `compression-level` | Compression level of `zip` and `tar.gz` archives (0 = no compression, 9 = maximum). `tar` is never compressed. | No | `9` |
+| `retries` | Total number of upload attempts; `0` and `1` mean one attempt, no retry. | No | `3` |
 | `retry-delay-ms` | Initial delay between retry attempts in milliseconds. | No | `1000` |
 | `gh-timeout` | Seconds for one upload attempt, a whole number from 5 to 3600. An attempt that does not end in time is stopped and counts as failed. | No | `600` |
 | `factor` | Exponential backoff multiplier applied to the delay after each retry. `1` keeps the delay constant. | No | `1` |
@@ -45,7 +45,7 @@ This action does not produce any step outputs. Upload results are written to the
    - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` beside the directory.
    - If it is a **file**, uses the file path directly.
 5. Calls `gh release upload <tag> <asset> --repo <owner>/<repo> --clobber` to upload the asset. The `--clobber` flag replaces any existing release asset with the same name.
-6. On upload failure, retries up to `retries` times with `retry-delay-ms` initial delay, multiplied by `factor` after each attempt.
+6. On upload failure, makes up to `retries` attempts in total, with `retry-delay-ms` initial delay, multiplied by `factor` after each attempt.
 7. After all items are processed, writes a Markdown table to the GitHub Actions Job Summary showing each item's path, asset file name, and upload status.
 
 ---
@@ -75,6 +75,12 @@ The token is read from the environment of the step: `GITHUB_TOKEN` first, then `
 ### Timeout
 
 `gh-timeout` is for each attempt, not for all of them; the default of 600 s leaves room for a large file (500 MB at 5 MB/s takes about 100 s). A hung `gh` is killed, the attempt fails with the message "did not end in N s", and the retries go on. The output of `gh` is captured, cleaned of tokens and written to the log; an error message and the summary hold only its last 4096 characters.
+
+### Numeric inputs
+
+`retries`, `retry-delay-ms`, `factor` and `compression-level` take `0` as a value; a missing or empty one is the default. A value that is not valid (`abc`, `-1`, `1.5` where a whole number is expected, a level above 9) gives a warning and the default. Numbers are written in plain decimal form: `factor` takes `2` or `1.5`, not `1e2`.
+
+This needs the release after `v3.2.0`: earlier versions, `v2.2.0` of the examples below too, read `0` as the default and do not apply the level to `tar.gz`.
 
 ### Retry backoff
 

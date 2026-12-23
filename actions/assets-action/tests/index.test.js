@@ -29,8 +29,12 @@ jest.unstable_mockModule("../src/assetsUploader.js", () => ({
 jest.unstable_mockModule("../src/report.js", () => ({
   default: jest.fn().mockImplementation(() => ({ writeSummary })),
 }));
+const retryOptions = jest.fn();
 jest.unstable_mockModule("../src/retry.js", () => ({
-  retryAsync: fn => fn(),
+  retryAsync: (fn, options) => {
+    retryOptions(options);
+    return fn();
+  },
 }));
 
 async function executeAction() {
@@ -62,6 +66,17 @@ describe("assets action execution", () => {
     archive.mockResolvedValue("files.zip");
     upload.mockResolvedValue(undefined);
     writeSummary.mockResolvedValue(undefined);
+  });
+
+  test("0 in the numeric inputs is passed on, not replaced by the default", async () => {
+    getInput.mockImplementation(name => ({
+      tag: "test-release", "item-path": "files", retries: "0", "retry-delay-ms": "0", factor: "0", "compression-level": "0",
+    })[name] || "");
+    stat.mockResolvedValue({ isDirectory: () => true, isFile: () => false });
+    statSync.mockReturnValue({ isDirectory: () => true });
+    await executeAction();
+    expect(archive).toHaveBeenCalledWith("file.txt", "zip", 0);
+    expect(retryOptions).toHaveBeenCalledWith({ retries: 0, delay: 0, factor: 0 });
   });
 
   test("uploads a matching file and reports success", async () => {

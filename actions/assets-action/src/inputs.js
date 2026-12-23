@@ -20,3 +20,22 @@ export function resolveToken(env) {
     }
     return null;
 }
+
+// The numeric inputs: a missing or empty value is the default and 0 is a value like any other. A value that is not
+// valid gives the default and a warning, not an error, so that a workflow that runs today does not start to fail.
+export const NUMERIC_INPUTS = {
+    retries: { fallback: 3, whole: true, expected: "a whole number, 0 or more" },
+    "retry-delay-ms": { fallback: 1000, whole: true, expected: "a whole number, 0 or more" },
+    factor: { fallback: 1, whole: false, expected: "a number, 0 or more" },
+    "compression-level": { fallback: 9, whole: true, max: 9, expected: "a whole number from 0 to 9" },
+};
+
+export function parseNumber(name, value, warn) {
+    const { fallback, whole, max = Number.MAX_SAFE_INTEGER, expected } = NUMERIC_INPUTS[name];
+    const text = String(value ?? "").trim();
+    if (text === "") return fallback;
+    const pattern = whole ? /^[0-9]+$/ : /^([0-9]+(\.[0-9]*)?|\.[0-9]+)$/;
+    if (pattern.test(text) && Number(text) <= max) return Number(text);
+    warn(`⚠️ Input "${name}" must be ${expected}, got "${text}": the default ${fallback} is used.`);
+    return fallback;
+}

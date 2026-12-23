@@ -42316,7 +42316,10 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
   const output = import_node_fs.default.createWriteStream(archivePath);
   const archive = new Archive({
     zlib: { level: compressionLevel },
-    gzip: archiveType === "tar.gz"
+    // zip
+    gzip: archiveType === "tar.gz",
+    gzipOptions: { level: compressionLevel }
+    // tar.gz: the tar archiver does not read zlib
   });
   const archiveClosed = new Promise((resolve2, reject) => {
     output.on("close", () => {
@@ -42427,6 +42430,21 @@ function resolveToken(env) {
     if (value) return value;
   }
   return null;
+}
+var NUMERIC_INPUTS = {
+  retries: { fallback: 3, whole: true, expected: "a whole number, 0 or more" },
+  "retry-delay-ms": { fallback: 1e3, whole: true, expected: "a whole number, 0 or more" },
+  factor: { fallback: 1, whole: false, expected: "a number, 0 or more" },
+  "compression-level": { fallback: 9, whole: true, max: 9, expected: "a whole number from 0 to 9" }
+};
+function parseNumber(name, value, warn) {
+  const { fallback, whole, max = Number.MAX_SAFE_INTEGER, expected } = NUMERIC_INPUTS[name];
+  const text = String(value ?? "").trim();
+  if (text === "") return fallback;
+  const pattern = whole ? /^[0-9]+$/ : /^([0-9]+(\.[0-9]*)?|\.[0-9]+)$/;
+  if (pattern.test(text) && Number(text) <= max) return Number(text);
+  warn(`\u26A0\uFE0F Input "${name}" must be ${expected}, got "${text}": the default ${fallback} is used.`);
+  return fallback;
 }
 
 // src/matcher.js
@@ -43289,17 +43307,18 @@ var action_logger_default = new Logger();
 async function retryAsync(fn, options = {}) {
   let { retries = 3, delay = 1e3, factor = 1 } = options;
   let constDelay = delay;
-  while (retries > 0) {
+  let attempts = Math.max(retries, 1);
+  while (attempts > 0) {
     try {
       return await fn();
     } catch (error2) {
-      retries--;
-      if (retries === 0) {
+      attempts--;
+      if (attempts === 0) {
         throw error2;
       }
-      action_logger_default.warn(`\u26A0\uFE0F Retrying due to error: ${error2.message}. Retries left: ${retries}. Delay: ${constDelay}ms`);
+      action_logger_default.warn(`\u26A0\uFE0F Retrying due to error: ${error2.message}. Retries left: ${attempts}. Delay: ${constDelay}ms`);
       constDelay *= factor;
-      await new Promise((resolve2) => setTimeout(resolve2, constDelay));
+      await new Promise((resolve2) => globalThis.setTimeout(resolve2, constDelay));
     }
   }
   throw new Error("\u2757\uFE0F Unknown error. All retries failed.");
@@ -43359,15 +43378,16 @@ var report_default = Report;
 
 // src/index.js
 async function getInput2() {
+  const number = (name) => parseNumber(name, getInput(name), warning);
   return {
     releaseTag: getInput("tag", { required: true }),
     archiveType: getInput("archive-type").trim() || "zip",
     itemPath: getInput("item-path").trim(),
-    retries: parseInt(getInput("retries"), 10) || 3,
-    delay: parseInt(getInput("retry-delay-ms"), 10) || 1e3,
-    factor: parseFloat(getInput("factor")) || 1,
+    retries: number("retries"),
+    delay: number("retry-delay-ms"),
+    factor: number("factor"),
     dryRun: getInput("dry-run") === "true",
-    compressionLevel: parseInt(getInput("compression-level"), 10) || 9,
+    compressionLevel: number("compression-level"),
     ghTimeout: parseGhTimeout(getInput("gh-timeout"))
   };
 }
