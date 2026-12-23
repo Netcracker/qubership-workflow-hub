@@ -39,6 +39,10 @@ inputs:
     description: "Publish helm charts to the ghcr registry"
     required: false
     default: "false"
+  skip-version-update:
+    description: "Skip updating chart and image versions (and release branch creation/commit), e.g. to package or publish charts already updated by a previous run"
+    required: false
+    default: "false"
   helm-version:
     description: "Helm version to install. Overrides helm_version from the config file. If neither is set, 'latest' is used."
     required: false
@@ -98,7 +102,7 @@ runs:
         done
 
     - name: "Create release branch"
-      if: ${{ inputs.create-release-branch == 'true' }}
+      if: ${{ inputs.create-release-branch == 'true' && inputs.skip-version-update != 'true' }}
       id: create-release-branch
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -116,6 +120,7 @@ runs:
 
     - name: "Update chart and images versions"
       id: update-versions
+      if: ${{ inputs.skip-version-update != 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -140,6 +145,7 @@ runs:
           --default-tag "${default_tag}"
 
     - name: "Summary"
+      if: ${{ inputs.skip-version-update != 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -154,7 +160,7 @@ runs:
         fi
 
     - name: "Commit changed files"
-      if: ${{ inputs.create-release-branch == 'true' }}
+      if: ${{ inputs.create-release-branch == 'true' && inputs.skip-version-update != 'true' }}
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:

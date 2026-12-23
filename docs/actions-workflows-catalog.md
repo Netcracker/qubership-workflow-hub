@@ -21,7 +21,7 @@ Always check that document before modifying or depending on a deprecated compone
 | [branch-action](../actions/branch-action/README.md)                             | Create a new branch from a tag/branch with auto-named conventions and optional push    |
 | [cdxgen](../actions/cdxgen/README.md)                                           | Generate a CycloneDX SBOM and optional vulnerability report for the project            |
 | [chart-version](../actions/chart-version/README.md)                             | Update version/appVersion fields in a Helm Chart.yaml                                  |
-| [charts-values-update-action](../actions/charts-values-update-action/README.md) | Bump image versions in Helm values.yaml and prepare a chart release                    |
+| [charts-values-update-action](../actions/charts-values-update-action/README.md) | Bump image versions in Helm values.yaml and optionally package/publish chart releases |
 | [cla-assistant](../actions/cla-assistant/README.md)                             | Enforce CLA/DCO signing on pull requests via comment-based signatures                  |
 | [config-resolver](../actions/config-resolver/README.md)                         | Schema-aware config resolver emitting flat JSON — docker/v1 by default, generic flattening for any other schema |
 | [container-package-cleanup](../actions/container-package-cleanup/README.md)     | Delete stale GHCR container images or Maven package versions by age and tag rules      |

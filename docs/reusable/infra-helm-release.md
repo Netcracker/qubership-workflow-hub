@@ -1,8 +1,9 @@
 # 🚀 [REUSABLE] [INFRA] Helm Charts Release Workflow
 
 Releases Helm charts and their Docker images from a versioned release branch. The workflow validates
-the requested tag, performs a matrix dry-run of Docker builds, updates and publishes Helm charts,
-builds release images, and publishes a GitHub Release with the chart packages.
+the requested tag, performs a matrix dry-run of Docker builds, updates chart versions, builds release
+images, publishes Helm charts only after the images are pushed, and publishes a GitHub Release with
+the chart packages.
 
 ## Features
 
@@ -10,8 +11,8 @@ builds release images, and publishes a GitHub Release with the chart packages.
 - Loads Docker components from a JSON configuration file.
 - Performs a fail-fast, parallel dry-run Docker build for every configured component.
 - Updates chart versions and image references from a Helm release configuration file.
-- Packages and publishes Helm charts to GHCR.
 - Creates or updates the `release-<version>` branch and builds release images from it.
+- Packages and publishes Helm charts to GHCR only after all release images are built successfully.
 - Publishes a GitHub Release and uploads the packaged chart archives as release assets.
 - Limits concurrent matrix jobs with `max-parallel`.
 
@@ -40,9 +41,9 @@ The workflow first checks that the value supplied to `release` is an existing Gi
 loads the Docker component list and runs a dry-run Docker build for every component. These builds
 use tags in the form `<release>_dry_run` and must all succeed before the release proceeds.
 
-The chart-release phase updates chart metadata and image references using the Helm configuration,
-creates the `release-<release>` branch, packages the charts, and publishes them to GHCR. It exposes
-an internal JSON mapping of component names to resolved image versions. For example:
+The chart-update phase updates chart metadata and image references using the Helm configuration and
+creates the `release-<release>` branch. It exposes an internal JSON mapping of component names to
+resolved image versions. For example:
 
 ```json
 {
@@ -51,9 +52,12 @@ an internal JSON mapping of component names to resolved image versions. For exam
 }
 ```
 
-The release Docker matrix builds from `release-<release>`, using each component's resolved image
-version and `latest` as image tags. Finally, the workflow checks out the release branch, publishes
-a GitHub Release tagged with the requested version, and uploads the generated `.tgz` chart packages.
+The release Docker matrix then builds from `release-<release>`, using each component's resolved image
+version and `latest` as image tags. Only after every Docker image build succeeds does the
+chart-publish phase check out the release branch, package the updated charts, and publish them to
+GHCR. This ordering guarantees that a failed image build never leaves a published chart pointing to
+a missing image tag. Finally, the workflow checks out the release branch, publishes a GitHub Release
+tagged with the requested version, and uploads the generated `.tgz` chart packages.
 
 ## Additional Information
 
@@ -124,7 +128,8 @@ jobs:
 
 - The `release` tag must already exist; the workflow does not create it.
 - The Docker and Helm configuration paths are evaluated after checkout and must exist in the repository.
-- The release action creates and pushes a `release-<release>` branch before the final Docker builds.
+- The chart-update phase creates and pushes a `release-<release>` branch before the final Docker
+  builds. If an image build fails, the branch remains but no charts are published.
 - The workflow publishes charts to GHCR and creates a GitHub Release, so do not use it with a token
   that lacks `contents: write` and `packages: write`.
 - Pin to a full 40-character commit SHA with the release tag as a trailing comment, e.g.

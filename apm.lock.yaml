@@ -47,7 +47,7 @@ dependencies:
     .claude/skills/qubership-actions-guide/cla.md: sha256:913e1a73fa6332d638c206f510b9bbc618c3f76a4fbab7498269d0d105963e32
     .claude/skills/qubership-actions-guide/cleanup.md: sha256:4429d347df8ef1f86ec74ad21cb6870339dcda018826dd78dda31b8c9e64c264
     .claude/skills/qubership-actions-guide/docker.md: sha256:fa17581b61f3d0df4f92fb76730f4e3443f76cde27444c69c0fafc4c24092e23
-    .claude/skills/qubership-actions-guide/helm.md: sha256:2ea93804c4b487ead21619bd17858d9576f71e1def26531548f4ff1d22a00824
+    .claude/skills/qubership-actions-guide/helm.md: sha256:3cdefa3971a795742779d013b080f5982977f5ff3fb67260a9c729560edd9c17
     .claude/skills/qubership-actions-guide/maven.md: sha256:beaac9a1c0895bc5138f2c48f6dcb11dacef2161d7738ac65bc79ae35ae37c01
     .claude/skills/qubership-actions-guide/notifications.md: sha256:091054c71d64e0acda59de052e8a62ff7d51e605672de9d77e03d984212c1e86
     .claude/skills/qubership-actions-guide/pr.md: sha256:b584affbec960cac32d107806ebf7fe10394609788941579c42c1b38c478f1f9
