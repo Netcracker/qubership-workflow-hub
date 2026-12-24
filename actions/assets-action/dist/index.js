@@ -43469,7 +43469,11 @@ async function reportDryRun(items, directories, input, owner, repo) {
 async function reportDuplicates(duplicates, items, input, owner, repo) {
   const conflicts = new Map(duplicates.flatMap(([name, paths]) => paths.map((itemPath) => [itemPath, name])));
   const entries = items.map((itemPath) => conflicts.has(itemPath) ? { fileName: conflicts.get(itemPath), itemPath, success: "Duplicate", error: `More than one item is named ${conflicts.get(itemPath)}` } : { fileName: null, itemPath, success: "Skipped", error: "Nothing is uploaded while two items share a name" });
-  await new report_default().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: input.dryRun });
+  try {
+    await new report_default().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: input.dryRun });
+  } catch (error2) {
+    warning(`Could not write the job summary: ${error2.message}`);
+  }
   setFailed(duplicatesMessage(duplicates));
 }
 async function run() {

@@ -63,7 +63,12 @@ async function reportDuplicates(duplicates, items, input, owner, repo) {
     ? { fileName: conflicts.get(itemPath), itemPath, success: "Duplicate", error: `More than one item is named ${conflicts.get(itemPath)}` }
     : { fileName: null, itemPath, success: "Skipped", error: "Nothing is uploaded while two items share a name" });
 
-  await new Report().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: input.dryRun });
+  // The names are the reason of the failure: a summary that cannot be written must not hide them.
+  try {
+    await new Report().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: input.dryRun });
+  } catch (error) {
+    core.warning(`Could not write the job summary: ${error.message}`);
+  }
   core.setFailed(duplicatesMessage(duplicates));
 }
 

@@ -296,6 +296,15 @@ describe("assets action execution", () => {
       expect(statuses()).toEqual([["a/app.jar", "Duplicate"], ["b/app.jar", "Duplicate"], ["dist", "Skipped"]]);
     });
 
+    test("a job summary that cannot be written does not hide the names", async () => {
+      writeSummary.mockRejectedValue(new Error("no summary file"));
+      matched(["a/app.jar", "b/app.jar"]);
+      await executeAction();
+      nothingDone();
+      expect(setFailed).toHaveBeenCalledTimes(1);
+      expect(setFailed.mock.calls[0][0]).toContain("app.jar:\n  - a/app.jar\n  - b/app.jar");
+    });
+
     test("different names are uploaded", async () => {
       matched(["a/app.jar", "b/lib.jar"]);
       await executeAction();
