@@ -12,7 +12,7 @@ Upload files and folders from the workspace to a GitHub release. Directories are
 - Uploads all assets to a GitHub release identified by `tag` using the `gh` CLI with `--clobber` (overwrites existing assets of the same name).
 - Retries failed uploads with configurable delay and exponential backoff factor.
 - Supports a dry run that lists what would be uploaded and uploads nothing.
-- Writes a Job Summary table showing upload status (`Uploaded`, `Failed`, `NotFound`) for every processed item.
+- Writes a Job Summary table showing upload status (`Uploaded`, `Failed`, `NotFound`, `Duplicate asset name`, `Skipped due to conflicts`) for every processed item.
 
 ---
 
@@ -42,13 +42,14 @@ This action does not produce any step outputs. Upload results are written to the
 
 1. Reads all inputs: `tag`, `item-path`, `archive-type`, `compression-level`, `retries`, `retry-delay-ms`, `factor`, `gh-timeout`, `dry-run`.
 2. Splits `item-path` on commas and expands each entry using `@actions/glob`. Directories and matching files are collected into a de-duplicated set.
-3. Fails immediately if no files or directories match the provided patterns. With `dry-run: true` it lists the items with their asset names and ends here.
-4. For each matched item:
+3. Fails immediately if no files or directories match the provided patterns.
+4. Fails if two items would get the same asset name, see [Unique asset names](#unique-asset-names). With `dry-run: true` it then lists the items with their asset names and ends here.
+5. For each matched item:
    - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` beside the directory.
    - If it is a **file**, uses the file path directly.
-5. Calls `gh release upload <tag> <asset> --repo <owner>/<repo> --clobber` to upload the asset. The `--clobber` flag replaces any existing release asset with the same name.
-6. On upload failure, makes up to `retries` attempts in total, with a first pause of `retry-delay-ms`, multiplied by `factor` for each pause after it.
-7. After all items are processed, writes a Markdown table to the GitHub Actions Job Summary showing each item's path, asset file name, and upload status.
+6. Calls `gh release upload <tag> <asset> --repo <owner>/<repo> --clobber` to upload the asset. The `--clobber` flag replaces any existing release asset with the same name.
+7. On upload failure, makes up to `retries` attempts in total, with a first pause of `retry-delay-ms`, multiplied by `factor` for each pause after it.
+8. After all items are processed, writes a Markdown table to the GitHub Actions Job Summary showing each item's path, asset file name, and upload status.
 
 ---
 
@@ -69,6 +70,14 @@ Patterns are independent: `dist, dist/a.txt` uploads both the archive `dist.zip`
 ### Archive naming
 
 When a directory is archived, the output file is placed in the **same parent directory** as the source folder and named `<folder-name>.<archive-type>`. For example, archiving `dist/my-app` with `archive-type: zip` produces `dist/my-app.zip`.
+
+### Unique asset names
+
+The asset name of a file is its own name, of a directory `<folder-name>.<archive-type>`. Two matched items of one name, such as `a/app.jar` and `b/app.jar`, or a folder `dist` and a file `dist.zip`, fail the step before anything is archived or uploaded, in a dry run too. All shared names are listed at once.
+
+The names are compared exactly, as they are on the runner. GitHub changes some characters of an asset name, so names such as `my app.jar` and `my.app.jar` are not reported and the second still replaces the first.
+
+This needs the release after `v3.2.0`: earlier versions silently replace one such item with the other.
 
 ### Token
 

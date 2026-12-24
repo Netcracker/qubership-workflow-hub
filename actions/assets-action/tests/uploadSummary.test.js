@@ -47,3 +47,18 @@ describe("the job summary of a dry run", () => {
     expect(written).not.toMatch(/Uploaded|unknown/);
   });
 });
+
+describe("the job summary of a name conflict", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test("names both statuses and never says uploaded", async () => {
+    await new Report().writeSummary([
+      { fileName: "app.jar", itemPath: "a/app.jar", success: "Duplicate", error: "" },
+      { fileName: null, itemPath: "docs/readme.txt", success: "Skipped", error: "" },
+    ], "owner", "repo", "v1");
+    const written = JSON.stringify([summary.addRaw.mock.calls, summary.addTable.mock.calls]);
+    expect(written).toContain("Duplicate asset name");
+    expect(written).toContain("Skipped due to conflicts");
+    expect(written).not.toMatch(/Uploaded|unknown/);
+  });
+});

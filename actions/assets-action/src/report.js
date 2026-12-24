@@ -35,6 +35,12 @@ class Report {
                 case "DryRun":
                     statusCell = archived ? "🔎 Would archive and upload" : "🔎 Would upload";
                     break;
+                case "Duplicate":
+                    statusCell = "❗️ Duplicate asset name";
+                    break;
+                case "Skipped":
+                    statusCell = "⚠️ Skipped due to conflicts";
+                    break;
                 case "Failed":
                     statusCell = `❗️ Failed`;
                     break;

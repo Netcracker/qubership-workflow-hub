@@ -8,6 +8,7 @@ import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
 import { GH_TIMEOUT_ERROR, parseDryRun, parseGhTimeout, parseNumber, resolveToken, DRY_RUN_ERROR } from "./inputs.js";
 import { assetName } from "./assetName.js";
+import { duplicatesMessage, findDuplicateAssetNames } from "./duplicates.js";
 import { collectMatchedItems } from "./matcher.js";
 import { retryAsync } from "./retry.js";
 import Report from "./report.js";
@@ -55,6 +56,22 @@ async function reportDryRun(items, directories, input, owner, repo) {
   core.info("✅ Dry run completed: nothing was uploaded.");
 }
 
+// Two items of one name: with --clobber one would silently replace the other, so nothing is archived or uploaded.
+async function reportDuplicates(duplicates, items, input, owner, repo) {
+  const conflicts = new Map(duplicates.flatMap(([name, paths]) => paths.map(itemPath => [itemPath, name])));
+  const entries = items.map(itemPath => conflicts.has(itemPath)
+    ? { fileName: conflicts.get(itemPath), itemPath, success: "Duplicate", error: `More than one item is named ${conflicts.get(itemPath)}` }
+    : { fileName: null, itemPath, success: "Skipped", error: "Nothing is uploaded while two items share a name" });
+
+  // The names are the reason of the failure: a summary that cannot be written must not hide them.
+  try {
+    await new Report().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: input.dryRun });
+  } catch (error) {
+    core.warning(`Could not write the job summary: ${error.message}`);
+  }
+  core.setFailed(duplicatesMessage(duplicates));
+}
+
 async function run() {
   try {
     const input = await getInput();
@@ -87,6 +104,12 @@ async function run() {
     core.info(`🔹 Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
       core.setFailed(`❗️ No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
+      return;
+    }
+
+    const duplicates = findDuplicateAssetNames(matchedFiles, directories, input.archiveType);
+    if (duplicates.length > 0) {
+      await reportDuplicates(duplicates, matchedFiles, input, owner, repo);
       return;
     }
 

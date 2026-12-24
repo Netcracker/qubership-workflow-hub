@@ -257,4 +257,59 @@ describe("assets action execution", () => {
       expect(upload).toHaveBeenCalledWith("file.txt");
     });
   });
+
+  describe("items with the same asset name", () => {
+    const withInputs = extra => getInput.mockImplementation(name => ({
+      tag: "test-release", "item-path": "files", retries: "1", "dry-run": "false", ...extra,
+    })[name] ?? "");
+    const matched = (items, directories = []) => {
+      createGlob.mockResolvedValue({ async *globGenerator() { yield* items; } });
+      stat.mockImplementation(async item => ({ isDirectory: () => directories.includes(item), isFile: () => !directories.includes(item) }));
+      statSync.mockImplementation(item => ({ isDirectory: () => directories.includes(item) }));
+    };
+    const statuses = () => writeSummary.mock.calls[0][0].map(({ itemPath, success }) => [itemPath, success]);
+    const nothingDone = () => {
+      expect(upload).not.toHaveBeenCalled();
+      expect(archive).not.toHaveBeenCalled();
+      expect(Uploader).not.toHaveBeenCalled();
+    };
+
+    test.each([["a real run", "false"], ["a dry run without a token", "true"]])("%s fails and uploads nothing, unique items neither", async (_, dryRun) => {
+      if (dryRun === "true") delete process.env.GITHUB_TOKEN;
+      withInputs({ "dry-run": dryRun });
+      matched(["docs/readme.txt", "a/app.jar", "b/app.jar", "f/dist", "g/dist"], ["f/dist", "g/dist"]);
+      await executeAction();
+      nothingDone();
+      expect(statuses()).toEqual([
+        ["docs/readme.txt", "Skipped"], ["a/app.jar", "Duplicate"], ["b/app.jar", "Duplicate"], ["f/dist", "Duplicate"], ["g/dist", "Duplicate"],
+      ]);
+      expect(setFailed).toHaveBeenCalledTimes(1);
+      expect(setFailed.mock.calls[0][0]).toContain("app.jar:\n  - a/app.jar\n  - b/app.jar");
+      expect(setFailed.mock.calls[0][0]).toContain("dist.zip:\n  - f/dist\n  - g/dist");
+    });
+
+    test("a conflict together with an unsupported archive type writes nothing", async () => {
+      withInputs({ "archive-type": "rar" });
+      matched(["a/app.jar", "b/app.jar", "dist"], ["dist"]);
+      await executeAction();
+      nothingDone();
+      expect(statuses()).toEqual([["a/app.jar", "Duplicate"], ["b/app.jar", "Duplicate"], ["dist", "Skipped"]]);
+    });
+
+    test("a job summary that cannot be written does not hide the names", async () => {
+      writeSummary.mockRejectedValue(new Error("no summary file"));
+      matched(["a/app.jar", "b/app.jar"]);
+      await executeAction();
+      nothingDone();
+      expect(setFailed).toHaveBeenCalledTimes(1);
+      expect(setFailed.mock.calls[0][0]).toContain("app.jar:\n  - a/app.jar\n  - b/app.jar");
+    });
+
+    test("different names are uploaded", async () => {
+      matched(["a/app.jar", "b/lib.jar"]);
+      await executeAction();
+      expect(upload).toHaveBeenCalledTimes(2);
+      expect(setFailed).not.toHaveBeenCalled();
+    });
+  });
 });
