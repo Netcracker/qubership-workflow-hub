@@ -42,8 +42,8 @@ This action does not produce any step outputs. Upload results are written to the
 
 1. Reads all inputs: `tag`, `item-path`, `archive-type`, `compression-level`, `retries`, `retry-delay-ms`, `factor`, `gh-timeout`, `dry-run`.
 2. Splits `item-path` on commas and expands each entry using `@actions/glob`. Directories and matching files are collected into a de-duplicated set.
-3. Fails immediately if no files or directories match the provided patterns. With `dry-run: true` it lists the items with their asset names and ends here.
-4. Fails if two items would get the same asset name, see [Unique asset names](#unique-asset-names).
+3. Fails immediately if no files or directories match the provided patterns.
+4. Fails if two items would get the same asset name, see [Unique asset names](#unique-asset-names). With `dry-run: true` it then lists the items with their asset names and ends here.
 5. For each matched item:
    - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` beside the directory.
    - If it is a **file**, uses the file path directly.
