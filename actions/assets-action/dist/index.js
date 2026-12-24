@@ -42464,6 +42464,30 @@ function parseDryRun(value) {
 }
 var DRY_RUN_ERROR = 'Input "dry-run" must be "true" or "false".';
 
+// src/duplicates.js
+function findDuplicateAssetNames(items, directories, archiveType) {
+  const byName = /* @__PURE__ */ new Map();
+  for (const itemPath of items) {
+    let name;
+    try {
+      name = assetName(itemPath, directories.has(itemPath), archiveType);
+    } catch {
+      continue;
+    }
+    byName.set(name, [...byName.get(name) ?? [], itemPath]);
+  }
+  return [...byName].filter(([, paths]) => paths.length > 1);
+}
+function duplicatesMessage(duplicates) {
+  const groups = duplicates.map(([name, paths]) => `${name}:
+${paths.map((itemPath) => `  - ${itemPath}`).join("\n")}`);
+  return `Duplicate release asset names detected:
+
+${groups.join("\n\n")}
+
+No assets were archived or uploaded.`;
+}
+
 // src/matcher.js
 var import_node_fs2 = __toESM(require("node:fs"), 1);
 var import_node_path4 = __toESM(require("node:path"), 1);
@@ -43381,6 +43405,12 @@ var Report = class {
         case "DryRun":
           statusCell = archived ? "\u{1F50E} Would archive and upload" : "\u{1F50E} Would upload";
           break;
+        case "Duplicate":
+          statusCell = "\u2757\uFE0F Duplicate asset name";
+          break;
+        case "Skipped":
+          statusCell = "\u26A0\uFE0F Skipped due to conflicts";
+          break;
         case "Failed":
           statusCell = `\u2757\uFE0F Failed`;
           break;
@@ -43435,6 +43465,12 @@ async function reportDryRun(items, directories, input, owner, repo) {
   }
   info("\u2705 Dry run completed: nothing was uploaded.");
 }
+async function reportDuplicates(duplicates, items, input, owner, repo) {
+  const conflicts = new Map(duplicates.flatMap(([name, paths]) => paths.map((itemPath) => [itemPath, name])));
+  const entries = items.map((itemPath) => conflicts.has(itemPath) ? { fileName: conflicts.get(itemPath), itemPath, success: "Duplicate", error: `More than one item is named ${conflicts.get(itemPath)}` } : { fileName: null, itemPath, success: "Skipped", error: "Nothing is uploaded while two items share a name" });
+  await new report_default().writeSummary(entries, owner, repo, input.releaseTag, { dryRun: input.dryRun });
+  setFailed(duplicatesMessage(duplicates));
+}
 async function run() {
   try {
     const input = await getInput2();
@@ -43460,6 +43496,11 @@ async function run() {
     info(`\u{1F539} Found ${matchedFiles.length} files/directories matching the patterns: ${matchedFiles.join(", ")}`);
     if (matchedFiles.length === 0) {
       setFailed(`\u2757\uFE0F No files or directories matched the provided patterns: ${itemsPath.join(", ")}`);
+      return;
+    }
+    const duplicates = findDuplicateAssetNames(matchedFiles, directories, input.archiveType);
+    if (duplicates.length > 0) {
+      await reportDuplicates(duplicates, matchedFiles, input, owner, repo);
       return;
     }
     if (input.dryRun) {
