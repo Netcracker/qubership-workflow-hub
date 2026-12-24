@@ -12,7 +12,8 @@ export function findDuplicateAssetNames(items, directories, archiveType) {
         } catch {
             continue; // the item fails on its own, when it is processed
         }
-        byName.set(name, [...(byName.get(name) ?? []), itemPath]);
+        if (!byName.has(name)) byName.set(name, []);
+        byName.get(name).push(itemPath);
     }
     return [...byName].filter(([, paths]) => paths.length > 1);
 }
