@@ -151,6 +151,34 @@ describe("the archives of a run", () => {
     expect(written()).not.toContain("assets-action-");
   });
 
+  test("an archiver that fails after the output is open: the stream is closed and the partial file removed", async () => {
+    await file("dist/a.txt");
+    jest.resetModules();
+    const { ARCHIVERS } = await import("../src/assetName.js");
+    const Zip = ARCHIVERS.get("zip");
+    const { default: realFs } = await import("node:fs");
+    const opened = jest.spyOn(realFs, "createWriteStream");
+    let partial;
+    ARCHIVERS.set("zip", class extends Zip {
+      async finalize() {
+        const [[target]] = opened.mock.calls;
+        await new Promise(resolve => opened.mock.results[0].value.once("open", resolve));
+        partial = { target, there: fsSync.existsSync(target) };
+        throw new Error("disk full");
+      }
+    });
+    Object.assign(inputs, { tag: "v1", "item-path": "dist" });
+
+    const { default: execution } = await import("../src/index.js");
+    await execution;
+
+    expect(partial.there).toBe(true);
+    expect(opened.mock.results[0].value.closed).toBe(true);
+    expect(fsSync.existsSync(partial.target)).toBe(false);
+    expect(await leftBehind()).toEqual(["other"]);
+    expect(written()).toContain("disk full");
+  });
+
   test.each([["files only", "a.txt", "false"], ["a dry run", "dist", "true"]])("%s: no directory is made", async (_, items, dryRun) => {
     await file("a.txt");
     await file("dist/a.txt");
