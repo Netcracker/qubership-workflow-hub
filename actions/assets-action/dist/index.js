@@ -37389,13 +37389,20 @@ function assetName(itemPath, isDirectory2, archiveType) {
 }
 
 // src/archiveUtils.js
-async function addToArchive(itemPath, archiveType, compressionLevel) {
+async function isInside(directory, parent) {
+  const relative = import_node_path2.default.relative(await import_node_fs.default.promises.realpath(parent), await import_node_fs.default.promises.realpath(directory));
+  return relative !== ".." && !relative.startsWith(`..${import_node_path2.default.sep}`) && !import_node_path2.default.isAbsolute(relative);
+}
+async function addToArchive(itemPath, archiveType, compressionLevel, outDir = import_node_path2.default.dirname(itemPath)) {
   const stat3 = await import_node_fs.default.promises.stat(itemPath);
   if (!stat3.isDirectory()) {
     return itemPath;
   }
   const archiveName = assetName(itemPath, true, archiveType);
-  const archivePath = import_node_path2.default.join(import_node_path2.default.dirname(itemPath), archiveName);
+  const archivePath = import_node_path2.default.join(outDir, archiveName);
+  if (outDir !== import_node_path2.default.dirname(itemPath) && await isInside(outDir, itemPath)) {
+    throw new Error("The temporary directory (RUNNER_TEMP) is inside the directory to archive: the archive would take itself in");
+  }
   const Archive = ARCHIVERS.get(archiveType);
   const output = import_node_fs.default.createWriteStream(archivePath);
   const archive = new Archive({
@@ -37406,10 +37413,7 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     // tar.gz: the tar archiver does not read zlib
   });
   const archiveClosed = new Promise((resolve2, reject) => {
-    output.on("close", () => {
-      info(`Archive created: ${archivePath}`);
-      resolve2();
-    });
+    output.on("close", resolve2);
     output.on("error", reject);
     archive.on("error", (err) => {
       reject(new Error(`Archive error: ${err.message}`));
@@ -37417,8 +37421,17 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
   });
   archive.pipe(output);
   archive.directory(itemPath, false);
-  await archive.finalize();
-  await archiveClosed;
+  try {
+    await Promise.all([archive.finalize(), archiveClosed]);
+  } catch (error2) {
+    archive.abort();
+    await new Promise((resolve2) => {
+      if (output.closed) resolve2();
+      else output.once("close", resolve2).destroy();
+    });
+    throw error2;
+  }
+  info(`Archive created: ${archivePath}`);
   return archivePath;
 }
 
