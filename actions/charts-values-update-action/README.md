@@ -175,7 +175,7 @@ jobs:
           persist-credentials: true
 
       - name: Release Helm Charts
-        uses: netcracker/qubership-workflow-hub/actions/charts-values-update-action@v3.0.1
+        uses: netcracker/qubership-workflow-hub/actions/charts-values-update-action@v3.3.0
         with:
           release-version: '1.0.0'
           chart-version: '1.0.0'
@@ -200,6 +200,6 @@ jobs:
   push charts to GHCR.
 - Use `skip-version-update: true` with `create-release-branch: false` when publishing a second time;
   chart files must already contain the final versions.
-- `skip-version-update` needs the release after `v3.2.0`. Earlier versions, `v3.0.1` too, ignore the input and
+- `skip-version-update` needs `v3.3.0` or later. Earlier versions ignore the input and
   update the versions again instead of only publishing.
-- Always pin to `@v3.0.1` or a specific SHA — never `@main` in production.
+- Always pin to `@v3.3.0` or a specific SHA — never `@main` in production.
