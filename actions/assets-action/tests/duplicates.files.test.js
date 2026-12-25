@@ -13,23 +13,26 @@ jest.unstable_mockModule("@actions/core", () => ({
   setFailed, info: jest.fn(), warning: jest.fn(), error: jest.fn(), debug: jest.fn(),
   summary: { addRaw: jest.fn(), addTable: jest.fn(), write: jest.fn(async () => {}) },
 }));
-jest.unstable_mockModule("@actions/github", () => ({ context: { repo: { owner: "owner", repo: "repo" } } }));
 jest.unstable_mockModule("@qubership/action-logger", () => ({ default: { warn: jest.fn(), info: jest.fn(), error: jest.fn() } }));
 jest.unstable_mockModule("../src/assetsUploader.js", () => ({ default: Uploader }));
 
 let root;
 let cwd;
+const ownRepository = process.env.GITHUB_REPOSITORY;
 
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "assets-duplicates-"));
   cwd = process.cwd();
   process.chdir(root);
   process.env.GITHUB_TOKEN = "test-token";
+  process.env.GITHUB_REPOSITORY = "owner/repo";
 });
 
 afterEach(async () => {
   process.chdir(cwd);
   delete process.env.GITHUB_TOKEN;
+  if (ownRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+  else process.env.GITHUB_REPOSITORY = ownRepository;
   await fs.rm(root, { recursive: true, force: true });
 });
 
