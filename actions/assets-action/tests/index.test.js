@@ -84,7 +84,7 @@ describe("assets action execution", () => {
     expect(retryOptions).toHaveBeenCalledWith({ retries: 0, delay: 0, factor: 0 });
   });
 
-  test.each([[undefined], [""], ["owner"], ["owner/"], ["/repo"], ["a/b/c"]])("GITHUB_REPOSITORY %p fails before the files are matched", async value => {
+  test.each([[undefined], [""], ["owner"], ["owner/"], ["/repo"], ["a/b/c"], [" /repo"], ["owner/ "], ["owner/my repo"]])("GITHUB_REPOSITORY %p fails before the files are matched", async value => {
     if (value === undefined) delete process.env.GITHUB_REPOSITORY;
     else process.env.GITHUB_REPOSITORY = value;
     await executeAction();

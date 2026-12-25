@@ -37538,8 +37538,8 @@ function parseDryRun(value) {
 }
 var DRY_RUN_ERROR = 'Input "dry-run" must be "true" or "false".';
 function parseRepository(value) {
-  const [owner, repo, rest] = String(value ?? "").split("/");
-  return owner && repo && rest === void 0 ? { owner, repo } : null;
+  const match3 = /^([^/\s]+)\/([^/\s]+)$/.exec(value ?? "");
+  return match3 ? { owner: match3[1], repo: match3[2] } : null;
 }
 
 // src/duplicates.js

@@ -53,6 +53,6 @@ export const DRY_RUN_ERROR = 'Input "dry-run" must be "true" or "false".';
 
 // "owner/repo", as the runner sets GITHUB_REPOSITORY in every run; null for anything else.
 export function parseRepository(value) {
-    const [owner, repo, rest] = String(value ?? "").split("/");
-    return owner && repo && rest === undefined ? { owner, repo } : null;
+    const match = /^([^/\s]+)\/([^/\s]+)$/.exec(value ?? "");
+    return match ? { owner: match[1], repo: match[2] } : null;
 }
