@@ -16,7 +16,6 @@
   "description": "",
   "dependencies": {
     "@actions/core": "^3.0.0",
-    "@actions/github": "^9.0.0",
     "@actions/glob": "^0.7.0",
     "@qubership/action-logger": "file:../../packages/action-logger",
     "archiver": "^8.0.0"
