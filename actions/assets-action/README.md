@@ -73,7 +73,20 @@ A directory is archived as `<folder-name>.<archive-type>`: `dist/my-app` with `a
 
 The archive is built in a directory of its own under `RUNNER_TEMP` and removed after the last upload attempt. The action writes nothing into the workspace, and the archive is not there for a later step. If `RUNNER_TEMP` lies inside a directory to archive, that item fails.
 
-This needs the release after `v3.2.0`: earlier versions write the archive beside the directory, over a file of that name, and leave it there.
+> [!WARNING]
+> **Behaviour change in the release after `v3.2.0`.** Earlier versions write the archive beside the directory, over a file of that name, and leave it there. Now it is removed with the temporary directory, so a later step that reads it, such as `upload-artifact` of `dist.zip`, no longer finds it.
+
+If a later step needs the archive, make it in a step of your own and give the file to `item-path`: a file is uploaded as it is and stays where it is.
+
+```yaml
+- run: cd dist && zip -r ../dist.zip .
+- uses: netcracker/qubership-workflow-hub/actions/assets-action@v2.2.0
+  with:
+    tag: v1.0.0
+    item-path: dist.zip
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
 
 ### Unique asset names
 
