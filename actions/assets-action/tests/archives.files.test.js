@@ -164,6 +164,19 @@ describe("the archives of a run", () => {
     expect(made).not.toHaveBeenCalled();
   });
 
+  test("a temporary directory that cannot be made: the summary has the reason and no path", async () => {
+    await file("dist/a.txt");
+    process.env.RUNNER_TEMP = path.join(root, "missing");
+
+    await run("dist");
+
+    expect(uploads).toEqual([]);
+    expect(setFailed).toHaveBeenCalled();
+    expect(written()).toContain("Could not create the temporary directory for the archive (ENOENT)");
+    expect(written()).not.toContain("assets-action-");
+    expect(written()).not.toContain("missing");
+  });
+
   test("a removal that fails gives a warning and the same result", async () => {
     await file("dist/a.txt");
     const { default: realFs } = await import("node:fs");

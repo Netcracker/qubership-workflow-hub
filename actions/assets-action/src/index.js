@@ -73,8 +73,14 @@ async function reportDuplicates(duplicates, items, input, owner, repo) {
 }
 
 // The archives of a run are built here, never in the workspace.
-function makeArchiveDirectory() {
-  return fs.promises.mkdtemp(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "assets-action-"));
+async function makeArchiveDirectory() {
+  try {
+    return await fs.promises.mkdtemp(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "assets-action-"));
+  } catch (error) {
+    // The message of Node.js holds the path: it goes to the log, the reason without it to the job summary.
+    core.info(error.message);
+    throw new Error(`Could not create the temporary directory for the archive (${error.code ?? "unknown error"})`);
+  }
 }
 
 // Only the directory of this run. A failure is a warning: it does not change what was uploaded.

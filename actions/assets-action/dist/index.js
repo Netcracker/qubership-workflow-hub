@@ -38567,8 +38567,13 @@ async function reportDuplicates(duplicates, items, input, owner, repo) {
   }
   setFailed(duplicatesMessage(duplicates));
 }
-function makeArchiveDirectory() {
-  return import_node_fs3.default.promises.mkdtemp(import_node_path5.default.join(import_node_process3.default.env.RUNNER_TEMP || import_node_os.default.tmpdir(), "assets-action-"));
+async function makeArchiveDirectory() {
+  try {
+    return await import_node_fs3.default.promises.mkdtemp(import_node_path5.default.join(import_node_process3.default.env.RUNNER_TEMP || import_node_os.default.tmpdir(), "assets-action-"));
+  } catch (error2) {
+    info(error2.message);
+    throw new Error(`Could not create the temporary directory for the archive (${error2.code ?? "unknown error"})`);
+  }
 }
 async function removeArchiveDirectory(directory) {
   try {
