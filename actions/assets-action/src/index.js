@@ -2,6 +2,7 @@ import process from "node:process";
 // actions/assets-action/src/index.js
 import * as core from "@actions/core";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
@@ -71,6 +72,26 @@ async function reportDuplicates(duplicates, items, input, owner, repo) {
   core.setFailed(duplicatesMessage(duplicates));
 }
 
+// The archives of a run are built here, never in the workspace.
+async function makeArchiveDirectory() {
+  try {
+    return await fs.promises.mkdtemp(path.join(process.env.RUNNER_TEMP || os.tmpdir(), "assets-action-"));
+  } catch (error) {
+    // The message of Node.js holds the path: it goes to the log, the reason without it to the job summary.
+    core.info(error.message);
+    throw new Error(`Could not create the temporary directory for the archive (${error.code ?? "unknown error"})`);
+  }
+}
+
+// Only the directory of this run. A failure is a warning: it does not change what was uploaded.
+async function removeArchiveDirectory(directory) {
+  try {
+    await fs.promises.rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    core.warning(`Could not remove the temporary directory ${directory}: ${error.message}`);
+  }
+}
+
 async function run() {
   try {
     const input = await getInput();
@@ -125,71 +146,84 @@ async function run() {
     // Collect information for the final report
     const reportEntries = [];
 
-    for (const itemPath of matchedFiles) {
+    // Made for the first directory to archive, removed after the last upload attempt.
+    let archiveDirectory;
+    // The job summary names the asset: the random path of the run says nothing to its reader.
+    const withoutTemporaryPath = text => archiveDirectory
+      ? text.replaceAll(archiveDirectory + path.sep, "").replaceAll(archiveDirectory, "<temporary directory>")
+      : text;
 
-      core.info(`🔸 Processing item: ${itemPath}`);
+    try {
+      for (const itemPath of matchedFiles) {
 
-      if (!fs.existsSync(itemPath)) {
-        core.info(`⚠️ File or folder not found: ${itemPath}. \n Skipping... \n`);
+        core.info(`🔸 Processing item: ${itemPath}`);
 
-        reportEntries.push({
-          fileName: null,
-          itemPath,
-          success: "NotFound",
-          error: `File or folder not found: ${itemPath}`
-        });
-
-        continue;
-      }
-
-      // Default to the item path if not archiving
-      let archivePath = itemPath;
-
-      if (fs.statSync(itemPath).isDirectory()) {
-        try {
-          archivePath = await addToArchive(itemPath, input.archiveType, input.compressionLevel);
-
-        } catch (archiveErr) {
-          core.error(`Error packaging ${itemPath}: ${archiveErr.message}`);
+        if (!fs.existsSync(itemPath)) {
+          core.info(`⚠️ File or folder not found: ${itemPath}. \n Skipping... \n`);
 
           reportEntries.push({
             fileName: null,
             itemPath,
-            success: "Error",
-            error: `Error packaging ${itemPath}: ${archiveErr.message}`
+            success: "NotFound",
+            error: `File or folder not found: ${itemPath}`
           });
 
           continue;
         }
-      }
 
-      // Attempt to upload the archive or file
-      try {
-        await retryAsync(() => Promise.resolve(assetsUploader.upload(archivePath)),
-          {
-            retries: input.retries,
-            delay: input.delay,
-            factor: input.factor
+        // Default to the item path if not archiving
+        let archivePath = itemPath;
+
+        if (fs.statSync(itemPath).isDirectory()) {
+          try {
+            archiveDirectory ??= await makeArchiveDirectory();
+            archivePath = await addToArchive(itemPath, input.archiveType, input.compressionLevel, archiveDirectory);
+
+          } catch (archiveErr) {
+            const reason = `Error packaging ${itemPath}: ${withoutTemporaryPath(archiveErr.message)}`;
+            core.error(`Error packaging ${itemPath}: ${archiveErr.message}`);
+
+            reportEntries.push({
+              fileName: null,
+              itemPath,
+              success: "Error",
+              error: reason
+            });
+
+            continue;
+          }
+        }
+
+        // Attempt to upload the archive or file
+        try {
+          await retryAsync(() => Promise.resolve(assetsUploader.upload(archivePath)),
+            {
+              retries: input.retries,
+              delay: input.delay,
+              factor: input.factor
+            });
+
+          reportEntries.push({
+            fileName: path.basename(archivePath),
+            itemPath,
+            success: "Success",
+            error: ''
           });
 
-        reportEntries.push({
-          fileName: path.basename(archivePath),
-          itemPath,
-          success: "Success",
-          error: ''
-        });
+        } catch (uploadErr) {
+          core.info(`Failed to upload asset: ${archivePath}. ${uploadErr.message}`);
 
-      } catch (uploadErr) {
-        core.info(`Failed to upload asset: ${archivePath}. ${uploadErr.message}`);
+          reportEntries.push({
+            fileName: path.basename(archivePath),
+            itemPath,
+            success: "Failed",
+            error: `Failed to upload asset: ${path.basename(archivePath)}. ${withoutTemporaryPath(uploadErr.message)}`
+          });
 
-        reportEntries.push({
-          fileName: path.basename(archivePath),
-          itemPath,
-          success: "Failed",
-          error: `Failed to upload asset: ${archivePath}. ${uploadErr.message}`
-        });
-
+        }
       }
+    } finally {
+      if (archiveDirectory) await removeArchiveDirectory(archiveDirectory);
     }
 
     // Generate the final report (table) and write the Summary

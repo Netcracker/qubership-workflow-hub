@@ -4,7 +4,14 @@ import path from "node:path";
 import { ARCHIVERS, assetName } from "./assetName.js";
 
 
-async function addToArchive(itemPath, archiveType, compressionLevel) {
+// Whether directory is parent itself or lies inside it, links followed.
+async function isInside(directory, parent) {
+    const relative = path.relative(await fs.promises.realpath(parent), await fs.promises.realpath(directory));
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+// The archive of a directory is written to outDir; a file is returned as it is.
+async function addToArchive(itemPath, archiveType, compressionLevel, outDir) {
 
     const stat = await fs.promises.stat(itemPath);
     if (!stat.isDirectory()) {
@@ -12,7 +19,10 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     }
 
     const archiveName = assetName(itemPath, true, archiveType);
-    const archivePath = path.join(path.dirname(itemPath), archiveName);
+    const archivePath = path.join(outDir, archiveName);
+    if (await isInside(outDir, itemPath)) {
+        throw new Error("The temporary directory (RUNNER_TEMP) is inside the directory to archive: the archive would take itself in");
+    }
 
     const Archive = ARCHIVERS.get(archiveType); // assetName has refused any other type
     const output = fs.createWriteStream(archivePath);
@@ -23,10 +33,7 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     });
 
     const archiveClosed = new Promise((resolve, reject) => {
-        output.on("close", () => {
-            core.info(`Archive created: ${archivePath}`);
-            resolve();
-        });
+        output.on("close", resolve);
         output.on("error", reject);
         archive.on("error", (err) => {
             reject(new Error(`Archive error: ${err.message}`));
@@ -36,8 +43,19 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     archive.pipe(output);
     archive.directory(itemPath, false);
 
-    await archive.finalize();
-    await archiveClosed;
+    try {
+        // Together: an error of the output must not be left waiting for finalize, which would then never end.
+        await Promise.all([archive.finalize(), archiveClosed]);
+    } catch (error) {
+        // An open stream keeps the partial file locked on Windows: close it before the directory is removed.
+        archive.abort();
+        await new Promise(resolve => {
+            if (output.closed) resolve();
+            else output.once("close", resolve).destroy();
+        });
+        throw error;
+    }
+    core.info(`Archive created: ${archivePath}`);
 
     return archivePath;
 }

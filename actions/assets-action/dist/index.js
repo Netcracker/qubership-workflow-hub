@@ -32590,6 +32590,7 @@ function endGroup() {
 
 // src/index.js
 var import_node_fs3 = __toESM(require("node:fs"), 1);
+var import_node_os = __toESM(require("node:os"), 1);
 var import_node_path5 = __toESM(require("node:path"), 1);
 
 // src/archiveUtils.js
@@ -37389,13 +37390,20 @@ function assetName(itemPath, isDirectory2, archiveType) {
 }
 
 // src/archiveUtils.js
-async function addToArchive(itemPath, archiveType, compressionLevel) {
+async function isInside(directory, parent) {
+  const relative = import_node_path2.default.relative(await import_node_fs.default.promises.realpath(parent), await import_node_fs.default.promises.realpath(directory));
+  return relative !== ".." && !relative.startsWith(`..${import_node_path2.default.sep}`) && !import_node_path2.default.isAbsolute(relative);
+}
+async function addToArchive(itemPath, archiveType, compressionLevel, outDir) {
   const stat3 = await import_node_fs.default.promises.stat(itemPath);
   if (!stat3.isDirectory()) {
     return itemPath;
   }
   const archiveName = assetName(itemPath, true, archiveType);
-  const archivePath = import_node_path2.default.join(import_node_path2.default.dirname(itemPath), archiveName);
+  const archivePath = import_node_path2.default.join(outDir, archiveName);
+  if (await isInside(outDir, itemPath)) {
+    throw new Error("The temporary directory (RUNNER_TEMP) is inside the directory to archive: the archive would take itself in");
+  }
   const Archive = ARCHIVERS.get(archiveType);
   const output = import_node_fs.default.createWriteStream(archivePath);
   const archive = new Archive({
@@ -37406,10 +37414,7 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     // tar.gz: the tar archiver does not read zlib
   });
   const archiveClosed = new Promise((resolve2, reject) => {
-    output.on("close", () => {
-      info(`Archive created: ${archivePath}`);
-      resolve2();
-    });
+    output.on("close", resolve2);
     output.on("error", reject);
     archive.on("error", (err) => {
       reject(new Error(`Archive error: ${err.message}`));
@@ -37417,8 +37422,17 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
   });
   archive.pipe(output);
   archive.directory(itemPath, false);
-  await archive.finalize();
-  await archiveClosed;
+  try {
+    await Promise.all([archive.finalize(), archiveClosed]);
+  } catch (error2) {
+    archive.abort();
+    await new Promise((resolve2) => {
+      if (output.closed) resolve2();
+      else output.once("close", resolve2).destroy();
+    });
+    throw error2;
+  }
+  info(`Archive created: ${archivePath}`);
   return archivePath;
 }
 
@@ -38553,6 +38567,21 @@ async function reportDuplicates(duplicates, items, input, owner, repo) {
   }
   setFailed(duplicatesMessage(duplicates));
 }
+async function makeArchiveDirectory() {
+  try {
+    return await import_node_fs3.default.promises.mkdtemp(import_node_path5.default.join(import_node_process3.default.env.RUNNER_TEMP || import_node_os.default.tmpdir(), "assets-action-"));
+  } catch (error2) {
+    info(error2.message);
+    throw new Error(`Could not create the temporary directory for the archive (${error2.code ?? "unknown error"})`);
+  }
+}
+async function removeArchiveDirectory(directory) {
+  try {
+    await import_node_fs3.default.promises.rm(directory, { recursive: true, force: true });
+  } catch (error2) {
+    warning(`Could not remove the temporary directory ${directory}: ${error2.message}`);
+  }
+}
 async function run() {
   try {
     const input = await getInput2();
@@ -38594,59 +38623,67 @@ async function run() {
     info(`\u{1F539} Using archive type: ${input.archiveType}`);
     info(`\u{1F539} Items to process: ${matchedFiles.join(", ")}`);
     const reportEntries = [];
-    for (const itemPath of matchedFiles) {
-      info(`\u{1F538} Processing item: ${itemPath}`);
-      if (!import_node_fs3.default.existsSync(itemPath)) {
-        info(`\u26A0\uFE0F File or folder not found: ${itemPath}. 
+    let archiveDirectory;
+    const withoutTemporaryPath = (text) => archiveDirectory ? text.replaceAll(archiveDirectory + import_node_path5.default.sep, "").replaceAll(archiveDirectory, "<temporary directory>") : text;
+    try {
+      for (const itemPath of matchedFiles) {
+        info(`\u{1F538} Processing item: ${itemPath}`);
+        if (!import_node_fs3.default.existsSync(itemPath)) {
+          info(`\u26A0\uFE0F File or folder not found: ${itemPath}. 
  Skipping... 
 `);
-        reportEntries.push({
-          fileName: null,
-          itemPath,
-          success: "NotFound",
-          error: `File or folder not found: ${itemPath}`
-        });
-        continue;
-      }
-      let archivePath = itemPath;
-      if (import_node_fs3.default.statSync(itemPath).isDirectory()) {
-        try {
-          archivePath = await addToArchive(itemPath, input.archiveType, input.compressionLevel);
-        } catch (archiveErr) {
-          error(`Error packaging ${itemPath}: ${archiveErr.message}`);
           reportEntries.push({
             fileName: null,
             itemPath,
-            success: "Error",
-            error: `Error packaging ${itemPath}: ${archiveErr.message}`
+            success: "NotFound",
+            error: `File or folder not found: ${itemPath}`
           });
           continue;
         }
-      }
-      try {
-        await retryAsync(
-          () => Promise.resolve(assetsUploader.upload(archivePath)),
-          {
-            retries: input.retries,
-            delay: input.delay,
-            factor: input.factor
+        let archivePath = itemPath;
+        if (import_node_fs3.default.statSync(itemPath).isDirectory()) {
+          try {
+            archiveDirectory ??= await makeArchiveDirectory();
+            archivePath = await addToArchive(itemPath, input.archiveType, input.compressionLevel, archiveDirectory);
+          } catch (archiveErr) {
+            const reason = `Error packaging ${itemPath}: ${withoutTemporaryPath(archiveErr.message)}`;
+            error(`Error packaging ${itemPath}: ${archiveErr.message}`);
+            reportEntries.push({
+              fileName: null,
+              itemPath,
+              success: "Error",
+              error: reason
+            });
+            continue;
           }
-        );
-        reportEntries.push({
-          fileName: import_node_path5.default.basename(archivePath),
-          itemPath,
-          success: "Success",
-          error: ""
-        });
-      } catch (uploadErr) {
-        info(`Failed to upload asset: ${archivePath}. ${uploadErr.message}`);
-        reportEntries.push({
-          fileName: import_node_path5.default.basename(archivePath),
-          itemPath,
-          success: "Failed",
-          error: `Failed to upload asset: ${archivePath}. ${uploadErr.message}`
-        });
+        }
+        try {
+          await retryAsync(
+            () => Promise.resolve(assetsUploader.upload(archivePath)),
+            {
+              retries: input.retries,
+              delay: input.delay,
+              factor: input.factor
+            }
+          );
+          reportEntries.push({
+            fileName: import_node_path5.default.basename(archivePath),
+            itemPath,
+            success: "Success",
+            error: ""
+          });
+        } catch (uploadErr) {
+          info(`Failed to upload asset: ${archivePath}. ${uploadErr.message}`);
+          reportEntries.push({
+            fileName: import_node_path5.default.basename(archivePath),
+            itemPath,
+            success: "Failed",
+            error: `Failed to upload asset: ${import_node_path5.default.basename(archivePath)}. ${withoutTemporaryPath(uploadErr.message)}`
+          });
+        }
       }
+    } finally {
+      if (archiveDirectory) await removeArchiveDirectory(archiveDirectory);
     }
     const report = new report_default();
     await report.writeSummary(reportEntries, owner, repo, input.releaseTag);

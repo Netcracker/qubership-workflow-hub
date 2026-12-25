@@ -7,6 +7,8 @@ const stat = jest.fn();
 const existsSync = jest.fn();
 const statSync = jest.fn();
 const createGlob = jest.fn();
+const mkdtemp = jest.fn();
+const rm = jest.fn();
 const archive = jest.fn();
 const upload = jest.fn();
 const Uploader = jest.fn();
@@ -16,7 +18,7 @@ jest.unstable_mockModule("@actions/core", () => ({
   getInput, setFailed, info: jest.fn(), warning: jest.fn(), error: jest.fn(),
 }));
 jest.unstable_mockModule("node:fs", () => ({
-  default: { promises: { stat }, existsSync, statSync },
+  default: { promises: { stat, mkdtemp, rm }, existsSync, statSync },
 }));
 // assetName.js takes the archive types from archiver, which needs the real node:fs.
 jest.unstable_mockModule("archiver", () => ({ JsonArchive: class {}, TarArchive: class {}, ZipArchive: class {} }));
@@ -69,6 +71,8 @@ describe("assets action execution", () => {
       async *globGenerator() { yield "file.txt"; },
     });
     archive.mockResolvedValue("files.zip");
+    mkdtemp.mockResolvedValue("temporary");
+    rm.mockResolvedValue(undefined);
     upload.mockResolvedValue(undefined);
     writeSummary.mockResolvedValue(undefined);
   });
@@ -80,7 +84,7 @@ describe("assets action execution", () => {
     stat.mockResolvedValue({ isDirectory: () => true, isFile: () => false });
     statSync.mockReturnValue({ isDirectory: () => true });
     await executeAction();
-    expect(archive).toHaveBeenCalledWith("file.txt", "zip", 0);
+    expect(archive).toHaveBeenCalledWith("file.txt", "zip", 0, "temporary");
     expect(retryOptions).toHaveBeenCalledWith({ retries: 0, delay: 0, factor: 0 });
   });
 
@@ -107,7 +111,7 @@ describe("assets action execution", () => {
     stat.mockResolvedValue({ isDirectory: () => true });
     statSync.mockReturnValue({ isDirectory: () => true });
     await executeAction();
-    expect(archive).toHaveBeenCalledWith("file.txt", "zip", 9);
+    expect(archive).toHaveBeenCalledWith("file.txt", "zip", 9, "temporary");
     expect(upload).toHaveBeenCalledWith("files.zip");
     expect(setFailed).not.toHaveBeenCalled();
   });
