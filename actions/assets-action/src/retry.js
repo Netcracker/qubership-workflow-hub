@@ -6,12 +6,13 @@ import log from "@qubership/action-logger";
     let constDelay = delay;
     // retries is the total number of attempts; there is always at least one.
     let attempts = Math.max(retries, 1);
-    while (attempts > 0) {
+    for (;;) {
         try {
             return await fn();
         } catch (error) {
             attempts--;
-            if (attempts === 0) {
+            // Not "=== 0": a number of attempts that is not whole, or NaN, must end here too.
+            if (!(attempts > 0)) {
                 throw error;
             }
             log.warn(`⚠️ Retrying due to error: ${error.message}. Retries left: ${attempts}. Delay: ${constDelay}ms`);
@@ -19,7 +20,6 @@ import log from "@qubership/action-logger";
             constDelay *= factor; // for the next pause
         }
     }
-    throw new Error("❗️ Unknown error. All retries failed.");
 }
 
 export { retryAsync };

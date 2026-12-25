@@ -43350,12 +43350,12 @@ async function retryAsync(fn, options = {}) {
   let { retries = 3, delay = 1e3, factor = 1 } = options;
   let constDelay = delay;
   let attempts = Math.max(retries, 1);
-  while (attempts > 0) {
+  for (; ; ) {
     try {
       return await fn();
     } catch (error2) {
       attempts--;
-      if (attempts === 0) {
+      if (!(attempts > 0)) {
         throw error2;
       }
       action_logger_default.warn(`\u26A0\uFE0F Retrying due to error: ${error2.message}. Retries left: ${attempts}. Delay: ${constDelay}ms`);
@@ -43363,7 +43363,6 @@ async function retryAsync(fn, options = {}) {
       constDelay *= factor;
     }
   }
-  throw new Error("\u2757\uFE0F Unknown error. All retries failed.");
 }
 
 // src/report.js
