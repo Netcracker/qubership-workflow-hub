@@ -1,12 +1,11 @@
 import process from "node:process";
 // actions/assets-action/src/index.js
 import * as core from "@actions/core";
-import * as github from "@actions/github";
 import fs from "node:fs";
 import path from "node:path";
 import { addToArchive } from "./archiveUtils.js";
 import AssetUploader from "./assetsUploader.js";
-import { GH_TIMEOUT_ERROR, parseDryRun, parseGhTimeout, parseNumber, resolveToken, DRY_RUN_ERROR } from "./inputs.js";
+import { GH_TIMEOUT_ERROR, parseDryRun, parseGhTimeout, parseNumber, parseRepository, resolveToken, DRY_RUN_ERROR } from "./inputs.js";
 import { assetName } from "./assetName.js";
 import { duplicatesMessage, findDuplicateAssetNames } from "./duplicates.js";
 import { collectMatchedItems } from "./matcher.js";
@@ -86,11 +85,11 @@ async function run() {
     if (!input.dryRun && !token) {
       throw new Error("❗️ No token: set GITHUB_TOKEN (or GH_TOKEN) in the env of the step");
     }
-    const { owner, repo } = github.context.repo;
-
-    if (!owner || !repo) {
+    const repository = parseRepository(process.env.GITHUB_REPOSITORY);
+    if (!repository) {
       throw new Error("❗️ Failed to get owner/repo from github.context.repository");
     }
+    const { owner, repo } = repository;
 
     // Split itemPath into an array of paths (comma-separated)
     const itemsPath = input.itemPath.split(",").map((p) => p.trim()).filter(Boolean);

@@ -15,9 +15,6 @@ const writeSummary = jest.fn();
 jest.unstable_mockModule("@actions/core", () => ({
   getInput, setFailed, info: jest.fn(), warning: jest.fn(), error: jest.fn(),
 }));
-jest.unstable_mockModule("@actions/github", () => ({
-  context: { repo: { owner: "owner", repo: "repo" } },
-}));
 jest.unstable_mockModule("node:fs", () => ({
   default: { promises: { stat }, existsSync, statSync },
 }));
@@ -45,7 +42,12 @@ async function executeAction() {
 }
 
 describe("assets action execution", () => {
+  // The runner of the tests has its own value: it is put back after each test.
+  const ownRepository = process.env.GITHUB_REPOSITORY;
+
   afterEach(() => {
+    if (ownRepository === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = ownRepository;
     delete process.env.GITHUB_TOKEN;
     delete process.env.GH_TOKEN;
   });
@@ -55,6 +57,7 @@ describe("assets action execution", () => {
     jest.resetAllMocks();
     Uploader.mockImplementation(() => ({ upload }));
     process.env.GITHUB_TOKEN = "test-token";
+    process.env.GITHUB_REPOSITORY = "owner/repo";
     delete process.env.GH_TOKEN;
     getInput.mockImplementation(name => ({
       tag: "test-release", "item-path": "files", retries: "1", "dry-run": "false",
@@ -79,6 +82,14 @@ describe("assets action execution", () => {
     await executeAction();
     expect(archive).toHaveBeenCalledWith("file.txt", "zip", 0);
     expect(retryOptions).toHaveBeenCalledWith({ retries: 0, delay: 0, factor: 0 });
+  });
+
+  test.each([[undefined], [""], ["owner"], ["owner/"], ["/repo"], ["a/b/c"], [" /repo"], ["owner/ "], ["owner/my repo"]])("GITHUB_REPOSITORY %p fails before the files are matched", async value => {
+    if (value === undefined) delete process.env.GITHUB_REPOSITORY;
+    else process.env.GITHUB_REPOSITORY = value;
+    await executeAction();
+    expect(createGlob).not.toHaveBeenCalled();
+    expect(setFailed).toHaveBeenCalledWith(expect.stringContaining("Failed to get owner/repo"));
   });
 
   test("uploads a matching file and reports success", async () => {
