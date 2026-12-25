@@ -43513,9 +43513,6 @@ async function run() {
       return;
     }
     const assetsUploader = new assetsUploader_default(token, input.releaseTag, owner, repo, { timeoutMs: input.ghTimeout * 1e3 });
-    if (!assetsUploader) {
-      throw new Error("\u2757\uFE0F Failed to initialize AssetUploader");
-    }
     info(`\u{1F539} Using archive type: ${input.archiveType}`);
     info(`\u{1F539} Items to process: ${matchedFiles.join(", ")}`);
     const reportEntries = [];
