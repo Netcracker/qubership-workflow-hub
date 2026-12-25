@@ -11,7 +11,7 @@ async function isInside(directory, parent) {
 }
 
 // The archive of a directory is written to outDir; a file is returned as it is.
-async function addToArchive(itemPath, archiveType, compressionLevel, outDir = path.dirname(itemPath)) {
+async function addToArchive(itemPath, archiveType, compressionLevel, outDir) {
 
     const stat = await fs.promises.stat(itemPath);
     if (!stat.isDirectory()) {
@@ -20,7 +20,7 @@ async function addToArchive(itemPath, archiveType, compressionLevel, outDir = pa
 
     const archiveName = assetName(itemPath, true, archiveType);
     const archivePath = path.join(outDir, archiveName);
-    if (outDir !== path.dirname(itemPath) && await isInside(outDir, itemPath)) {
+    if (await isInside(outDir, itemPath)) {
         throw new Error("The temporary directory (RUNNER_TEMP) is inside the directory to archive: the archive would take itself in");
     }
 

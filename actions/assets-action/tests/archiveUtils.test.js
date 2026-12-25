@@ -22,7 +22,7 @@ describe("archive creation", () => {
     await fs.mkdir(folder);
     await fs.writeFile(path.join(folder, "example.txt"), "archive content");
 
-    const archive = await addToArchive(folder, type, 9);
+    const archive = await addToArchive(folder, type, 9, path.dirname(folder));
     const data = await fs.readFile(archive);
 
     expect(archive).toBe(path.join(root, "files." + type));
@@ -39,12 +39,12 @@ describe("archive creation", () => {
   test("returns a file unchanged", async () => {
     const file = path.join(root, "plain.txt");
     await fs.writeFile(file, "unchanged");
-    expect(await addToArchive(file, "zip", 9)).toBe(file);
+    expect(await addToArchive(file, "zip", 9, root)).toBe(file);
     expect(await fs.readFile(file, "utf8")).toBe("unchanged");
   });
 
   test("rejects an unsupported archive format", async () => {
-    await expect(addToArchive(root, "unknown", 9)).rejects.toThrow("Unsupported archive type");
+    await expect(addToArchive(root, "unknown", 9, root)).rejects.toThrow("Unsupported archive type");
   });
 });
 
@@ -54,7 +54,7 @@ describe("compression level", () => {
       const dir = path.join(root, String(level), "data");
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, "a.txt"), "a".repeat(200000));
-      return (await fs.stat(await addToArchive(dir, type, level))).size;
+      return (await fs.stat(await addToArchive(dir, type, level, path.dirname(dir)))).size;
     };
     const stored = await size(0);
     expect(stored).toBeGreaterThan(200000);
