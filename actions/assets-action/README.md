@@ -28,7 +28,7 @@ Upload files and folders from the workspace to a GitHub release. Directories are
 | `retry-delay-ms` | Initial delay between retry attempts in milliseconds. | No | `1000` |
 | `gh-timeout` | Seconds for one upload attempt, a whole number from 5 to 3600. An attempt that does not end in time is stopped and counts as failed. | No | `600` |
 | `factor` | Exponential backoff multiplier applied to the delay after each retry. `1` keeps the delay constant. | No | `1` |
-| `dry-run` | `true` lists what would be uploaded and uploads nothing; `true` or `false` in any letter case, anything else is an error. Needs the release after `v3.2.0`, see [Dry run](#dry-run). | No | `false` |
+| `dry-run` | `true` lists what would be uploaded and uploads nothing; `true` or `false` in any letter case, anything else is an error. Needs `v3.3.0` or later, see [Dry run](#dry-run). | No | `false` |
 
 ---
 
@@ -81,7 +81,7 @@ The asset name of a file is its own name, of a directory `<folder-name>.<archive
 
 The names are compared exactly, as they are on the runner. GitHub changes some characters of an asset name, so names such as `my app.jar` and `my.app.jar` are not reported and the second still replaces the first.
 
-This needs the release after `v3.2.0`: earlier versions silently replace one such item with the other.
+This needs `v3.3.0` or later: earlier versions silently replace one such item with the other.
 
 ### Token
 
@@ -95,7 +95,7 @@ The token is read from the environment of the step: `GITHUB_TOKEN` first, then `
 
 `retries`, `retry-delay-ms`, `factor` and `compression-level` take `0` as a value; a missing or empty one is the default. A value that is not valid (`abc`, `-1`, `1.5` where a whole number is expected, a level above 9) gives a warning and the default. Numbers are written in plain decimal form: `factor` takes `2` or `1.5`, not `1e2`.
 
-This needs the release after `v3.2.0`: earlier versions, `v2.2.0` of the examples below too, read `0` as the default and do not apply the level to `tar.gz`.
+This needs `v3.3.0` or later: earlier versions read `0` as the default and do not apply the level to `tar.gz`.
 
 ### Retry backoff
 
@@ -106,14 +106,14 @@ With the default `factor: 1` the delay stays constant at `retry-delay-ms` betwee
 ## Dry run
 
 > [!WARNING]
-> `dry-run` needs the release after `v3.2.0`. Earlier versions, `v2.2.0` of the examples below too, ignore the input and **really upload** the files.
+> `dry-run` needs `v3.3.0` or later. Earlier versions ignore the input and **really upload** the files.
 
 With `dry-run: true` the action matches `item-path` as usual and writes each item with the asset name it would get to the log and the job summary. It creates no archive, does not call `gh` and needs no token. As in a real run, it fails when the patterns together match nothing, or when a directory meets an unsupported `archive-type`.
 
 It does not check that the release exists, that GitHub can be reached, that the token may write, or that the archive can be built.
 
 ```yaml
-- uses: netcracker/qubership-workflow-hub/actions/assets-action@<release with dry-run>
+- uses: netcracker/qubership-workflow-hub/actions/assets-action@v3.3.0
   with:
     tag: v1.0.0
     item-path: "dist/*"
@@ -138,7 +138,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Upload Assets to Release
-        uses: netcracker/qubership-workflow-hub/actions/assets-action@v2.2.0
+        uses: netcracker/qubership-workflow-hub/actions/assets-action@v3.3.0
         with:
           tag: ${{ github.ref_name }}
           item-path: "dist/my-app, reports"
@@ -166,7 +166,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Upload Assets to Release
-        uses: netcracker/qubership-workflow-hub/actions/assets-action@v2.2.0
+        uses: netcracker/qubership-workflow-hub/actions/assets-action@v3.3.0
         with:
           tag: ${{ inputs.tag }}
           item-path: "build/output, docs/api"
@@ -183,7 +183,7 @@ jobs:
 
 ## Notes
 
-- Always pin to `@v2.2.0` or a specific SHA — never `@main` in production.
+- Always pin to `@v3.3.0` or a specific SHA — never `@main` in production.
 - The job must have `permissions: contents: write` — without it `gh release upload` will fail with a 403 error.
 - If a release asset with the same name already exists, `--clobber` overwrites it silently. `gh` removes the old asset before it uploads the new one, so an upload that fails can leave the release without the old asset.
 - Files that do not exist at runtime are logged as `NotFound` and skipped rather than failing the entire action.

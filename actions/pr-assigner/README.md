@@ -175,7 +175,7 @@ jobs:
 
 ## Timeouts and Errors
 
-Every `gh` call has a timeout (`gh-timeout`, 60 s by default); a call that does not end in time is killed and fails. Without it a hung call held the step until the job limit.
+Every `gh` call has a timeout (`gh-timeout`, 60 s by default); a call that does not end in time is killed and fails. The input comes with `v3.3.0`: earlier releases ignore it, and a hung call holds the step until the job limit.
 
 - No call is repeated. Any failure of `gh` ends the action with the error, and the workflow can be run again.
 - If the assignment was done and the review request failed, the assignment stays in the outputs and the summary, and the step fails.
