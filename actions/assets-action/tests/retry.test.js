@@ -75,4 +75,11 @@ describe("retryAsync", () => {
     await expect(retryAsync(fn, { retries, delay: 0 })).rejects.toThrow("denied");
     expect(fn).toHaveBeenCalledTimes(1);
   });
+
+  test("retries NaN makes one attempt and rejects with its error", async () => {
+    const error = new Error("denied");
+    const fn = jest.fn().mockRejectedValue(error);
+    await expect(retryAsync(fn, { retries: NaN, delay: 0 })).rejects.toBe(error);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,4 +1,3 @@
-import process from "node:process";
 import * as core from "@actions/core";
 import fs from "node:fs";
 import path from "node:path";
@@ -43,15 +42,4 @@ async function addToArchive(itemPath, archiveType, compressionLevel) {
     return archivePath;
 }
 
-async function createDir(name) {
-    const dirPath = path.join(process.cwd(), name);
-    try {
-        await fs.promises.mkdir(dirPath, { recursive: true });
-        core.info(`Directory created: ${dirPath}`);
-    } catch (error) {
-        throw new Error(`Failed to create directory: ${error.message}`);
-    }
-    return dirPath;
-}
-
-export { addToArchive, createDir };
+export { addToArchive };

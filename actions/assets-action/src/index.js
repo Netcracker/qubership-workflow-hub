@@ -119,9 +119,6 @@ async function run() {
     }
 
     const assetsUploader = new AssetUploader(token, input.releaseTag, owner, repo, { timeoutMs: input.ghTimeout * 1000 });
-    if (!assetsUploader) {
-      throw new Error("❗️ Failed to initialize AssetUploader");
-    }
 
     core.info(`🔹 Using archive type: ${input.archiveType}`);
     core.info(`🔹 Items to process: ${matchedFiles.join(", ")}`);
