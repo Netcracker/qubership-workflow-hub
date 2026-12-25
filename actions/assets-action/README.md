@@ -45,7 +45,7 @@ This action does not produce any step outputs. Upload results are written to the
 3. Fails immediately if no files or directories match the provided patterns.
 4. Fails if two items would get the same asset name, see [Unique asset names](#unique-asset-names). With `dry-run: true` it then lists the items with their asset names and ends here.
 5. For each matched item:
-   - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` beside the directory.
+   - If it is a **directory**, creates an archive (using the `archiver` library) named `<dir-name>.<archive-type>` in a temporary directory of the run.
    - If it is a **file**, uses the file path directly.
 6. Calls `gh release upload <tag> <asset> --repo <owner>/<repo> --clobber` to upload the asset. The `--clobber` flag replaces any existing release asset with the same name.
 7. On upload failure, makes up to `retries` attempts in total, with a first pause of `retry-delay-ms`, multiplied by `factor` for each pause after it.
@@ -69,7 +69,11 @@ Patterns are independent: `dist, dist/a.txt` uploads both the archive `dist.zip`
 
 ### Archive naming
 
-When a directory is archived, the output file is placed in the **same parent directory** as the source folder and named `<folder-name>.<archive-type>`. For example, archiving `dist/my-app` with `archive-type: zip` produces `dist/my-app.zip`.
+A directory is archived as `<folder-name>.<archive-type>`: `dist/my-app` with `archive-type: zip` gives `my-app.zip`.
+
+The archive is built in a directory of its own under `RUNNER_TEMP` and removed after the last upload attempt. The action writes nothing into the workspace, and the archive is not there for a later step. If `RUNNER_TEMP` lies inside a directory to archive, that item fails.
+
+This needs the release after `v3.2.0`: earlier versions write the archive beside the directory, over a file of that name, and leave it there.
 
 ### Unique asset names
 
