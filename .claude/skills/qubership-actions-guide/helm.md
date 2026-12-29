@@ -62,5 +62,5 @@ the charts: run `charts-values-update-action` with `create-release-branch: true`
 `publish-charts: false` first, then after the image build succeeds run it again on the release branch
 with `create-release-branch: false`, `skip-version-update: true`, and `publish-charts: true`.
 This prevents publishing a chart that references an image tag that was never pushed.
-`skip-version-update` needs the release after v3.2.0: earlier versions ignore it and update the versions again,
+`skip-version-update` needs v3.3.0 or later: earlier versions ignore it and update the versions again,
 so never write it for them.
