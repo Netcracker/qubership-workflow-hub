@@ -32824,8 +32824,11 @@ function getDoubleQuotedValue(input, start, end) {
       result += input.slice(captureStart, position);
       position++;
       const escaped = input.charCodeAt(position);
-      if (escaped === 10 || escaped === 13) position = skipFoldedBreaks(input, position, end).position;
-      else if (escaped < 256 && simpleEscapeCheck[escaped]) {
+      if (escaped === 10 || escaped === 13) {
+        const fold = skipFoldedBreaks(input, position, end);
+        result += "\n".repeat(fold.breaks - 1);
+        position = fold.position;
+      } else if (escaped < 256 && simpleEscapeCheck[escaped]) {
         result += simpleEscapeMap[escaped];
         position++;
       } else {
@@ -34018,12 +34021,13 @@ function readDocument(state) {
   if (!explicitEnd && state.position < state.length && !testDocumentBoundary(state)) throwError(state, "end of the stream or a document separator is expected");
 }
 function parseEvents(input, options) {
-  const length = input.length;
+  const nullpos = input.indexOf("\0");
+  if (nullpos !== -1) YAMLException.throwAt(input, nullpos, "null byte is not allowed in input", options?.filename);
   const state = {
     ...DEFAULT_PARSER_OPTIONS,
     ...options,
-    input: `${input}\0`,
-    length,
+    input: [input, "\0"].join(""),
+    length: input.length,
     position: 0,
     line: 0,
     lineStart: 0,
@@ -34034,8 +34038,6 @@ function parseEvents(input, options) {
     tagHandlers: /* @__PURE__ */ Object.create(null),
     events: []
   };
-  const nullpos = input.indexOf("\0");
-  if (nullpos !== -1) YAMLException.throwAt(input, nullpos, "null byte is not allowed in input", state.filename);
   while (state.position < state.length) {
     skipByteOrderMark(state);
     skipSeparationSpace(state, true);
@@ -34900,5 +34902,5 @@ content-type/dist/index.js:
   (* v8 ignore if -- @preserve *)
 
 js-yaml/dist/js-yaml.mjs:
-  (*! js-yaml 5.6.1 https://github.com/nodeca/js-yaml @license MIT *)
+  (*! js-yaml 5.6.2 https://github.com/nodeca/js-yaml @license MIT *)
 */
